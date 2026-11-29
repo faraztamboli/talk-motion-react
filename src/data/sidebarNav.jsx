@@ -3,6 +3,7 @@ import { Badge } from "antd";
 import {
   BookOutlined,
   CompassOutlined,
+  HeartOutlined,
   HistoryOutlined,
   HomeOutlined,
   LineChartOutlined,
@@ -51,6 +52,7 @@ const items = [
     item("My classrooms", "/classrooms", <TeamOutlined />),
     item("My courses", "/courses", <BookOutlined />),
     item("Join a classroom", "/classrooms/find", <UsergroupAddOutlined />),
+    item("Learn signs at home", "/learn", <HeartOutlined />, "conversation_v2"),
   ]),
 
   group(

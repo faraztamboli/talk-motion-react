@@ -53,6 +53,11 @@ export const privacyPolicy = (
       do not store the photo, the text or the explanation. We count the request and its cost, without its content.
     </P>
     <P>
+      <strong>Learn signs at home.</strong> For each practice sign, we keep how often you practiced it, how often you
+      said you got it, and when it is due again. When you sign along with your camera, the picture stays on your
+      device: it is not recorded or sent to us.
+    </P>
+    <P>
       <strong>Older sign-language features.</strong> In the Translator, Trainer and Collector from our first prototype,
       the camera picture stays on your device. The app sends the positions of your hands, face and body as points, not
       video. In the Collector, the points you record are stored so we can train your personal model. In the Translator,
@@ -138,6 +143,7 @@ export const privacyPolicy = (
         Phrases and your About me note: until you delete or clear them under Speaking for me. A personal voice: until you
         delete it there, which also deletes it at ElevenLabs.
       </li>
+      <li>Sign practice history: until you choose Start over on the Learn signs at home page.</li>
       <li>
         Backups: our database is backed up every night, and each backup is kept for 35 days. Anything you delete leaves
         our backups within 35 days.

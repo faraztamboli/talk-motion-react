@@ -62,6 +62,15 @@ export const HOME_TASKS = [
     color: "#13a8a8",
   },
   {
+    key: "learn",
+    label: "Learn to sign with your family",
+    hint: "Practice everyday signs like milk, more and all done, a few minutes a day.",
+    path: "/learn",
+    icon: "heart",
+    color: "#f5222d",
+    flag: "conversation_v2",
+  },
+  {
     key: "models",
     label: "Teach the app a new sign",
     hint: "Record a sign a few times and train your own sign model.",
