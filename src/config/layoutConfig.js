@@ -22,6 +22,12 @@ const noAuthLayoutPages = [
   // TalkMotion 2.0 Conversation Mode (signed-in owner). Guest pages (/join, /c) render
   // without app chrome on purpose: the person joining may have no account.
   "conversation",
+  // Doc 14 pages, and account pages linked from the sidebar. navigation.test.jsx checks
+  // that every sidebar link and Home card lands on a page listed here.
+  "explain",
+  "learn",
+  "locations",
+  "admin",
 ];
 
 // First path segments of pages that work without the RemotePy socket (they use the
