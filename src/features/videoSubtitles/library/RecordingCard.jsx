@@ -4,15 +4,17 @@ import { Link } from "react-router-dom";
 import { Avatar, Button, Card, Popconfirm, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import { DeleteOutlined, EditOutlined, PlayCircleOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import useNavState from "../../../hooks/useNavState";
 
 /** One recording in a library grid. Owner actions only on the owner's own recordings. */
 export default function RecordingCard({ recording, ownerActions, onTogglePrivacy, onDelete, busy }) {
   const { t } = useTranslation();
   const [thumbFailed, setThumbFailed] = useState(false);
   const href = `/video-subtitles/library/${recording.id}`;
+  const navState = useNavState();
 
   const cover = (
-    <Link to={href} className="tm-lib-thumb" aria-label={t("subtitles.library.watch", "Watch {{title}}", { title: recording.title })}>
+    <Link to={href} state={navState} className="tm-lib-thumb" aria-label={t("subtitles.library.watch", "Watch {{title}}", { title: recording.title })}>
       {recording.thumbnailUrl && !thumbFailed ? (
         <img src={recording.thumbnailUrl} alt="" loading="lazy" onError={() => setThumbFailed(true)} />
       ) : (
@@ -61,7 +63,7 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
 
   return (
     <Card className="tm-lib-card" cover={cover} actions={actions} hoverable>
-      <Link to={href} className="tm-lib-title">
+      <Link to={href} state={navState} className="tm-lib-title">
         <Typography.Text strong ellipsis={{ tooltip: recording.title }}>
           {recording.title}
         </Typography.Text>

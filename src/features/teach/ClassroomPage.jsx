@@ -29,6 +29,7 @@ import {
   UserAddOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import useNavState from "../../hooks/useNavState";
 import MetaDecorator from "../../components/MetaDecorator";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import StartLessonButton from "../conversation/components/StartLessonButton";
@@ -496,6 +497,7 @@ function JoinPanel({ classroom }) {
 }
 
 export default function ClassroomPage() {
+  const navState = useNavState();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { classroomId } = useParams();
@@ -625,12 +627,12 @@ export default function ClassroomPage() {
             <div className="tm-card-grid">
               {classroom.courses.map((course) => (
                 <div key={course.id} className="tm-card">
-                  <Link to={`/courses/${course.id}`} className="tm-card__title">
+                  <Link to={`/courses/${course.id}`} state={navState} className="tm-card__title">
                     <BookOutlined /> {course.name}
                   </Link>
                   {course.description && <span className="tm-card__desc">{course.description}</span>}
                   <div className="tm-card__foot">
-                    <Button type="primary" onClick={() => navigate(`/courses/${course.id}`)}>
+                    <Button type="primary" onClick={() => navigate(`/courses/${course.id}`, { state: navState })}>
                       {t("teach.classroom.openCourse", "Open")}
                     </Button>
                     {staff && course.owner === me && (

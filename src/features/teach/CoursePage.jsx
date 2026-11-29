@@ -27,6 +27,7 @@ import { ActionCard, LoadError, PageHeader, SectionTitle, ServerUpdateNotice, Te
 import { NameModal } from "./CoursesPage";
 import { AddVideosModal, MoveModal, ShareCourseModal } from "./courseModals";
 import CourseLessons, { lessonLink } from "./CourseLessons";
+import useNavState from "../../hooks/useNavState";
 
 export { lessonLink };
 
@@ -38,6 +39,7 @@ const ACCESS_NOTE = {
 export default function CoursePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const navState = useNavState();
   const { courseId } = useParams();
   const { data: course, error, isLoading, refetch } = useGetCourseQuery(courseId);
   const [createCourse] = useCreateCourseMutation();
@@ -55,7 +57,7 @@ export default function CoursePage() {
       items={[
         { title: <Link to="/courses">{t("teach.courses.title", "Courses")}</Link> },
         ...(course?.path || []).map((p, i, all) => ({
-          title: i === all.length - 1 ? p.name : <Link to={`/courses/${p.id}`}>{p.name}</Link>,
+          title: i === all.length - 1 ? p.name : <Link to={`/courses/${p.id}`} state={navState}>{p.name}</Link>,
         })),
       ]}
     />
@@ -246,7 +248,7 @@ export default function CoursePage() {
                 renderItem={(s) => (
                   <List.Item
                     actions={[
-                      <Button key="open" type="primary" onClick={() => navigate(`/courses/${s.id}`)}>
+                      <Button key="open" type="primary" onClick={() => navigate(`/courses/${s.id}`, { state: navState })}>
                         {t("teach.classroom.openCourse", "Open")}
                       </Button>,
                       ...(canEdit
@@ -260,7 +262,7 @@ export default function CoursePage() {
                   >
                     <List.Item.Meta
                       avatar={<span className="tm-lesson-icon tm-section-icon"><FolderOutlined /></span>}
-                      title={<Link to={`/courses/${s.id}`}>{s.name}</Link>}
+                      title={<Link to={`/courses/${s.id}`} state={navState}>{s.name}</Link>}
                       description={[
                         t("teach.courses.videos", "{{count}} videos", { count: s.lessonCount, defaultValue_one: "{{count}} video" }),
                         s.sectionCount ? t("teach.courses.sections", "{{count}} sections", { count: s.sectionCount, defaultValue_one: "{{count}} section" }) : null,

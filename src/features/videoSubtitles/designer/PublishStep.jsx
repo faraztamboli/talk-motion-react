@@ -146,7 +146,7 @@ export default function PublishStep({ recording, details, takeCount, signedSecon
           </button>
         </fieldset>
 
-        <Link to={`/video-subtitles/library/${recording.id}`} className="tm-publish-done">
+        <Link to={`/video-subtitles/library/${recording.id}`} state={{ navFrom: "/video-subtitles/mylibrary" }} className="tm-publish-done">
           <Button type="primary" size="large" block>
             {t("subtitles.publish.done", "Done: open my video")}
           </Button>
