@@ -1,6 +1,8 @@
 /* Conversation Mode. Phone first; large text; never colour-only cues. */
 
 .conv-root {
+  width: 100%; /* fill up to max-width instead of shrinking to the content */
+  box-sizing: border-box;
   --conv-caption-size: 1.35rem;
   display: flex;
   flex-direction: column;

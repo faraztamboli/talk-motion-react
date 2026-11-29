@@ -76,7 +76,7 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
       )}
       <Space size={4} wrap className="tm-lib-tags">
         {ownerActions && <Tag color={recording.isPublic ? "green" : "default"}>{recording.isPublic ? t("subtitles.public", "Public") : t("subtitles.private", "Private")}</Tag>}
-        {recording.shotCount != null && <Tag>{t("subtitles.library.segments", "{{count}} segments", { count: recording.shotCount })}</Tag>}
+        {recording.shotCount != null && <Tag>{t("subtitles.library.segments", "{{count}} segments", { count: recording.shotCount, defaultValue_one: "{{count}} segment" })}</Tag>}
         {recording.captionCount ? <Tag color="blue">CC</Tag> : null}
       </Space>
     </Card>

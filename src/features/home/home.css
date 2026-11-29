@@ -1,6 +1,8 @@
 /* Home screen. Prefix tm- ; keep new styles here, not in index.css. */
 
 .tm-home {
+  width: 100%; /* fill up to max-width instead of shrinking to the content */
+  box-sizing: border-box;
   max-width: 1100px;
   margin: 0 auto;
 }

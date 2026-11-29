@@ -69,7 +69,7 @@ export function AddVideosModal({ course, open, onClose }) {
         </Button>,
         <Button key="add" size="large" type="primary" disabled={!picked.length} loading={isLoading} onClick={add}>
           {picked.length
-            ? t("teach.addVideos.addN", "Add {{count}} videos", { count: picked.length })
+            ? t("teach.addVideos.addN", "Add {{count}} videos", { count: picked.length, defaultValue_one: "Add {{count}} video" })
             : t("teach.addVideos.pick", "Pick videos to add")}
         </Button>,
       ]}
@@ -267,7 +267,7 @@ export function ShareCourseModal({ course, open, onClose }) {
                 <List.Item.Meta
                   avatar={<TeamOutlined />}
                   title={c.name}
-                  description={t("teach.card.students", "{{count}} students", { count: c.studentCount })}
+                  description={t("teach.card.students", "{{count}} students", { count: c.studentCount, defaultValue_one: "{{count}} student" })}
                 />
               </List.Item>
             );

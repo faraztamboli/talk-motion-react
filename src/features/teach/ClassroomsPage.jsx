@@ -28,10 +28,10 @@ export function ClassroomCard({ classroom, footer }) {
       {classroom.description && <span className="tm-card__desc">{classroom.description}</span>}
       <div className="tm-card__meta">
         <span>
-          {t("teach.card.students", "{{count}} students", { count: classroom.studentCount })}
+          {t("teach.card.students", "{{count}} students", { count: classroom.studentCount, defaultValue_one: "{{count}} student" })}
         </span>
         {classroom.teacherCount > 0 && (
-          <span>{t("teach.card.teachers", "{{count}} teachers", { count: classroom.teacherCount })}</span>
+          <span>{t("teach.card.teachers", "{{count}} teachers", { count: classroom.teacherCount, defaultValue_one: "{{count}} teacher" })}</span>
         )}
         {staff && (
           <span>

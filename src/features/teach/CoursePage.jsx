@@ -266,8 +266,8 @@ export default function CoursePage() {
                       avatar={<span className="tm-lesson-icon tm-section-icon"><FolderOutlined /></span>}
                       title={<Link to={`/courses/${s.id}`}>{s.name}</Link>}
                       description={[
-                        t("teach.courses.videos", "{{count}} videos", { count: s.lessonCount }),
-                        s.sectionCount ? t("teach.courses.sections", "{{count}} sections", { count: s.sectionCount }) : null,
+                        t("teach.courses.videos", "{{count}} videos", { count: s.lessonCount, defaultValue_one: "{{count}} video" }),
+                        s.sectionCount ? t("teach.courses.sections", "{{count}} sections", { count: s.sectionCount, defaultValue_one: "{{count}} section" }) : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -330,7 +330,7 @@ export default function CoursePage() {
           open={dialog === "add"}
           onClose={(added) => {
             close();
-            if (added) messageApi.success(t("teach.addVideos.done", "{{count}} videos added.", { count: added }));
+            if (added) messageApi.success(t("teach.addVideos.done", "{{count}} videos added.", { count: added, defaultValue_one: "{{count}} video added." }));
           }}
         />
       )}

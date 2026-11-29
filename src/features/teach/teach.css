@@ -1,6 +1,11 @@
 /* Teach and learn: classrooms and courses. Large type, big targets, one clear next step. */
 
 .tm-teach {
+  /* Full width up to max-width. Without width: 100% the page shrinks to its content inside the
+     flex layout, so the title and left edge moved from page to page (an empty "Classrooms" page
+     was a narrow column, "Join a classroom" a wide one). */
+  width: 100%;
+  box-sizing: border-box;
   max-width: 1100px;
   margin: 0 auto;
   padding: 24px;

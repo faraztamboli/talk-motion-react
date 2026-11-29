@@ -1,4 +1,6 @@
 .loc-root {
+  width: 100%; /* fill up to max-width instead of shrinking to the content */
+  box-sizing: border-box;
   max-width: 960px;
   margin: 0 auto;
   padding: 16px;

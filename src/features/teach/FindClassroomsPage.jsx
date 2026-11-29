@@ -109,7 +109,7 @@ export default function FindClassroomsPage() {
                 </Link>
                 {c.description && <span className="tm-card__desc">{c.description}</span>}
                 <div className="tm-card__meta">
-                  <span>{t("teach.card.students", "{{count}} students", { count: c.studentCount })}</span>
+                  <span>{t("teach.card.students", "{{count}} students", { count: c.studentCount, defaultValue_one: "{{count}} student" })}</span>
                   {c.owner && <span>{t("teach.find.by", "by {{name}}", { name: c.owner })}</span>}
                 </div>
                 <div className="tm-card__foot">

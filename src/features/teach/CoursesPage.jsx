@@ -93,9 +93,9 @@ export function CourseCard({ course }) {
       </div>
       {course.description && <span className="tm-card__desc">{course.description}</span>}
       <div className="tm-card__meta">
-        <span>{t("teach.courses.videos", "{{count}} videos", { count: course.lessonCount })}</span>
+        <span>{t("teach.courses.videos", "{{count}} videos", { count: course.lessonCount, defaultValue_one: "{{count}} video" })}</span>
         {course.sectionCount > 0 && (
-          <span>{t("teach.courses.sections", "{{count}} sections", { count: course.sectionCount })}</span>
+          <span>{t("teach.courses.sections", "{{count}} sections", { count: course.sectionCount, defaultValue_one: "{{count}} section" })}</span>
         )}
         {course.access !== "owner" && course.owner && <span>{t("teach.find.by", "by {{name}}", { name: course.owner })}</span>}
       </div>

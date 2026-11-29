@@ -58,7 +58,7 @@ export function ModelCard({ model }) {
         <div className="tm-model-card-stats">
           {status.label && <Tag color={status.color}>{t(`models.status.${status.key}`, status.label)}</Tag>}
           {model.conceptCount != null && (
-            <span>{t("models.card.concepts", "{{count}} words/phrases", { count: model.conceptCount })}</span>
+            <span>{t("models.card.concepts", "{{count}} words/phrases", { count: model.conceptCount, defaultValue_one: "{{count}} word/phrase" })}</span>
           )}
           {model.sampleCount != null && <span>{t("models.card.samples", "{{count}} samples", { count: model.sampleCount })}</span>}
         </div>

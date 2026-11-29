@@ -328,9 +328,14 @@ export default function ConceptsTab() {
         {concepts.length > 0 && (
           <Typography.Text type="secondary" className="tm-help">
             <Tooltip title={t("models.concepts.processingHelp", "New takes are processed within a few seconds before they count for training.")}>
-              {t("models.concepts.summary", "{{n}} words and phrases, {{s}} samples", {
-                n: concepts.length,
-                s: concepts.reduce((sum, c) => sum + c.sampleCount, 0),
+              {t("models.concepts.summaryWords", "{{count}} words and phrases", {
+                count: concepts.length,
+                defaultValue_one: "{{count}} word or phrase",
+              })}
+              {", "}
+              {t("models.concepts.summarySamples", "{{count}} samples", {
+                count: concepts.reduce((sum, c) => sum + c.sampleCount, 0),
+                defaultValue_one: "{{count}} sample",
               })}
             </Tooltip>
           </Typography.Text>

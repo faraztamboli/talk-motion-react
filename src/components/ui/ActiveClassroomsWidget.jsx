@@ -94,7 +94,7 @@ export const ActiveClassroomsWidget = ({ limit = 4, sm, collapsedWidth }) => {
                   <Space direction="vertical" size="small" style={{ width: "100%" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
                       <span>
-                        <TeamOutlined /> {classroom.memberCount || 0} members
+                        <TeamOutlined /> {classroom.memberCount || 0} {classroom.memberCount === 1 ? "member" : "members"}
                       </span>
                       {classroom.recentActivityCount > 0 && (
                         <Tag color="green">{classroom.recentActivityCount} new</Tag>
