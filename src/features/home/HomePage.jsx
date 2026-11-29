@@ -11,15 +11,14 @@ import {
   TranslationOutlined,
   VideoCameraAddOutlined,
 } from "@ant-design/icons";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import useProfile from "../../hooks/useProfile";
 import { useFlags } from "../../hooks/useFlag";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import NotificationsPanel from "../../components/ui/NotificationsPanel";
-import RecentVideosWidget from "../../components/ui/RecentVideosWidget";
 import GettingStarted, { markTried } from "./GettingStarted";
-import { ClassroomCard, WaitingBanner } from "../teach/ClassroomsPage";
-import { useListMyClassroomsQuery } from "../teach/teachApi";
+import { WaitingBanner } from "../teach/ClassroomsPage";
+import { ContinueBanner, YourClassrooms, YourCourses, YourVideos } from "./HomePictures";
 import MetaDecorator from "../../components/MetaDecorator";
 import { visibleTasks } from "./tasks";
 import "./home.css";
@@ -60,25 +59,6 @@ export function TaskCard({ task, onOpen }) {
         <span className="tm-task__hint">{task.hint}</span>
       </span>
     </button>
-  );
-}
-
-/** Up to four of the person's classrooms; nothing when they have none or the server can't say. */
-function YourClassrooms() {
-  const { data, error } = useListMyClassroomsQuery({ limit: 4 });
-  if (error || !data?.rows?.length) return null;
-  return (
-    <>
-      <div className="tm-home__row">
-        <Title level={2} className="tm-home__section">Your classrooms</Title>
-        <Link to="/classrooms">See all</Link>
-      </div>
-      <div className="tm-card-grid">
-        {data.rows.slice(0, 4).map((c) => (
-          <ClassroomCard key={c.id} classroom={c} />
-        ))}
-      </div>
-    </>
   );
 }
 
@@ -126,6 +106,10 @@ export default function HomePage({ sm }) {
           </ErrorBoundary>
 
           <ErrorBoundary compact>
+            <ContinueBanner />
+          </ErrorBoundary>
+
+          <ErrorBoundary compact>
             <GettingStarted />
           </ErrorBoundary>
 
@@ -135,12 +119,14 @@ export default function HomePage({ sm }) {
             ))}
           </nav>
 
-          <Title level={2} className="tm-home__section">Pick up where you left off</Title>
-          <ErrorBoundary compact>
-            <RecentVideosWidget type="created" limit={4} sm={sm} />
-          </ErrorBoundary>
           <ErrorBoundary compact>
             <YourClassrooms />
+          </ErrorBoundary>
+          <ErrorBoundary compact>
+            <YourCourses />
+          </ErrorBoundary>
+          <ErrorBoundary compact>
+            <YourVideos />
           </ErrorBoundary>
         </div>
       </div>
