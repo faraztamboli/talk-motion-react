@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Button, Input, Select, Tooltip } from "antd";
-import { BulbOutlined, CloseOutlined, SoundOutlined } from "@ant-design/icons";
+import { Button, Input, Popover, Select, Switch, Tooltip } from "antd";
+import { AppstoreOutlined, BulbOutlined, CloseOutlined, SettingOutlined, SoundOutlined } from "@ant-design/icons";
 import { FaSignLanguage } from "react-icons/fa";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 const TYPING_IDLE_MS = 2000;
@@ -9,8 +10,9 @@ const TYPING_IDLE_MS = 2000;
 /**
  * Where the Deaf or non-speaking person writes what they want said.
  *
- * Nothing is spoken until they press Speak (or Enter). Suggestions only fill the box: the
- * person can edit them, and a dismissed set is reported as rejected.
+ * Nothing is spoken until they press Speak (or Enter), tap one of their phrases, or, if they
+ * turned it on, tap a suggestion. Otherwise suggestions only fill the box: the person can edit
+ * them, and a dismissed set is reported as rejected.
  */
 export default function ComposeTray({
   onSpeak,
@@ -27,6 +29,13 @@ export default function ComposeTray({
   signAvailable = false, // show the Sign button (sign_input flag)
   signOpen = false,
   onToggleSign,
+  tapToSpeak = false, // tapping a suggestion speaks it (prefs.tapToSpeak)
+  phraseBoard = null, // the <PhraseBoard> to show under the suggestions, or null
+  phrasesOpen = false,
+  onTogglePhrases,
+  prefs = null, // { autoSuggest, tapToSpeak } shown in the reply settings, or null
+  onPrefChange,
+  settingsLink = true, // link to /conversation/speaking (accounts only)
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -70,8 +79,16 @@ export default function ComposeTray({
   };
 
   const pickSuggestion = (item) => {
+    const picked = { text: item.text, draftId: suggestions?.draftId || null, ...(suggestions?.auto ? { auto: true } : {}) };
+    if (tapToSpeak && !disabled) {
+      // The person asked for one tap to speak a suggestion; it still counts as accepted.
+      onSpeak({ text: item.text, draft: picked });
+      setText("");
+      setDraft(null);
+      return;
+    }
     setText(item.text);
-    setDraft({ text: item.text, draftId: suggestions?.draftId || null });
+    setDraft(picked);
     inputRef.current?.focus();
   };
 
@@ -94,12 +111,42 @@ export default function ComposeTray({
 
   const items = suggestions?.items || [];
 
+  const settingsPanel = prefs && onPrefChange && (
+    <div className="conv-reply-settings">
+      {llmAvailable && (
+        <label className="conv-reply-setting">
+          <Switch size="small" checked={prefs.autoSuggest} onChange={(v) => onPrefChange("autoSuggest", v)} />
+          <span>{t("speaking.autoSuggest", "Suggest replies after the other person speaks")}</span>
+        </label>
+      )}
+      {llmAvailable && (
+        <label className="conv-reply-setting">
+          <Switch size="small" checked={prefs.tapToSpeak} onChange={(v) => onPrefChange("tapToSpeak", v)} />
+          <span>{t("speaking.tapToSpeak", "Tap a suggestion to say it right away")}</span>
+        </label>
+      )}
+      {settingsLink && (
+        <Link to="/conversation/speaking" className="conv-reply-setting-link">
+          {t("speaking.moreSettings", "My phrases, voice and About me")}
+        </Link>
+      )}
+    </div>
+  );
+
   return (
     <div className="conv-tray">
       {items.length > 0 && (
         <div className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
+          {tapToSpeak && (
+            <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
+          )}
           {items.map((item) => (
-            <Button key={item.text} className="conv-chip" onClick={() => pickSuggestion(item)}>
+            <Button
+              key={item.text}
+              className="conv-chip"
+              icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
+              onClick={() => pickSuggestion(item)}
+            >
               {item.text}
             </Button>
           ))}
@@ -108,6 +155,7 @@ export default function ComposeTray({
           </Button>
         </div>
       )}
+      {phrasesOpen && phraseBoard}
       <Input.TextArea
         ref={inputRef}
         value={text}
@@ -142,8 +190,26 @@ export default function ComposeTray({
             {t("conversation.sign", "Sign")}
           </Button>
         )}
+        {onTogglePhrases && (
+          <Button
+            size="large"
+            icon={<AppstoreOutlined />}
+            onClick={onTogglePhrases}
+            aria-pressed={phrasesOpen}
+            type={phrasesOpen ? "primary" : "default"}
+            ghost={phrasesOpen}
+          >
+            {t("speaking.phrases", "Phrases")}
+          </Button>
+        )}
         {llmAvailable && (
-          <Tooltip title={t("conversation.suggestHint", "Suggestions are never spoken until you press Speak")}>
+          <Tooltip
+            title={
+              tapToSpeak
+                ? t("speaking.suggestHintTap", "A suggestion is said when you tap it")
+                : t("conversation.suggestHint", "Suggestions are never spoken until you press Speak")
+            }
+          >
             <Button size="large" icon={<BulbOutlined />} onClick={onRequestSuggestions} disabled={disabled}>
               {t("conversation.suggest", "Suggest replies")}
             </Button>
@@ -164,6 +230,15 @@ export default function ComposeTray({
               }))}
             />
           </span>
+        )}
+        {settingsPanel && (
+          <Popover content={settingsPanel} trigger="click" placement="topRight">
+            <Button
+              size="large"
+              icon={<SettingOutlined />}
+              aria-label={t("speaking.replySettings", "Reply settings")}
+            />
+          </Popover>
         )}
         {draft && (
           <span className="conv-draft-note">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "../../../api/http";
+import { apiFetch, getAccessToken } from "../../../api/http";
 
 export const VOICE_KEY = "tm_voice_id";
 
@@ -15,15 +15,19 @@ function readVoice() {
  * The voices a person can pick for their spoken replies (GET /api/v1/voices), and the one
  * they picked, remembered on this device. Falls back to the server's default voice when the
  * remembered one is no longer offered.
+ *
+ * Signed in, the list also has the person's own personal voices (first), which only they can
+ * use. Guests get the built-in voices.
  */
-export default function useVoices(provider) {
+export default function useVoices(provider, { signedIn = false } = {}) {
   const [list, setList] = useState({ voices: [], defaultVoiceId: null });
   const [chosen, setChosen] = useState(readVoice);
+  const withAccount = signedIn && Boolean(getAccessToken());
 
   useEffect(() => {
     if (!provider) return undefined;
     let alive = true;
-    apiFetch(`/voices?provider=${encodeURIComponent(provider)}`, { auth: false })
+    apiFetch(`/voices?provider=${encodeURIComponent(provider)}`, { auth: withAccount })
       .then((res) => {
         if (alive) setList({ voices: res.voices || [], defaultVoiceId: res.default_voice_id || null });
       })
@@ -31,7 +35,7 @@ export default function useVoices(provider) {
     return () => {
       alive = false;
     };
-  }, [provider]);
+  }, [provider, withAccount]);
 
   const offered = list.voices.some((v) => v.id === chosen);
   const voiceId = offered ? chosen : list.defaultVoiceId;

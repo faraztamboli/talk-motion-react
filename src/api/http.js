@@ -60,7 +60,9 @@ async function rawFetch(
   { method = "GET", body, auth = true, token, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
 ) {
   const headers = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // FormData (file uploads) sets its own multipart Content-Type with the boundary.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   // `token` overrides the stored access token (e.g. a guest's conversation token).
   const bearer = token || (auth ? getAccessToken() : null);
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
@@ -75,7 +77,7 @@ async function rawFetch(
     response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (err) {

@@ -5,7 +5,7 @@ import React from "react";
  * talkmotion server/docs/marketing/05-claims-register.md section 4. When a data flow changes,
  * change this page in the same release, and add a line to the changelog.
  */
-export const PRIVACY_UPDATED = "November 8, 2026";
+export const PRIVACY_UPDATED = "November 29, 2026";
 
 const P = ({ children }) => <p style={{ maxWidth: "75ch" }}>{children}</p>;
 
@@ -42,6 +42,13 @@ export const privacyPolicy = (
       upload for automatic captions is deleted once it has been turned into text.
     </P>
     <P>
+      <strong>Speaking for me.</strong> Phrases you save, how often you say each one, and the built-in phrases you hide.
+      If you write an About me note (for example your name or an allergy), we keep it until you change or clear it. It
+      is used for suggested replies only while you turn on &quot;Let reply suggestions use this&quot;. If personal
+      voices are available for your account and you make one, we keep its name, the provider&apos;s voice reference and
+      the time and words of the consent you gave. We do not keep the recordings you use to make it.
+    </P>
+    <P>
       <strong>Older sign-language features.</strong> In the Translator, Trainer and Collector from our first prototype,
       the camera picture stays on your device. The app sends the positions of your hands, face and body as points, not
       video. In the Collector, the points you record are stored so we can train your personal model. In the Translator,
@@ -76,12 +83,14 @@ export const privacyPolicy = (
     <ul>
       <li>
         <strong>OpenAI</strong>: plain-language versions, suggested replies and fingerspelling completion receive the
-        text of the conversation, including recent turns. Older learning features also use OpenAI: video and course
+        text of the conversation, including recent turns. Suggested replies also receive your About me note, but only
+        while you have turned that on. Older learning features also use OpenAI: video and course
         descriptions, subtitle help, and the AI tutor, whose chats we store.
       </li>
       <li>
-        <strong>ElevenLabs</strong>: when you tap Speak, the text of your reply is sent to ElevenLabs to produce the
-        natural voice.
+        <strong>ElevenLabs</strong>: when you tap Speak or a phrase, the text of your reply is sent to ElevenLabs to
+        produce the natural voice. If you make a personal voice, the recordings you choose are sent to ElevenLabs to
+        make it, and ElevenLabs keeps that voice until you delete it in the app.
       </li>
       <li>
         <strong>Your browser&apos;s own speech services</strong>: if our speech recognition is unavailable, your browser
@@ -120,6 +129,10 @@ export const privacyPolicy = (
     <ul>
       <li>Your account: until you ask us to delete it.</li>
       <li>Conversations: until you delete them. In private mode, the words are deleted 15 minutes after it ends.</li>
+      <li>
+        Phrases and your About me note: until you delete or clear them under Speaking for me. A personal voice: until you
+        delete it there, which also deletes it at ElevenLabs.
+      </li>
       <li>
         Backups: our database is backed up every night, and each backup is kept for 35 days. Anything you delete leaves
         our backups within 35 days.

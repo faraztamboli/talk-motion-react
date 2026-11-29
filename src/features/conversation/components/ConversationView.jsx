@@ -16,6 +16,9 @@ import useMicStream, { micStreamSupported } from "../hooks/useMicStream";
 import useTTSPlayer from "../hooks/useTTSPlayer";
 import useVoices from "../hooks/useVoices";
 import { useFlag } from "../../../hooks/useFlag";
+import PhraseBoard from "../../speakingForMe/PhraseBoard";
+import useQuickPhrases from "../../speakingForMe/useQuickPhrases";
+import { isFromOtherPerson, useSpeakPrefs } from "../../speakingForMe/prefs";
 import { dispatchEnvelope, newId } from "../protocol";
 import { endConversation, fetchTranscript, listUtterances, shareConversation, transcriptToText } from "../api";
 import {
@@ -25,6 +28,7 @@ import {
   speakingEnded,
   speakingStarted,
   suggestionsCleared,
+  suggestionsReceived,
   utterancesLoaded,
 } from "../state/conversationV2Slice";
 import "../conversation.css";
@@ -52,6 +56,10 @@ const SignDraftTray = lazy(() => import("../../signInput/SignDraftTray"));
 
 // How long to wait for the language layer to turn signs into English before using the signs.
 const GLOSS_TO_ENGLISH_TIMEOUT_MS = 8000;
+
+// After the other person finishes a sentence, wait this long for another before asking for
+// reply suggestions, so a run of short captions costs one request.
+export const AUTO_SUGGEST_DELAY_MS = 700;
 
 /** Drafts from the sign tray, whose latency is measured. */
 const SIGN_MODALITIES = new Set(["sign", "fingerspell"]);
@@ -115,6 +123,12 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   // Sign tray requests (gloss_to_english, fingerspell_completion) waiting for their
   // draft.suggestions, by request_id
   const trayWaitersRef = useRef(new Map());
+  const [prefs, setPref] = useSpeakPrefs();
+  // The newest reply-suggestion request: older answers are dropped when they arrive late.
+  const latestSuggestRef = useRef(null);
+  const autoTimerRef = useRef(null);
+  // Read by the socket callback, which is created once.
+  const autoRef = useRef({ enabled: false, mode: null, meId: null });
 
   useEffect(() => {
     dispatch(conversationOpened(conversationId));
@@ -143,7 +157,11 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       else if (msg.type === "speak.done") player.end(msg.payload);
       else if (msg.type === "speak.fallback") player.speakText(msg.payload);
       else if (msg.type === "audio.ready") setAudioReady(true);
-      else if (msg.type === "draft.suggestions" && TRAY_DRAFT_KINDS.has(msg.payload?.kind)) {
+      else if (msg.type === "draft.suggestions" && msg.payload?.kind === "predictive_replies") {
+        const latest = latestSuggestRef.current;
+        if (!latest || latest.id !== msg.payload.request_id) return; // a newer request replaced it
+        dispatch(suggestionsReceived({ ...msg.payload, auto: latest.auto }));
+      } else if (msg.type === "draft.suggestions" && TRAY_DRAFT_KINDS.has(msg.payload?.kind)) {
         // English for signs and words for spelling go to the sign tray, never to the suggestion
         // chips. A reply that comes after its request gave up is dropped.
         const resolve = trayWaitersRef.current.get(msg.payload.request_id);
@@ -155,10 +173,23 @@ export default function ConversationView({ conversationId, getToken, guest = fal
           setAudioReady(false);
         }
         dispatchEnvelope(dispatch, msg);
+        if (msg.type === "utterance.final" && autoRef.current.enabled && isFromOtherPerson(msg.payload, autoRef.current)) {
+          clearTimeout(autoTimerRef.current);
+          autoTimerRef.current = setTimeout(() => requestSuggestions({ auto: true }), AUTO_SUGGEST_DELAY_MS);
+        }
       }
     },
-    [dispatch, player]
+    [dispatch, player] // requestSuggestions reads only refs
   );
+
+  /** Ask for reply suggestions; auto requests are the ones sent after the other person spoke. */
+  function requestSuggestions({ auto = false } = {}) {
+    const id = newId();
+    latestSuggestRef.current = { id, auto };
+    sendRef.current("draft.request", { kind: "predictive_replies", n: 3, request_id: id, ...(auto ? { auto: true } : {}) });
+  }
+
+  useEffect(() => () => clearTimeout(autoTimerRef.current), []);
 
   const onOpen = useCallback(() => {
     sendRef.current("hello", {
@@ -220,18 +251,30 @@ export default function ConversationView({ conversationId, getToken, guest = fal
     },
   });
 
-  const voices = useVoices(conv.ttsProvider);
+  const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
+  const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
+  const voiceField = voices.voiceId ? { voice: { provider_voice_id: voices.voiceId } } : {};
 
   const onSpeak = ({ text, draft }) => {
     player.unlock(); // inside the tap, so mobile browsers allow the audio that follows
+    clearTimeout(autoTimerRef.current);
     send("speak.confirm", {
       text,
       modality: draft?.modality || (draft ? "llm_suggestion" : "typed"),
       draft_text: draft?.text,
       ...draftFields(draft),
-      ...(voices.voiceId ? { voice: { provider_voice_id: voices.voiceId } } : {}),
+      ...(draft?.auto ? { auto_suggested: true } : {}),
+      ...voiceField,
     });
     if (draft?.modality !== "sign") dispatch(suggestionsCleared());
+  };
+
+  /** One tap on the phrase board: the person chose these words, so they are said now. */
+  const onSpeakPhrase = (phrase) => {
+    player.unlock();
+    clearTimeout(autoTimerRef.current);
+    send("speak.confirm", { text: phrase.text, modality: "quick_phrase", phrase_id: phrase.id, ...voiceField });
+    dispatch(suggestionsCleared());
   };
 
   const onReject = (draft) => {
@@ -364,6 +407,15 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   // Signing needs the person's own classic sign models, so not for guests or lessons.
   const signAvailable = Boolean(signFlag) && !guest && !isLesson;
   signCapRef.current = signAvailable;
+  // Suggestions come by themselves for the person who replies by typing or signing: on a shared
+  // phone that is whoever types on it; on two phones, the primary (Deaf or non-speaking) side.
+  autoRef.current = {
+    enabled:
+      prefs.autoSuggest && conv.llmAvailable && !isLesson &&
+      (conv.info?.mode === "same_device" || conv.me?.role === "primary"),
+    mode: conv.info?.mode,
+    meId,
+  };
 
   if (conv.ended) {
     return (
@@ -576,9 +628,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         onSpeak={onSpeak}
         onReject={onReject}
         onTyping={(isTyping) => send("typing.state", { is_typing: isTyping })}
-        onRequestSuggestions={() =>
-          send("draft.request", { kind: "predictive_replies", n: 3, request_id: newId() })
-        }
+        onRequestSuggestions={() => requestSuggestions()}
         suggestions={conv.suggestions}
         llmAvailable={conv.llmAvailable}
         disabled={status !== "open"}
@@ -589,6 +639,21 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         signAvailable={signAvailable}
         signOpen={signOpen}
         onToggleSign={() => setSignOpen((open) => !open)}
+        tapToSpeak={prefs.tapToSpeak}
+        phrasesOpen={prefs.phrasesOpen}
+        onTogglePhrases={() => setPref("phrasesOpen", !prefs.phrasesOpen)}
+        phraseBoard={
+          <PhraseBoard
+            phrases={phrases.items}
+            loading={phrases.loading}
+            onSpeak={onSpeakPhrase}
+            disabled={status !== "open"}
+            manageLink={!guest}
+          />
+        }
+        prefs={prefs}
+        onPrefChange={setPref}
+        settingsLink={!guest}
       />
       )}
 

@@ -78,6 +78,7 @@ const ConversationPage = React.lazy(() =>
   import("../features/conversation/pages/ConversationPage")
 );
 const JoinPage = React.lazy(() => import("../features/conversation/pages/JoinPage"));
+const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/SpeakingForMePage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
 );
@@ -379,6 +380,14 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <ConversationHistory />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path="speaking"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <SpeakingForMePage />
             </React.Suspense>
           }
         />

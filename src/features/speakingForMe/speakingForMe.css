@@ -1,0 +1,65 @@
+.sfm-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.sfm-sets {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sfm-phrases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Big enough to hit while talking; long phrases wrap instead of being cut off. */
+.sfm-phrase.ant-btn {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.3;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.sfm-board-foot {
+  font-size: 13px;
+}
+
+.sfm-page {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.sfm-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.sfm-row .ant-input {
+  flex: 1;
+}
+
+.sfm-consent {
+  background: rgba(22, 119, 255, 0.06);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.sfm-read-aloud {
+  font-size: 16px;
+  line-height: 1.6;
+  border-left: 3px solid #1677ff;
+  padding-left: 12px;
+}
