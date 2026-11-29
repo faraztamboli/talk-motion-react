@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { accountFlags, buildSidebarItems, collapsedSidebarItems, selectedSidebarKey, sidebarKeys, withCounts } from "./sidebarNav";
 import { buildUserMenu } from "./userMenuList";
+import { noAuthLayoutPages } from "../config/layoutConfig";
+import { HOME_TASKS } from "../features/home/tasks";
 
 const MODEL_KEYS = ["/models", "/models?show=trainable", "/store/models"];
 
@@ -153,5 +155,22 @@ describe("user menu", () => {
 
     const shown = buildUserMenu({ legacy_models_visible: true }).map((item) => item.key);
     expect(shown).toEqual(expect.arrayContaining(["myModels", "mySubscriptions"]));
+  });
+});
+
+describe("app chrome", () => {
+  // SelectLayout shows the header and sidebar only on pages whose first path segment is in
+  // noAuthLayoutPages; /explain and /learn once shipped without them.
+  const firstSegment = (path) => path.split("?")[0].split("/")[1] || "";
+  const everyFlag = new Proxy({}, { get: () => true });
+
+  it("keeps the sidebar on every page the sidebar links to", () => {
+    for (const key of sidebarKeys(buildSidebarItems(everyFlag))) {
+      expect(noAuthLayoutPages, key).toContain(firstSegment(key));
+    }
+  });
+
+  it("keeps the sidebar on every page a Home card opens", () => {
+    for (const task of HOME_TASKS) expect(noAuthLayoutPages, task.path).toContain(firstSegment(task.path));
   });
 });
