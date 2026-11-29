@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Breadcrumb, Button, Input, Pagination, Skeleton, Tag, Typography, message } from "antd";
 import { ClockCircleOutlined, InfoCircleOutlined, PlayCircleOutlined, SearchOutlined, UserAddOutlined } from "@ant-design/icons";
@@ -132,6 +132,11 @@ function TopicChips({ topics, picked, onPick }) {
   );
 }
 
+/** The first class cover in a list, or null. */
+export function firstCover(rows) {
+  return rows.find((c) => c.coverImages?.length)?.coverImages[0] || null;
+}
+
 function ClassCard({ classroom }) {
   const { t } = useTranslation();
   const summary = mediaSummary(t, classroom);
@@ -189,7 +194,12 @@ export default function FindClassroomsPage() {
     setPage(1);
   };
   const topicName = topic && TOPIC_LOOKS[topic] ? t(...TOPIC_LOOKS[topic].label) : "";
-  const heroImage = rows.find((c) => c.coverImages?.length)?.coverImages[0] || null;
+  // The hero keeps the first cover it was shown (from the full list), so it doesn't change with chips or search.
+  const cover = firstCover(rows);
+  const [heroImage, setHeroImage] = useState(null);
+  useEffect(() => {
+    if (cover) setHeroImage((pinned) => pinned || cover);
+  }, [cover]);
 
   return (
     <TeachPage>
