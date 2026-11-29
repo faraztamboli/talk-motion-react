@@ -950,6 +950,76 @@ a.tm-card__title:focus-visible {
   border-radius: 14px;
   min-height: 52px;
 }
+/* Topic chips (Join page) */
+.tm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  color: #344054;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.tm-chip:hover {
+  border-color: #98a2b3;
+  background: #f9fafb;
+}
+.tm-chip:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+.tm-chip__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.tm-chip__count {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
+.tm-chip--on,
+.tm-chip--on:hover {
+  background: #101828;
+  border-color: #101828;
+  color: #fff;
+}
+.tm-chip--on .tm-chip__dot {
+  box-shadow: 0 0 0 2px #fff;
+}
+.tm-chip--on .tm-chip__count {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.tm-empty-list {
+  padding: 32px;
+  border: 1px dashed #d0d5dd;
+  border-radius: 18px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-chip {
+    transition: none;
+  }
+}
 .tm-note {
   margin: 24px 0 0;
   padding: 14px 18px;

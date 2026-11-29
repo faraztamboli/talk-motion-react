@@ -49,6 +49,17 @@ export function normalizeWelcome(w) {
   };
 }
 
+/** Join-page topic counts ([{key, count}]), or null when the server doesn't send them. */
+export function normalizeTopics(topics) {
+  if (!Array.isArray(topics)) return null;
+  return topics.filter((t) => t && t.key).map((t) => ({ key: String(t.key), count: Number(t.count) || 0 }));
+}
+
+/** browseClassrooms arguments. `topic` is only sent once picked: servers before 0.0.13-classic take three. */
+export function browseArgs({ search = "", offset = 0, limit = 24, topic = "" } = {}) {
+  return topic ? [search, offset, limit, topic] : [search, offset, limit];
+}
+
 /** Server classroom row -> UI shape. */
 export function normalizeClassroom(c) {
   if (!c) return null;
@@ -180,10 +191,11 @@ export const teachApi = classicApi.injectEndpoints({
       providesTags: (result) => [LIST, ...(result?.rows || []).map((c) => classroomTag(c.id))],
     }),
     browseClassrooms: build.query({
-      query: ({ search = "", offset = 0, limit = 24 } = {}) => ({ fn: "browseClassrooms", args: [search, offset, limit] }),
+      query: (arg) => ({ fn: "browseClassrooms", args: browseArgs(arg) }),
       transformResponse: (res) => ({
         rows: (res?.rows || []).map(normalizeClassroom),
         total: Number(res?.total || 0),
+        topics: normalizeTopics(res?.topics),
       }),
       providesTags: [LIST],
     }),
