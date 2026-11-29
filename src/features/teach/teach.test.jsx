@@ -339,6 +339,25 @@ describe("FindClassroomsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all classes" }));
     expect(api.browseArgs.topic).toBe("");
   });
+
+  it("keeps the hero picture from the full list when a topic narrows it", () => {
+    const topics = [{ key: "science", count: 1 }, { key: "culture", count: 1 }];
+    api.browse = {
+      data: { total: 2, topics, rows: [
+        normalizeClassroom({ id: 21, name: "Science", is_public: 1, cover_video_ids: ["aaaaaaaaaaa"] }),
+        normalizeClassroom({ id: 23, name: "Culture", is_public: 1, cover_video_ids: ["bbbbbbbbbbb"] }),
+      ] },
+      isLoading: false,
+    };
+    const { container } = renderAt("/classrooms/find", "/classrooms/find", <FindClassroomsPage />);
+    const hero = () => container.querySelector(".tm-demo__video img").getAttribute("src");
+    expect(hero()).toBe("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg");
+
+    api.browse = { data: { total: 1, topics, rows: [api.browse.data.rows[1]] }, isLoading: false };
+    fireEvent.click(screen.getByRole("button", { name: /Deaf culture/ }));
+    expect(screen.getByRole("link", { name: "Culture" })).toBeInTheDocument();
+    expect(hero()).toBe("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg");
+  });
 });
 
 describe("ClassroomPage", () => {
