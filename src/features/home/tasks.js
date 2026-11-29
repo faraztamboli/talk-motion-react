@@ -21,6 +21,15 @@ export const HOME_TASKS = [
     color: "#fa8c16",
   },
   {
+    key: "explain",
+    label: "Understand a letter or form",
+    hint: "Take a photo of a letter, bill or form and read it in plain English, with what to do and by when.",
+    path: "/explain",
+    icon: "document",
+    color: "#2f54eb",
+    flag: "conversation_v2",
+  },
+  {
     key: "make-video",
     label: "Make a captioned video",
     hint: "Pick a YouTube video, add your signing and captions, and share it.",
@@ -51,6 +60,15 @@ export const HOME_TASKS = [
     path: "/courses",
     icon: "book",
     color: "#13a8a8",
+  },
+  {
+    key: "learn",
+    label: "Learn to sign with your family",
+    hint: "Practice everyday signs like milk, more and all done, a few minutes a day.",
+    path: "/learn",
+    icon: "heart",
+    color: "#f5222d",
+    flag: "conversation_v2",
   },
   {
     key: "models",

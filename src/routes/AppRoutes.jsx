@@ -78,6 +78,9 @@ const ConversationPage = React.lazy(() =>
   import("../features/conversation/pages/ConversationPage")
 );
 const JoinPage = React.lazy(() => import("../features/conversation/pages/JoinPage"));
+const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/SpeakingForMePage"));
+const ExplainPage = React.lazy(() => import("../features/explain/ExplainPage"));
+const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
 );
@@ -383,10 +386,42 @@ function AppRoutes(props) {
           }
         />
         <Route
+          path="speaking"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <SpeakingForMePage />
+            </React.Suspense>
+          }
+        />
+        <Route
           path=":conversationId"
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <ConversationPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* Explain a letter or form in plain English (doc 14): API account, conversation_v2. */}
+      <Route path="/explain" element={<FlagRoute flag="conversation_v2" auth="api" fallback="404" />}>
+        <Route
+          path="/explain"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <ExplainPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* Learn signs at home, for families (doc 14): API account, conversation_v2. */}
+      <Route path="/learn" element={<FlagRoute flag="conversation_v2" auth="api" fallback="404" />}>
+        <Route
+          path="/learn"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <LearnPage />
             </React.Suspense>
           }
         />

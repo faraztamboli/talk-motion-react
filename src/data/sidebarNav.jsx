@@ -3,16 +3,19 @@ import { Badge } from "antd";
 import {
   BookOutlined,
   CompassOutlined,
+  HeartOutlined,
   HistoryOutlined,
   HomeOutlined,
   LineChartOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   ShopOutlined,
+  SoundOutlined,
   TeamOutlined,
   TranslationOutlined,
   VideoCameraAddOutlined,
   ExperimentOutlined,
+  FileTextOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
 
@@ -35,6 +38,8 @@ const items = [
   group("Talk", "g-talk", [
     item("Talk with someone", "/conversation", <MessageOutlined />, "conversation_v2"),
     item("Past conversations", "/conversation/history", <HistoryOutlined />, "conversation_v2"),
+    item("Speaking for me", "/conversation/speaking", <SoundOutlined />, "conversation_v2"),
+    item("Understand a letter", "/explain", <FileTextOutlined />, "conversation_v2"),
     item("Translate", "/converter", <TranslationOutlined />),
   ]),
 
@@ -47,6 +52,7 @@ const items = [
     item("My classrooms", "/classrooms", <TeamOutlined />),
     item("My courses", "/courses", <BookOutlined />),
     item("Join a classroom", "/classrooms/find", <UsergroupAddOutlined />),
+    item("Learn signs at home", "/learn", <HeartOutlined />, "conversation_v2"),
   ]),
 
   group(

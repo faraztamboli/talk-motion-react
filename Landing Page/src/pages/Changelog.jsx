@@ -14,6 +14,11 @@ const ENTRIES = [
     month: "November 2026",
     told: [],
     changed: [
+      "Learn signs at home: everyday signs for families with a Deaf child, in short daily practice. Watch the sign at normal or half speed, sign along with your own camera (nothing is recorded), and say how it went. Signs you know come back less often.",
+      "Understand a letter or form: take a photo of a letter, bill, form or label, or paste its text, and read it in plain English with what to do and by when. Tap a word to see its sign, where we have one. We do not keep the photo or the text.",
+      "Phrases: things you say often, said with one tap during a conversation. They work in private mode too. Save your own under Speaking for me.",
+      "Suggested replies now appear by themselves after the other person speaks. You can turn this off, or choose to have a suggestion said as soon as you tap it.",
+      "About me: an optional note, such as your name or an allergy, that suggested replies can use when you turn that on. The privacy policy says where it goes.",
       "We rewrote this website. It no longer promises translation or sign recognition that does not exist, and every claim we make is listed on the Open build page.",
       "Every conversation now reminds both people to ask for a qualified interpreter for health, legal or money matters, with a one-tap request that you still confirm before it is spoken.",
       "You can choose the voice your replies are spoken in.",

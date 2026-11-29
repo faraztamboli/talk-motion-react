@@ -3,6 +3,8 @@ import { Typography } from "antd";
 import {
   BookOutlined,
   ExperimentOutlined,
+  FileTextOutlined,
+  HeartOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   TeamOutlined,
@@ -32,6 +34,8 @@ const ICONS = {
   team: <TeamOutlined />,
   book: <BookOutlined />,
   model: <ExperimentOutlined />,
+  document: <FileTextOutlined />,
+  heart: <HeartOutlined />,
 };
 
 export function greeting(date = new Date()) {

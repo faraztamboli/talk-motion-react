@@ -17,7 +17,7 @@ const initialState = {
   utterances: [], // final utterances, oldest first
   partials: {}, // participantId -> text still being recognised
   typing: {}, // participantId -> true
-  suggestions: null, // { draftId, kind, items: [{ text }], requestId, available, error }
+  suggestions: null, // { draftId, kind, items: [{ text }], requestId, available, error, auto }
   speaking: null, // { utteranceId, text } while this device is playing speech
 };
 
@@ -108,6 +108,8 @@ export const conversationV2Slice = createSlice({
         requestId: p.request_id || null,
         available: p.available !== false,
         error: p.error || null,
+        // Asked for by the app after the other person spoke, not by the person (doc 14).
+        auto: Boolean(p.auto),
       };
     },
     suggestionsCleared: (state) => {

@@ -288,3 +288,29 @@
   font-size: 0.9rem;
   color: var(--color-neutral-700, #595959);
 }
+
+/* Speaking for me (doc 14): reply settings popover and the "Tap to say" note on chips. */
+.conv-reply-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 300px;
+}
+
+.conv-reply-setting {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.conv-reply-setting .ant-switch {
+  margin-top: 2px;
+  flex: none;
+}
+
+.conv-chips-note {
+  align-self: center;
+  font-size: 13px;
+  opacity: 0.75;
+}

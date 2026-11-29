@@ -1,0 +1,59 @@
+.ex-page {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.ex-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.ex-summary {
+  font-size: 20px;
+  line-height: 1.6;
+}
+
+.ex-answer {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 4px 0 12px;
+}
+
+.ex-action {
+  font-size: 17px;
+  margin-right: 8px;
+}
+
+.ex-gap {
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+
+.ex-tip {
+  margin: 8px 0 0;
+}
+
+.ex-tap-hint {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.ex-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ex-source {
+  white-space: pre-wrap;
+  font-family: inherit;
+  max-height: 320px;
+  overflow: auto;
+}
