@@ -18,7 +18,8 @@ import { HAND_CONNECTIONS, POSE_CONNECTIONS, drawConnections, drawPoints } from 
  *   camera-denied | camera-missing | camera-in-use | unsupported | engine-failed
  *
  * onFrame receives the slim payload the server expects ({leftHandLandmarks?, ...}) and
- * meta { timestamp, handsVisible }. The hook stops the camera and the loop on unmount.
+ * meta { timestamp, handsVisible, aspect (video height / width) }. The hook stops the camera and
+ * the loop on unmount.
  * fullFace: put all 468 face points in each frame (for v1 models; see slimResults). It can
  * change while the camera runs.
  */
@@ -241,7 +242,11 @@ export default function useLandmarker({ onFrame, draw = true, width = 960, heigh
               f.count = 0;
               f.since = now;
             }
-            onFrameRef.current?.(frame, { timestamp: Date.now(), handsVisible: visible });
+            onFrameRef.current?.(frame, {
+              timestamp: Date.now(),
+              handsVisible: visible,
+              aspect: v.videoHeight / v.videoWidth, // landmark y is in units of height, x of width
+            });
           } catch (err) {
             consecutiveFailures += 1;
             if (consecutiveFailures === 30) {

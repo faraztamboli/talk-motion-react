@@ -126,3 +126,35 @@
   line-height: 1.35;
   color: #111827;
 }
+
+/* Fingerspelling (doc 13, M2) */
+.tm-si-spelled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.tm-si-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tm-si-word-tag {
+  font-size: 1.05rem;
+  padding: 2px 10px;
+  margin: 0;
+}
+
+.tm-si-live-letters {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.25rem;
+  letter-spacing: 0.15em;
+  opacity: 0.75;
+}
+
+.tm-si-attribution {
+  font-size: 0.75rem;
+}
