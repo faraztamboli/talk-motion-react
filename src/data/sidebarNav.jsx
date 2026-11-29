@@ -14,6 +14,7 @@ import {
   TranslationOutlined,
   VideoCameraAddOutlined,
   ExperimentOutlined,
+  FileTextOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
 
@@ -37,6 +38,7 @@ const items = [
     item("Talk with someone", "/conversation", <MessageOutlined />, "conversation_v2"),
     item("Past conversations", "/conversation/history", <HistoryOutlined />, "conversation_v2"),
     item("Speaking for me", "/conversation/speaking", <SoundOutlined />, "conversation_v2"),
+    item("Understand a letter", "/explain", <FileTextOutlined />, "conversation_v2"),
     item("Translate", "/converter", <TranslationOutlined />),
   ]),
 

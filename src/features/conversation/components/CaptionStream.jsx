@@ -5,7 +5,7 @@ import SignWord from "./SignWord";
 import { normaliseWord } from "../dictionaryApi";
 
 /** Splits a final caption into words; each word with letters becomes a button. */
-function TappableText({ text }) {
+export function TappableText({ text }) {
   return String(text)
     .split(/(\s+)/)
     .map((part, i) => {

@@ -49,6 +49,10 @@ export const privacyPolicy = (
       the time and words of the consent you gave. We do not keep the recordings you use to make it.
     </P>
     <P>
+      <strong>Understand a letter or form.</strong> When you photograph or paste a document to have it explained, we
+      do not store the photo, the text or the explanation. We count the request and its cost, without its content.
+    </P>
+    <P>
       <strong>Older sign-language features.</strong> In the Translator, Trainer and Collector from our first prototype,
       the camera picture stays on your device. The app sends the positions of your hands, face and body as points, not
       video. In the Collector, the points you record are stored so we can train your personal model. In the Translator,
@@ -84,7 +88,8 @@ export const privacyPolicy = (
       <li>
         <strong>OpenAI</strong>: plain-language versions, suggested replies and fingerspelling completion receive the
         text of the conversation, including recent turns. Suggested replies also receive your About me note, but only
-        while you have turned that on. Older learning features also use OpenAI: video and course
+        while you have turned that on. When you ask us to explain a letter or form, the photo or text you give, and your
+        questions about it, are sent to OpenAI. Older learning features also use OpenAI: video and course
         descriptions, subtitle help, and the AI tutor, whose chats we store.
       </li>
       <li>

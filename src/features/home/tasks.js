@@ -21,6 +21,15 @@ export const HOME_TASKS = [
     color: "#fa8c16",
   },
   {
+    key: "explain",
+    label: "Understand a letter or form",
+    hint: "Take a photo of a letter, bill or form and read it in plain English, with what to do and by when.",
+    path: "/explain",
+    icon: "document",
+    color: "#2f54eb",
+    flag: "conversation_v2",
+  },
+  {
     key: "make-video",
     label: "Make a captioned video",
     hint: "Pick a YouTube video, add your signing and captions, and share it.",
