@@ -42,8 +42,20 @@ describe("normalizers", () => {
     });
     expect(c.path.map((p) => p.id)).toEqual(["1", "2"]);
     expect(c.sections[0]).toMatchObject({ id: "3", lessonCount: 1, sectionCount: 0 });
-    expect(c.lessons[0]).toMatchObject({ id: "5", contentId: "11", type: "recording" });
+    expect(c.lessons[0]).toMatchObject({ id: "5", contentId: "11", type: "recording", thumbnailUrl: null, signed: null });
     expect(c.shares[0]).toMatchObject({ type: "classroom", id: "4", canEdit: false });
+  });
+
+  it("gives lessons a YouTube thumbnail and signer status when the server sends them", () => {
+    const c = normalizeCourse({
+      id: 2,
+      lessons: [
+        { id: 5, content_id: 11, type: "recording", title: "A", video_id: "dQw4w9WgXcQ", signed: true },
+        { id: 6, content_id: 12, type: "recording", title: "B", video_id: null, signed: false },
+      ],
+    });
+    expect(c.lessons[0]).toMatchObject({ videoId: "dQw4w9WgXcQ", thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", signed: true });
+    expect(c.lessons[1]).toMatchObject({ videoId: null, thumbnailUrl: null, signed: false });
   });
 
   it("lists move destinations without the item being moved or anything inside it", () => {
@@ -339,7 +351,51 @@ describe("courses", () => {
     expect(screen.getByText("You can watch this course.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add videos/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Take out/ })).toBeNull();
+    expect(screen.queryByText("Start here")).toBeNull(); // one video: no need to point at it
+    expect(screen.getByText("A teacher signs it")).toBeInTheDocument();
   });
+
+  const pictureCourse = (access) =>
+    normalizeCourse({
+      id: 2,
+      name: "Science",
+      access,
+      path: [{ id: 2, name: "Science" }],
+      lessons: [
+        { id: 5, content_id: 11, type: "recording", title: "Food Chains", description: "Energy", video_id: "dQw4w9WgXcQ", signed: true },
+        { id: 6, content_id: 12, type: "recording", title: "Weather", signed: false },
+        { id: 7, content_id: 13, type: "recording", title: "Planets", signed: false },
+      ],
+    });
+
+  it("shows videos as pictures with a signer badge, starting with the first", () => {
+    api.course = { data: pictureCourse("view"), isLoading: false };
+    const { container } = renderAt("/courses/2", "/courses/:courseId", <CoursePage />, "cat");
+    expect(screen.getByRole("region", { name: "Start here" })).toHaveTextContent("Food Chains");
+    expect(container.querySelector('img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]')).not.toBeNull();
+    // the signer badge is on the start lesson and on its card
+    expect(screen.getAllByText("Has an ASL signer")).toHaveLength(2);
+    // watchers aren't told which videos lack a signer, and get no teacher tools
+    expect(screen.queryByText("No signer yet")).toBeNull();
+    expect(screen.queryByText(/Needs a signer/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /More options for/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Weather" })).toHaveAttribute("href", "/video-subtitles/library/12");
+  });
+
+  it("lets a teacher see which videos need a signer and take one out", async () => {
+    api.course = { data: pictureCourse("edit"), isLoading: false };
+    renderAt("/courses/2", "/courses/:courseId", <CoursePage />, "bob");
+    expect(screen.getAllByText("No signer yet")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Needs a signer · 2"));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Food Chains" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Start here" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Weather" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "More options for Weather" }));
+    fireEvent.click(await screen.findByText("Take out"));
+    fireEvent.click(await screen.findByRole("button", { name: "Take out" }));
+    await waitFor(() => expect(api.calls).toContainEqual(["removeLesson", { courseId: "2", lessonId: "6" }]));
+  }, 20000); // antd's menu and confirm dialog are slow in jsdom
 
   it("guides the owner of an empty course", () => {
     api.course = {
