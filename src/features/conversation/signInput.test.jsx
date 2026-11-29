@@ -14,6 +14,8 @@ import ConversationView, { draftTimings } from "./components/ConversationView";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 
 const recognizer = vi.hoisted(() => ({ props: null, api: null }));
+const speller = vi.hoisted(() => ({ props: null, api: null }));
+const SPELL_MODEL = { id: "fingerspelling-fs1-a", kind: "fingerspelling", attribution: "Trained on FSboard (Google LLC, CC BY 4.0)." };
 const landmarker = vi.hoisted(() => ({ api: null }));
 
 vi.mock("./hooks/useMicStream", () => ({
@@ -42,6 +44,16 @@ vi.mock("../signInput/useSignRecognizer", () => ({
   },
 }));
 vi.mock("../landmarks/useLandmarker", () => ({ default: () => landmarker.api }));
+vi.mock("../signInput/fingerspell/useFingerspellRecognizer", () => ({
+  default: (props) => {
+    speller.props = props;
+    return speller.api;
+  },
+}));
+vi.mock("../signInput/fingerspell/useSignModels", () => ({
+  default: (enabled) => (enabled ? [SPELL_MODEL] : []),
+  fingerspellingModel: (models) => models.find((m) => m.kind === "fingerspelling") || null,
+}));
 vi.mock("../landmarks/LandmarkerView", () => ({ default: () => null }));
 vi.mock("../models/ModelPicker", () => ({ default: () => <span>model picker</span> }));
 
@@ -60,12 +72,12 @@ const helloAck = env("hello.ack", {
   participants: [{ participant_id: "me", role: "primary", display_name: "Dana", online: true }],
 });
 
-function renderView({ signInput = true } = {}) {
+function renderView({ signInput = true, fingerspelling = false, classic = true } = {}) {
   const store = configureStore({
     reducer: {
       conversationV2: reducer,
-      flags: () => ({ values: { sign_input: signInput } }),
-      login: () => ({ isLoggedIn: true }),
+      flags: () => ({ values: { sign_input: signInput, fingerspelling } }),
+      login: () => ({ isLoggedIn: classic }),
     },
   });
   render(
@@ -85,7 +97,8 @@ const sent = (ws, type) => ws.sentJson().filter((m) => m.type === type);
 
 async function openTray() {
   fireEvent.click(screen.getByRole("button", { name: "Sign" }));
-  return screen.findByRole("region", { name: "Sign to speak" }); // the tray is lazy-loaded
+  // The tray is lazy-loaded; under a full parallel test run its first import can take a while.
+  return screen.findByRole("region", { name: "Sign to speak" }, { timeout: 5000 });
 }
 
 function signSentence(text = "Yes, a bag please.", gloss = ["yes", "bag"], meta = {}) {
@@ -113,6 +126,8 @@ describe("sign input in Conversation Mode", () => {
       recognitionMode: "server", fullFace: false,
     };
     landmarker.api = { isActive: false, status: "idle", start: vi.fn(), stop: vi.fn() };
+    speller.props = null;
+    speller.api = { status: "ready", error: null, live: "", signing: false, onFrame: fn, finish: vi.fn(async () => null), reset: fn, dismissError: fn };
   });
   afterEach(() => restore());
 
@@ -242,6 +257,92 @@ describe("sign input in Conversation Mode", () => {
   });
 });
 
+describe("fingerspelling in Conversation Mode", () => {
+  let restore;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    const fn = () => {};
+    recognizer.api = {
+      onFrame: fn, words: [], pendingCount: 0, lastMiss: null, error: null, signing: false, sending: false,
+      send: fn, clear: fn, reset: fn, undo: fn, remove: fn, choose: fn, confirm: fn, dismissError: fn,
+      recognitionMode: "server", fullFace: false,
+    };
+    landmarker.api = { isActive: false, status: "idle", start: vi.fn(), stop: vi.fn() };
+    speller.props = null;
+    speller.api = { status: "ready", error: null, live: "", signing: false, onFrame: fn, finish: vi.fn(async () => null), reset: fn, dismissError: fn };
+  });
+  afterEach(() => restore());
+
+  it("offers Spell only with the fingerspelling flag and a published model", async () => {
+    renderView();
+    const tray = await openTray();
+    expect(within(tray).queryByText("Spell")).toBeNull();
+  });
+
+  it("spells a word, offers completions, and speaks it as a fingerspelled draft", async () => {
+    const ws = renderView({ fingerspelling: true });
+    const tray = await openTray();
+    fireEvent.click(within(tray).getByText("Spell"));
+    expect(within(tray).getByText(/Trained on FSboard/)).toBeTruthy();
+
+    act(() => speller.props.onWord({ text: "jon", confidence: 0.9, recognizeMs: 150, modelVersion: "fingerspelling-fs1-a" }));
+    expect(within(tray).getByText("jon")).toBeTruthy();
+    const [request] = sent(ws, "draft.request");
+    expect(request.payload).toMatchObject({ kind: "fingerspell_completion", letters: "jon" });
+    act(() =>
+      ws.serverSend(
+        env("draft.suggestions", {
+          kind: "fingerspell_completion",
+          request_id: request.payload.request_id,
+          items: [{ text: "John" }, { text: "Jon" }, { text: "Joan" }],
+          available: true,
+        })
+      )
+    );
+    expect(screen.queryByRole("group", { name: "Suggested replies" })).toBeNull(); // not the reply chips
+    fireEvent.click(await within(tray).findByRole("button", { name: "John" }));
+
+    await act(async () => {
+      fireEvent.click(within(tray).getByRole("button", { name: /Done spelling/ }));
+    });
+    expect(within(tray).getByText(/As spelled/)).toBeTruthy();
+    fireEvent.click(within(tray).getByRole("button", { name: /Speak/ }));
+    expect(sent(ws, "speak.confirm")[0].payload).toMatchObject({
+      text: "John",
+      draft_text: "John",
+      modality: "fingerspell",
+      model_version: "fingerspelling-fs1-a",
+      confidence: 0.9,
+      timings: { recognize_ms: 150 },
+    });
+  });
+
+  it("can say it exactly as spelled", async () => {
+    const ws = renderView({ fingerspelling: true });
+    const tray = await openTray();
+    fireEvent.click(within(tray).getByText("Spell"));
+    act(() => speller.props.onWord({ text: "jon", confidence: 0.4, recognizeMs: 90, modelVersion: "fingerspelling-fs1-a" }));
+    const [request] = sent(ws, "draft.request");
+    act(() =>
+      ws.serverSend(env("draft.suggestions", { kind: "fingerspell_completion", request_id: request.payload.request_id, items: [{ text: "John" }] }))
+    );
+    fireEvent.click(await within(tray).findByRole("button", { name: "John" }));
+    await act(async () => {
+      fireEvent.click(within(tray).getByRole("button", { name: /Done spelling/ }));
+    });
+    expect(within(tray).getByText(/Not sure/)).toBeTruthy();
+    fireEvent.click(within(tray).getByRole("button", { name: "Say it as spelled" }));
+    expect(sent(ws, "speak.confirm")[0].payload).toMatchObject({ text: "jon", draft_text: "John", modality: "fingerspell" });
+  });
+
+  it("opens straight into spelling for an account without classic sign models", async () => {
+    renderView({ fingerspelling: true, classic: false });
+    const tray = await openTray();
+    expect(within(tray).getByRole("button", { name: /Done spelling/ })).toBeTruthy();
+    expect(within(tray).queryByText("model picker")).toBeNull();
+  });
+});
+
 describe("draftTimings", () => {
   it("only measures sign drafts and only sends what it knows", () => {
     expect(draftTimings(null)).toBeUndefined();
@@ -251,5 +352,6 @@ describe("draftTimings", () => {
       decide_ms: 1500,
     });
     expect(draftTimings({ modality: "sign" })).toBeUndefined();
+    expect(draftTimings({ modality: "fingerspell", recognizeMs: 80, shownAt: 1000 }, 1200)).toEqual({ recognize_ms: 80, decide_ms: 200 });
   });
 });

@@ -53,9 +53,14 @@ const SignDraftTray = lazy(() => import("../../signInput/SignDraftTray"));
 // How long to wait for the language layer to turn signs into English before using the signs.
 const GLOSS_TO_ENGLISH_TIMEOUT_MS = 8000;
 
+/** Drafts from the sign tray, whose latency is measured. */
+const SIGN_MODALITIES = new Set(["sign", "fingerspell"]);
+/** draft.suggestions kinds that answer the sign tray, never the suggestion chips. */
+const TRAY_DRAFT_KINDS = new Set(["gloss_to_english", "fingerspell_completion"]);
+
 /** A draft's client-side latency, as speak.confirm / speak.reject `timings` (doc 13, M0). */
 export function draftTimings(draft, now = Date.now()) {
-  if (!draft || draft.modality !== "sign") return undefined;
+  if (!draft || !SIGN_MODALITIES.has(draft.modality)) return undefined;
   const out = {};
   if (Number.isFinite(draft.recognizeMs)) out.recognize_ms = Math.round(draft.recognizeMs);
   if (Number.isFinite(draft.englishMs)) out.english_ms = Math.round(draft.englishMs);
@@ -107,8 +112,9 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   const partialIdRef = useRef(newId());
   const signCapRef = useRef(false);
   const statusRef = useRef("connecting");
-  // gloss_to_english requests waiting for their draft.suggestions, by request_id
-  const englishWaitersRef = useRef(new Map());
+  // Sign tray requests (gloss_to_english, fingerspell_completion) waiting for their
+  // draft.suggestions, by request_id
+  const trayWaitersRef = useRef(new Map());
 
   useEffect(() => {
     dispatch(conversationOpened(conversationId));
@@ -137,11 +143,11 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       else if (msg.type === "speak.done") player.end(msg.payload);
       else if (msg.type === "speak.fallback") player.speakText(msg.payload);
       else if (msg.type === "audio.ready") setAudioReady(true);
-      else if (msg.type === "draft.suggestions" && msg.payload?.kind === "gloss_to_english") {
-        // English for signs goes to the sign tray, never to the suggestion chips. A reply that
-        // comes after its request gave up (and used the signs as they are) is dropped.
-        const resolve = englishWaitersRef.current.get(msg.payload.request_id);
-        englishWaitersRef.current.delete(msg.payload.request_id);
+      else if (msg.type === "draft.suggestions" && TRAY_DRAFT_KINDS.has(msg.payload?.kind)) {
+        // English for signs and words for spelling go to the sign tray, never to the suggestion
+        // chips. A reply that comes after its request gave up is dropped.
+        const resolve = trayWaitersRef.current.get(msg.payload.request_id);
+        trayWaitersRef.current.delete(msg.payload.request_id);
         resolve?.(msg.payload);
       } else {
         if (msg.type === "error" && SERVER_ASR_FALLBACK_CODES.has(msg.payload?.code)) {
@@ -237,39 +243,61 @@ export default function ConversationView({ conversationId, getToken, guest = fal
     if (draft.modality !== "sign") dispatch(suggestionsCleared());
   };
 
-  /** Recognized signs -> English from the conversation's language layer, or null (use the signs). */
-  const toEnglish = useCallback(
-    (gloss) =>
+  /**
+   * Ask the conversation's language layer something for the sign tray. Resolves to
+   * pick(payload), or null when the layer is off, slow, or the connection isn't open (the
+   * signer is waiting now, so the tray falls back to what was signed or spelled).
+   */
+  const askTray = useCallback(
+    (kind, fields, pick) =>
       new Promise((resolve) => {
-        // While reconnecting, don't queue it: the signer is waiting now, so use the signs.
         if (statusRef.current !== "open") {
           resolve(null);
           return;
         }
         const requestId = newId();
         const timer = setTimeout(() => {
-          englishWaitersRef.current.delete(requestId);
+          trayWaitersRef.current.delete(requestId);
           resolve(null);
         }, GLOSS_TO_ENGLISH_TIMEOUT_MS);
-        englishWaitersRef.current.set(requestId, (payload) => {
+        trayWaitersRef.current.set(requestId, (payload) => {
           clearTimeout(timer);
-          const text = payload?.items?.[0]?.text;
-          resolve(text ? { text, draftId: payload.draft_id || null, modelVersion: payload.model_version || null } : null);
+          resolve(payload ? pick(payload) : null);
         });
-        if (!sendRef.current("draft.request", { kind: "gloss_to_english", gloss, request_id: requestId })) {
+        if (!sendRef.current("draft.request", { kind, ...fields, request_id: requestId })) {
           clearTimeout(timer);
-          englishWaitersRef.current.delete(requestId);
+          trayWaitersRef.current.delete(requestId);
           resolve(null);
         }
       }),
     []
   );
 
-  // Pending English requests resolve to the raw signs if the view goes away.
+  /** Recognized signs -> English, or null (use the signs). */
+  const toEnglish = useCallback(
+    (gloss) =>
+      askTray("gloss_to_english", { gloss }, (payload) => {
+        const text = payload.items?.[0]?.text;
+        return text ? { text, draftId: payload.draft_id || null, modelVersion: payload.model_version || null } : null;
+      }),
+    [askTray]
+  );
+
+  /** Spelled letters -> likely words, or null (keep the letters). */
+  const completeWord = useCallback(
+    (letters) =>
+      askTray("fingerspell_completion", { letters }, (payload) => {
+        const words = (payload.items || []).map((i) => i?.text).filter(Boolean);
+        return words.length ? words : null;
+      }),
+    [askTray]
+  );
+
+  // Pending tray requests resolve to null (what was signed) if the view goes away.
   useEffect(
     () => () => {
-      englishWaitersRef.current.forEach((resolve) => resolve(null));
-      englishWaitersRef.current.clear();
+      trayWaitersRef.current.forEach((resolve) => resolve(null));
+      trayWaitersRef.current.clear();
     },
     []
   );
@@ -532,6 +560,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         <Suspense fallback={null}>
         <SignDraftTray
           toEnglish={toEnglish}
+          completeWord={completeWord}
           signedIn={classicSignedIn}
           disabled={status !== "open"}
           onSpeak={onSpeak}
