@@ -1,6 +1,6 @@
 /* eslint-env node */
-// Layout check: starts the layout mock server and the Vite dev server, runs checks.mjs in Google
-// Chrome, then stops both servers.
+// Layout check: starts the layout mock server and the Vite dev server, runs checks.mjs (page
+// widths) and nav-checks.mjs (sidebar highlight) in Google Chrome, then stops both servers.
 //
 //   npm run test:e2e:layout
 //
@@ -59,13 +59,30 @@ try {
   // e2e/subtitle-designer/run.mjs).
   const t0 = Date.now();
   process.stdout.write("warming up Vite (pre-bundling dependencies)... ");
-  const entry = await fetch(`${WEB}/src/main.jsx`, { signal: AbortSignal.timeout(900000) }).then((r) => r.text());
+  // Node's fetch gives up on a response after 5 minutes whatever the signal says, and a cold
+  // dependency scan can take longer, so retry until it is done.
+  const fetchText = async (url) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetch(url).then((r) => r.text());
+      } catch (ex) {
+        if (attempt >= 4 || vite.exited) throw ex;
+      }
+    }
+  };
+  const entry = await fetchText(`${WEB}/src/main.jsx`);
   const dep = (entry.match(/["'](\/node_modules\/\.vite\/deps\/[^"']+)["']/) || [])[1];
-  if (dep) await fetch(`${WEB}${dep}`, { signal: AbortSignal.timeout(900000) });
+  if (dep) await fetchText(`${WEB}${dep}`);
   console.log(`${Math.round((Date.now() - t0) / 1000)} s\n`);
 
-  const checks = spawn(process.execPath, [path.join(HERE, "checks.mjs"), WEB, OUTPUT], { cwd: ROOT, stdio: "inherit" });
-  code = await new Promise((resolve) => checks.on("exit", (c) => resolve(c ?? 1)));
+  const runChecks = (file) => new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(HERE, file), WEB, OUTPUT], { cwd: ROOT, stdio: "inherit" });
+    child.on("exit", (c) => resolve(c ?? 1));
+  });
+  const layout = await runChecks("checks.mjs");
+  console.log("");
+  const nav = await runChecks("nav-checks.mjs");
+  code = layout || nav;
   console.log(`\nScreenshots and results.json: ${OUTPUT}`);
 } catch (ex) {
   console.error(ex.message);

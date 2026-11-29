@@ -5,6 +5,7 @@ import { CheckOutlined, DeleteOutlined, MoreOutlined, PlayCircleOutlined, VideoC
 import { useTranslation } from "react-i18next";
 import LessonThumb, { SignerFigure } from "./LessonThumb";
 import { SectionTitle } from "./components";
+import useNavState from "../../hooks/useNavState";
 
 /** Where a lesson opens. */
 export function lessonLink(lesson) {
@@ -60,6 +61,7 @@ function watchLabel(t, lesson) {
 export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const navState = useNavState();
   const [modal, modalHolder] = Modal.useModal();
   const [filter, setFilter] = useState("all");
 
@@ -86,7 +88,7 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
 
       {start && (
         <section className="tm-start" aria-label={t("teach.course.startHere", "Start here")}>
-          <Link to={lessonLink(start)} className="tm-start__media" tabIndex={-1} aria-hidden="true">
+          <Link to={lessonLink(start)} state={navState} className="tm-start__media" tabIndex={-1} aria-hidden="true">
             <LessonThumb lesson={start} number={1} large />
           </Link>
           <div className="tm-start__body">
@@ -99,7 +101,7 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
               </span>
             )}
             <div>
-              <Button size="large" type="primary" icon={<PlayCircleOutlined />} onClick={() => navigate(lessonLink(start))}>
+              <Button size="large" type="primary" icon={<PlayCircleOutlined />} onClick={() => navigate(lessonLink(start), { state: navState })}>
                 {watchLabel(t, start)}
               </Button>
             </div>
@@ -127,16 +129,16 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
       <ul className="tm-lesson-grid">
         {shown.map(({ lesson, number }) => (
           <li key={lesson.id} className="tm-lesson-card">
-            <Link to={lessonLink(lesson)} className="tm-lesson-card__media" tabIndex={-1} aria-hidden="true">
+            <Link to={lessonLink(lesson)} state={navState} className="tm-lesson-card__media" tabIndex={-1} aria-hidden="true">
               <LessonThumb lesson={lesson} number={number} showMissing={canEdit} />
             </Link>
             <div className="tm-lesson-card__body">
-              <Link to={lessonLink(lesson)} className="tm-lesson-card__title">
+              <Link to={lessonLink(lesson)} state={navState} className="tm-lesson-card__title">
                 {lesson.title}
               </Link>
               {lesson.description && <p className="tm-lesson-card__desc">{lesson.description}</p>}
               <div className="tm-lesson-card__foot">
-                <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => navigate(lessonLink(lesson))}>
+                <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => navigate(lessonLink(lesson), { state: navState })}>
                   {watchLabel(t, lesson)}
                 </Button>
                 {canEdit && lesson.type === "recording" && lesson.signed === true && (

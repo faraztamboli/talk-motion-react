@@ -155,15 +155,23 @@ export function sidebarKeys(built) {
   return built.flatMap((entry) => (entry.children ? entry.children.map((c) => c.key) : [entry.key]));
 }
 
-/**
- * The menu key that matches the current URL: an exact match (including the query string) wins,
- * otherwise the longest path that the URL sits under.
- */
 // Pages that belong to a menu item without sitting under its URL.
 const ALIASES = [[/^\/classroom\//, "/classrooms"]];
 
-export function selectedSidebarKey(built, pathname, search = "") {
+// Pages reached from several menu items: a video (from a course, My videos or Find videos) and
+// a course (from My courses or a classroom). Their URL alone would always pick one item (every
+// video sits under /video-subtitles/library, "Find videos"), so links into them pass the item
+// they came from as router state (see useNavState) and that item stays highlighted.
+const SHARED_PAGES = [/^\/video-subtitles\/library\/[^/]+/, /^\/courses\/[^/]+/];
+
+/**
+ * The menu key for the current page. On a shared page, the item the person came from
+ * (`navFrom`, when it is in this menu). Otherwise an exact match (including the query string)
+ * wins, then the longest path that the URL sits under.
+ */
+export function selectedSidebarKey(built, pathname, search = "", navFrom = null) {
   const keys = sidebarKeys(built);
+  if (navFrom && keys.includes(navFrom) && SHARED_PAGES.some((p) => p.test(pathname))) return navFrom;
   for (const [pattern, key] of ALIASES) {
     if (pattern.test(pathname) && keys.includes(key)) return key;
   }

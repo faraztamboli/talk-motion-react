@@ -86,6 +86,7 @@ export const RecentVideosWidget = ({ type = "created", limit = 5, sm }) => {
                   title={
                     <Link
                       to={`/video-subtitles/library/${video.id}`}
+                      state={type === "created" ? { navFrom: "/video-subtitles/mylibrary" } : undefined}
                       style={{ fontSize: "14px", fontWeight: 500 }}
                     >
                       {video.title}

@@ -100,6 +100,26 @@ describe("selectedSidebarKey", () => {
   it("selects nothing for an unknown page", () => {
     expect(selectedSidebarKey(built, "/profile")).toBeNull();
   });
+
+  it("keeps the item you came from lit on a video or course page", () => {
+    // A lesson opened from a classroom's course, from My courses, or from My videos.
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444", "", "/classrooms")).toBe("/classrooms");
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444", "", "/courses")).toBe("/courses");
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444", "", "/video-subtitles/mylibrary")).toBe("/video-subtitles/mylibrary");
+    expect(selectedSidebarKey(built, "/courses/47", "", "/classrooms")).toBe("/classrooms");
+  });
+
+  it("falls back to the URL without a known origin, and only uses it on shared pages", () => {
+    // A pasted link has no origin.
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444")).toBe("/video-subtitles/library");
+    // An item this menu doesn't show is ignored.
+    const basic = buildSidebarItems({});
+    expect(selectedSidebarKey(basic, "/video-subtitles/library/444", "", "/conversation")).toBe("/video-subtitles/library");
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444", "", "/nowhere")).toBe("/video-subtitles/library");
+    // Leftover state on an ordinary page doesn't override it.
+    expect(selectedSidebarKey(built, "/classrooms/find", "", "/courses")).toBe("/classrooms/find");
+    expect(selectedSidebarKey(built, "/video-subtitles/library", "", "/classrooms")).toBe("/video-subtitles/library");
+  });
 });
 
 describe("sidebar counts", () => {

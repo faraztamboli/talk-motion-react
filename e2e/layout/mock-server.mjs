@@ -46,6 +46,22 @@ const H = {
     shared: [course(52, "Math Foundations for Grades 1 to 4", "Khan Academy explanations.", 5, 1, "edit")],
   }),
   "TalkMotionServer.listVideoRecordings": () => ({ ok: true, scope: "mine", rows: recordings, total: recordings.length }),
+  // A classroom, a course and a video, for clicking through (e2e/layout/nav-checks.mjs).
+  "TalkMotionServer.getClassroomDetails": ({ classroom_id }) => {
+    const r = ROOMS.find((x) => x.id === Number(classroom_id)) || ROOMS[0];
+    return { ...r, role: "student", note: "", people: [], requests: [],
+      courses: [{ id: 47, name: "ASL Foundations", description: "Start signing from zero.", owner: "talkmotionteam", can_edit: false }] };
+  },
+  "TalkMotionServer.getCourse": ({ folder_id }) => ({
+    id: Number(folder_id), name: "ASL Foundations", description: "Start signing from zero.", owner: "talkmotionteam", access: "view",
+    path: [{ id: Number(folder_id), name: "ASL Foundations" }], sections: [], shares: [],
+    lessons: recordings.slice(0, 3).map((r, i) => ({ id: 900 + i, content_id: r.id, type: "recording", title: r.title, description: "", owner: "talkmotionteam", video_id: r.video_id, signed: r.shot_count > 0 })),
+  }),
+  "TalkMotionServer.getVideoRecordingDetails": ({ recording_id }) => {
+    const rec = recordings.find((r) => r.id === Number(recording_id)) || recordings[0];
+    return { ok: true, recording: rec, video_id: rec.video_id, access: "public", can_edit: false,
+      creator: { username: "talkmotionteam", fullname: "TalkMotion Team", sm_img: null }, shots: [], captions: [], captions_available: true };
+  },
 };
 
 const server = http.createServer((req, res) => { res.end("ok"); });

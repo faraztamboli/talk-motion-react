@@ -21,7 +21,7 @@ const Sidebar = (props) => {
     () => withCounts(buildSidebarItems({ ...flags, ...accountFlags(apiUser) }), { "/classrooms": waiting }),
     [flags, apiUser, waiting]
   );
-  const selected = selectedSidebarKey(items, location.pathname, location.search);
+  const selected = selectedSidebarKey(items, location.pathname, location.search, location.state?.navFrom);
 
   return (
     <Sider
