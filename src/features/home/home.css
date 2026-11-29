@@ -92,3 +92,55 @@
   margin-top: 24px;
   font-size: 16px;
 }
+
+/* Picture-first Home (2026-11-29): coloured task tiles, the Continue banner, picture sections. */
+.tm-task {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tm-accent, #1677ff) 10%, white) 0%, #fff 70%);
+  border-color: color-mix(in srgb, var(--tm-accent, #1677ff) 20%, #e5e7eb);
+}
+.tm-task__icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  color: #fff;
+  background: var(--tm-accent, #1677ff);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--tm-accent, #1677ff) 35%, transparent);
+}
+.tm-home-continue {
+  margin-bottom: 24px;
+}
+.tm-home-continue .tm-banner__title.ant-typography {
+  margin: 0;
+}
+.tm-home-continue__eyebrow {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  margin-bottom: -10px;
+}
+.tm-home-continue__desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tm-home-continue__cover {
+  display: block;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+.tm-home-continue__cover:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.tm-home section + section,
+.tm-home .tm-tasks + section {
+  margin-top: 8px;
+}
+.tm-home-videos.tm-lesson-grid {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  margin-bottom: 8px;
+}
