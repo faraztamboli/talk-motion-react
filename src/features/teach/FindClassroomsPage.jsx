@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Breadcrumb, Button, Input, Pagination, Skeleton, Tag, Typography, message } from "antd";
-import { CheckOutlined, ClockCircleOutlined, SearchOutlined } from "@ant-design/icons";
+import { Breadcrumb, Button, Input, Pagination, Skeleton, Tag, Typography, message } from "antd";
+import { ClockCircleOutlined, InfoCircleOutlined, PlayCircleOutlined, SearchOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useBrowseClassroomsQuery, useRequestToJoinMutation } from "./teachApi";
-import { LoadError, PageHeader, RoleTag, ServerUpdateNotice, TeachPage, useDebounced } from "./components";
+import { LoadError, RoleTag, ServerUpdateNotice, TeachPage, useDebounced } from "./components";
+import { CoverMosaic, SignedVideoPicture, SignerChip, mediaSummary } from "./pictures";
 
 const PAGE_SIZE = 24;
 
@@ -49,6 +50,81 @@ function JoinButton({ classroom }) {
   );
 }
 
+/** What TalkMotion classes are, in one picture and three steps. */
+function JoinHero({ image }) {
+  const { t } = useTranslation();
+  const steps = [
+    { icon: <SearchOutlined />, text: t("teach.find.step1", "Find a class") },
+    { icon: <UserAddOutlined />, text: t("teach.find.step2", "Ask to join") },
+    { icon: <PlayCircleOutlined />, text: t("teach.find.step3", "Watch with a signer") },
+  ];
+  return (
+    <section className="tm-hero" aria-labelledby="tm-find-title">
+      <div className="tm-hero__text">
+        <SignerChip label={t("teach.find.badge", "Every lesson comes with an ASL signer")} />
+        <h1 id="tm-find-title" className="tm-hero__title">
+          {t("teach.find.heroTitle", "Learn by watching. See every lesson in sign.")}
+        </h1>
+        <p className="tm-hero__lead">
+          {t(
+            "teach.find.heroLead",
+            "Pick a class and ask to join. Your teacher lets you in. Videos play with an ASL signer next to them and captions underneath."
+          )}
+        </p>
+        <ol className="tm-hero__steps">
+          {steps.map((s) => (
+            <li key={s.text}>
+              <span className="tm-hero__step-icon" aria-hidden="true">
+                {s.icon}
+              </span>
+              {s.text}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <SignedVideoPicture image={image} />
+    </section>
+  );
+}
+
+function ClassCard({ classroom }) {
+  const { t } = useTranslation();
+  const summary = mediaSummary(t, classroom);
+  const link = `/classroom/${classroom.id}`;
+  return (
+    <article className="tm-class-card">
+      <Link to={link} tabIndex={-1} aria-hidden="true" className="tm-class-card__media">
+        <CoverMosaic images={classroom.coverImages} seed={classroom.id} name={classroom.name}>
+          {classroom.signedCount > 0 && (
+            <span className="tm-cover__badge">
+              <SignerChip />
+            </span>
+          )}
+        </CoverMosaic>
+      </Link>
+      <div className="tm-class-card__body">
+        <Link to={link} className="tm-class-card__title">
+          {classroom.name}
+        </Link>
+        {classroom.description && <p className="tm-class-card__desc">{classroom.description}</p>}
+        <div className="tm-class-card__meta">
+          {summary && <span>{summary}</span>}
+          {classroom.studentCount > 0 && (
+            <span>{t("teach.card.students", "{{count}} students", { count: classroom.studentCount, defaultValue_one: "{{count}} student" })}</span>
+          )}
+          {classroom.owner && <span>{t("teach.find.by", "by {{name}}", { name: classroom.owner })}</span>}
+        </div>
+        <div className="tm-class-card__foot">
+          <JoinButton classroom={classroom} />
+          <Link to={link} className="tm-class-card__look">
+            {t("teach.find.look", "Take a look")}
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function FindClassroomsPage() {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -60,6 +136,7 @@ export default function FindClassroomsPage() {
     limit: PAGE_SIZE,
   });
   const rows = data?.rows || [];
+  const heroImage = rows.find((c) => c.coverImages?.length)?.coverImages[0] || null;
 
   return (
     <TeachPage>
@@ -68,8 +145,15 @@ export default function FindClassroomsPage() {
         className="tm-teach-block"
         items={[{ title: <Link to="/classrooms">{t("teach.classrooms.title", "Classrooms")}</Link> }, { title: t("teach.find.title", "Join a classroom") }]}
       />
-      <PageHeader title={t("teach.find.title", "Join a classroom")} help={t("teach.find.help", "Find a class, ask to join, and the teacher lets you in.")} />
       <ServerUpdateNotice />
+      <JoinHero image={heroImage} />
+
+      <div className="tm-teach-section">
+        <Typography.Title level={2} className="tm-teach-section__title">
+          {t("teach.find.listTitle", "Find your class")}
+        </Typography.Title>
+        {data && <span className="tm-teach-muted">{t("teach.find.count", "{{count}} classes", { count: data.total, defaultValue_one: "{{count}} class" })}</span>}
+      </div>
       <Input
         size="large"
         allowClear
@@ -81,13 +165,7 @@ export default function FindClassroomsPage() {
         }}
         placeholder={t("teach.find.search", "Search by class name or topic")}
         aria-label={t("teach.find.search", "Search by class name or topic")}
-        className="tm-teach-block"
-      />
-      <Alert
-        type="info"
-        showIcon
-        className="tm-teach-block"
-        message={t("teach.find.private", "Can't find your class? Some classes are invite-only. Ask your teacher to add you by your username.")}
+        className="tm-teach-block tm-search-lg"
       />
       {error ? (
         <LoadError error={error} onRetry={refetch} />
@@ -101,21 +179,9 @@ export default function FindClassroomsPage() {
         </Typography.Paragraph>
       ) : (
         <>
-          <div className="tm-card-grid" aria-busy={isFetching}>
+          <div className="tm-class-grid" aria-busy={isFetching}>
             {rows.map((c) => (
-              <div key={c.id} className="tm-card">
-                <Link to={`/classroom/${c.id}`} className="tm-card__title">
-                  {c.name}
-                </Link>
-                {c.description && <span className="tm-card__desc">{c.description}</span>}
-                <div className="tm-card__meta">
-                  <span>{t("teach.card.students", "{{count}} students", { count: c.studentCount, defaultValue_one: "{{count}} student" })}</span>
-                  {c.owner && <span>{t("teach.find.by", "by {{name}}", { name: c.owner })}</span>}
-                </div>
-                <div className="tm-card__foot">
-                  <JoinButton classroom={c} />
-                </div>
-              </div>
+              <ClassCard key={c.id} classroom={c} />
             ))}
           </div>
           {data.total > PAGE_SIZE && (
@@ -130,6 +196,10 @@ export default function FindClassroomsPage() {
           )}
         </>
       )}
+      <p className="tm-note">
+        <InfoCircleOutlined aria-hidden="true" />{" "}
+        {t("teach.find.private", "Can't find your class? Some classes are invite-only. Ask your teacher to add you by your username.")}
+      </p>
     </TeachPage>
   );
 }

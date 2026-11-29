@@ -27,6 +27,7 @@ import {
   SettingOutlined,
   ShareAltOutlined,
   UserAddOutlined,
+  VideoCameraAddOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useNavState from "../../hooks/useNavState";
@@ -42,14 +43,17 @@ import {
   useListCoursesQuery,
   useRemoveClassroomMemberMutation,
   useRequestToJoinMutation,
+  useSetWelcomeVideoMutation,
   useShareCourseMutation,
   useUnshareCourseMutation,
   useUpdateClassroomMutation,
+  welcomeVideoReady,
 } from "./teachApi";
+import { useListRecordingsQuery } from "../videoSubtitles/recordingsApi";
+import { CoverMosaic, SignerChip, WelcomeCard, coverColor, mediaSummary } from "./pictures";
 import {
   BigChoice,
   LoadError,
-  PageHeader,
   PeopleSearch,
   PersonAvatar,
   RoleTag,
@@ -457,6 +461,7 @@ function SettingsDrawer({ classroom, open, onClose }) {
   );
 }
 
+/** For someone who isn't in the classroom: ask to join, shown inside the banner. */
 function JoinPanel({ classroom }) {
   const { t } = useTranslation();
   const [requestToJoin, { isLoading }] = useRequestToJoinMutation();
@@ -471,27 +476,279 @@ function JoinPanel({ classroom }) {
   };
   if (classroom.pending) {
     return (
-      <Alert
-        type="success"
-        showIcon
-        className="tm-teach-block"
-        message={t("teach.join.sent", "Your request has been sent.")}
-        description={t("teach.join.sentHelp", "The teacher will let you in. This classroom will then appear in your Classrooms.")}
-      />
+      <div className="tm-banner__note" role="status">
+        <CheckOutlined aria-hidden="true" /> <strong>{t("teach.join.sent", "Your request has been sent.")}</strong>{" "}
+        {t("teach.join.sentHelp", "The teacher will let you in. This classroom will then appear in your Classrooms.")}
+      </div>
     );
   }
   return (
-    <div className="tm-teach-block">
-      <Typography.Paragraph className="tm-teach-help">
+    <>
+      <p className="tm-banner__note">
         {t("teach.join.lead", "You're not in this classroom yet. Ask to join and the teacher will let you in.")}
+      </p>
+      <div className="tm-banner__actions">
+        <Button size="large" type="primary" icon={<UserAddOutlined />} loading={isLoading} onClick={() => ask("student")}>
+          {t("teach.join.ask", "Ask to join")}
+        </Button>
+        <Button size="large" onClick={() => ask("teacher")} disabled={isLoading}>
+          {t("teach.join.askTeacher", "I'd like to help teach")}
+        </Button>
+      </div>
+      {error && <Alert type="error" showIcon message={error} />}
+    </>
+  );
+}
+
+/** Pick one of your own videos as the classroom's welcome video, or remove it. */
+function WelcomeVideoModal({ classroom, open, onClose }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [setWelcome, { isLoading: saving }] = useSetWelcomeVideoMutation();
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const { data, isFetching, error: loadError } = useListRecordingsQuery(
+    { scope: "mine", search: "", page: 1, pageSize: 50 },
+    { skip: !open }
+  );
+  // Videos with a signer first: a welcome in sign is the point.
+  const rows = [...(data?.rows || [])].sort((a, b) => Number((b.shotCount || 0) > 0) - Number((a.shotCount || 0) > 0));
+
+  const choose = async (recordingId) => {
+    setError(null);
+    setBusy(recordingId ?? "remove");
+    try {
+      await setWelcome({ classroomId: classroom.id, recordingId }).unwrap();
+      onClose();
+    } catch (err) {
+      setError(rpcErrorMessage(err, t("teach.welcome.failed", "We couldn't save the welcome video.")));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      title={t("teach.welcome.pickTitle", "Choose a welcome video")}
+      footer={
+        <>
+          {classroom.welcome && (
+            <Button danger loading={saving && busy === "remove"} onClick={() => choose(null)}>
+              {t("teach.welcome.remove", "Remove welcome video")}
+            </Button>
+          )}
+          <Button type="primary" onClick={onClose}>
+            {t("teach.done", "Done")}
+          </Button>
+        </>
+      }
+      destroyOnClose
+      width={640}
+    >
+      <Typography.Paragraph className="tm-teach-help">
+        {t("teach.welcome.pickHelp", "A short hello in sign: who you are and what the class will learn. Everyone sees it first, even before they join.")}
       </Typography.Paragraph>
-      <Button size="large" type="primary" icon={<UserAddOutlined />} loading={isLoading} onClick={() => ask("student")}>
-        {t("teach.join.ask", "Ask to join")}
-      </Button>{" "}
-      <Button type="link" onClick={() => ask("teacher")} disabled={isLoading}>
-        {t("teach.join.askTeacher", "I'd like to help teach")}
-      </Button>
-      {error && <Alert type="error" showIcon message={error} className="tm-gap-sm" />}
+      {error && <Alert type="error" showIcon message={error} className="tm-teach-block" />}
+      {loadError ? (
+        <Alert type="error" showIcon message={rpcErrorMessage(loadError)} />
+      ) : isFetching && !data ? (
+        <Skeleton active />
+      ) : rows.length === 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          message={t("teach.welcome.noVideos", "You haven't made a video yet.")}
+          description={t("teach.welcome.noVideosHelp", "Record yourself signing a short hello, then come back and choose it.")}
+          action={
+            <Button type="primary" icon={<VideoCameraAddOutlined />} onClick={() => navigate("/video-subtitles/designer")}>
+              {t("teach.welcome.make", "Make a video")}
+            </Button>
+          }
+        />
+      ) : (
+        <List
+          className="tm-list"
+          dataSource={rows}
+          rowKey="id"
+          renderItem={(video) => {
+            const current = classroom.welcome?.recordingId === video.id;
+            return (
+              <List.Item
+                actions={[
+                  current ? (
+                    <Tag key="current" color="success" icon={<CheckOutlined />}>
+                      {t("teach.welcome.current", "Chosen")}
+                    </Tag>
+                  ) : (
+                    <Button key="use" type="primary" loading={busy === video.id} onClick={() => choose(video.id)}>
+                      {t("teach.welcome.use", "Use this")}
+                    </Button>
+                  ),
+                ]}
+              >
+                <List.Item.Meta
+                  avatar={
+                    video.thumbnailUrl ? (
+                      <img src={video.thumbnailUrl} alt="" className="tm-video-pick__thumb" />
+                    ) : (
+                      <span className="tm-lesson-icon"><VideoCameraAddOutlined /></span>
+                    )
+                  }
+                  title={video.title}
+                  description={[
+                    (video.shotCount || 0) > 0 ? t("teach.lesson.signerAddedShort", "Signer added") : t("teach.lesson.noSigner", "No signer yet"),
+                    video.isPublic ? t("teach.welcome.public", "Anyone can watch") : t("teach.welcome.onlyYou", "Only you can watch"),
+                  ].join(" · ")}
+                />
+              </List.Item>
+            );
+          }}
+        />
+      )}
+    </Modal>
+  );
+}
+
+/** For teachers with no welcome video yet. */
+function WelcomeInvite({ onClick }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="tm-welcome-invite" onClick={onClick}>
+      <span className="tm-welcome-invite__icon" aria-hidden="true">
+        <VideoCameraAddOutlined />
+      </span>
+      <strong>{t("teach.welcome.add", "Add a welcome video in ASL")}</strong>
+      <span>{t("teach.welcome.addHelp", "Say hello in sign. People see it first, even before they join.")}</span>
+    </button>
+  );
+}
+
+/** The top of the classroom: its colour and pictures, name, what you can do, and the welcome video. */
+function ClassroomBanner({ classroom, actions, onPickWelcome, navState }) {
+  const { t } = useTranslation();
+  const staff = classroom.role === "owner" || classroom.role === "teacher";
+  const canWelcome = staff && classroom.can.welcome && welcomeVideoReady();
+  const summary = mediaSummary(t, classroom);
+  let side = null;
+  if (classroom.welcome) {
+    side = <WelcomeCard welcome={classroom.welcome} canChange={canWelcome} onChange={onPickWelcome} linkState={navState} />;
+  } else if (canWelcome) {
+    side = <WelcomeInvite onClick={onPickWelcome} />;
+  } else if (classroom.coverImages.length) {
+    side = <CoverMosaic images={classroom.coverImages} seed={classroom.id} name={classroom.name} className="tm-banner__cover" />;
+  }
+  return (
+    <section className="tm-banner" style={{ "--tm-banner": coverColor(classroom.id) }}>
+      <div className="tm-banner__text">
+        <div className="tm-banner__chips">
+          <RoleTag role={classroom.role} />
+          {summary && <span className="tm-banner__chip">{summary}</span>}
+          {classroom.signedCount > 0 && <SignerChip />}
+        </div>
+        <Typography.Title level={1} className="tm-banner__title">
+          {classroom.name}
+        </Typography.Title>
+        {classroom.description && <p className="tm-banner__desc">{classroom.description}</p>}
+        {actions && <div className="tm-banner__actions">{actions}</div>}
+        {!classroom.role && <JoinPanel classroom={classroom} />}
+      </div>
+      {side && <div className="tm-banner__side">{side}</div>}
+    </section>
+  );
+}
+
+function CourseCard({ course, onOpen, extra, staff, navState }) {
+  const { t } = useTranslation();
+  const summary = mediaSummary(t, course);
+  const link = `/courses/${course.id}`;
+  return (
+    <article className="tm-course-card">
+      <Link to={link} state={navState} tabIndex={-1} aria-hidden="true" className="tm-course-card__media">
+        <CoverMosaic images={course.coverImages} seed={`course-${course.id}`} name={course.name} />
+      </Link>
+      <div className="tm-course-card__body">
+        <span className="tm-eyebrow">{t("teach.classroom.courseLabel", "Course")}{summary ? ` · ${summary}` : ""}</span>
+        <Link to={link} state={navState} className="tm-course-card__title">
+          {course.name}
+        </Link>
+        {course.description && <p className="tm-course-card__desc">{course.description}</p>}
+        {staff && course.videoCount > 0 && course.signedCount !== null && (
+          <div
+            className="tm-progress"
+            role="progressbar"
+            aria-label={t("teach.progress.course", "Videos with a signer")}
+            aria-valuemin={0}
+            aria-valuemax={course.videoCount}
+            aria-valuenow={course.signedCount}
+          >
+            <span style={{ width: `${Math.round((course.signedCount / course.videoCount) * 100)}%` }} />
+          </div>
+        )}
+        <div className="tm-course-card__foot">
+          <Button type="primary" onClick={onOpen}>
+            {t("teach.classroom.openCourse", "Open")}
+          </Button>
+          {extra}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Teachers: how many of the class's videos have an ASL signer. */
+function SigningProgress({ classroom }) {
+  const { t } = useTranslation();
+  if (!classroom.videoCount || classroom.signedCount === null) return null;
+  const done = classroom.signedCount;
+  const total = classroom.videoCount;
+  return (
+    <section className="tm-panel" aria-labelledby="tm-signing-progress">
+      <div className="tm-panel__head">
+        <div>
+          <h2 id="tm-signing-progress" className="tm-panel__title">
+            {t("teach.progress.title", "Signing progress")}
+          </h2>
+          <span className="tm-teach-muted">{t("teach.progress.onlyTeachers", "Only teachers see this.")}</span>
+        </div>
+        <span className="tm-panel__stat">
+          {t("teach.progress.stat", "{{done}} of {{total}} videos have a signer", { done, total })}
+        </span>
+      </div>
+      <div className="tm-progress tm-progress--lg" role="progressbar" aria-label={t("teach.progress.course", "Videos with a signer")} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
+      </div>
+      <span className="tm-teach-muted">
+        {done === total
+          ? t("teach.progress.all", "Every video has a signer. Your students can watch everything in sign.")
+          : t("teach.progress.next", "Open a course and choose “Needs a signer” to see which videos are left.")}
+      </span>
+    </section>
+  );
+}
+
+function StudentsEmpty({ staff, onAdd }) {
+  const { t } = useTranslation();
+  return (
+    <div className="tm-empty-people">
+      <span className="tm-empty-people__faces" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span className="tm-empty-people__plus">+</span>
+      </span>
+      <strong>{t("teach.classroom.noStudentsTitle", "No students yet")}</strong>
+      <span className="tm-teach-muted">
+        {staff
+          ? t("teach.classroom.noStudentsLead", "Add students by username, or send them the class link so they can ask to join.")
+          : t("teach.classroom.noStudents", "No other students yet.")}
+      </span>
+      {staff && (
+        <Button type="primary" icon={<UserAddOutlined />} onClick={onAdd}>
+          {t("teach.classroom.addStudents", "Add students")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -508,6 +765,7 @@ export default function ClassroomPage() {
   const [adding, setAdding] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [pickingWelcome, setPickingWelcome] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -575,10 +833,10 @@ export default function ClassroomPage() {
       <MetaDecorator title={`${classroom.name} - TalkMotion`} description={classroom.description || classroom.name} />
       {contextHolder}
       {crumbs}
-      <PageHeader
-        above={<RoleTag role={classroom.role} />}
-        title={classroom.name}
-        help={classroom.description || null}
+      <ClassroomBanner
+        classroom={classroom}
+        navState={navState}
+        onPickWelcome={() => setPickingWelcome(true)}
         actions={
           staff && (
             <>
@@ -596,7 +854,6 @@ export default function ClassroomPage() {
         }
       />
 
-      {!classroom.role && <JoinPanel classroom={classroom} />}
 
       {staff && (
         <ErrorBoundary compact>
@@ -605,78 +862,77 @@ export default function ClassroomPage() {
       )}
 
       {classroom.role && (
-        <>
-          <SectionTitle
-            extra={
-              staff && (
-                <Button icon={<ShareAltOutlined />} onClick={() => setSharing(true)}>
-                  {t("teach.classroom.shareCourse", "Share a course")}
-                </Button>
-              )
-            }
-          >
-            {t("teach.classroom.courses", "Courses")}
-          </SectionTitle>
-          {classroom.courses.length === 0 ? (
-            <Typography.Paragraph className="tm-teach-muted">
-              {staff
-                ? t("teach.classroom.noCoursesStaff", "Share a course so your students have videos to learn from.")
-                : t("teach.classroom.noCourses", "Your teacher hasn't shared any courses yet.")}
-            </Typography.Paragraph>
-          ) : (
-            <div className="tm-card-grid">
-              {classroom.courses.map((course) => (
-                <div key={course.id} className="tm-card">
-                  <Link to={`/courses/${course.id}`} state={navState} className="tm-card__title">
-                    <BookOutlined /> {course.name}
-                  </Link>
-                  {course.description && <span className="tm-card__desc">{course.description}</span>}
-                  <div className="tm-card__foot">
-                    <Button type="primary" onClick={() => navigate(`/courses/${course.id}`, { state: navState })}>
-                      {t("teach.classroom.openCourse", "Open")}
+        <div className="tm-columns">
+          <div className="tm-columns__main">
+            <SectionTitle
+              extra={
+                staff && (
+                  <Button icon={<ShareAltOutlined />} onClick={() => setSharing(true)}>
+                    {t("teach.classroom.shareCourse", "Share a course")}
+                  </Button>
+                )
+              }
+            >
+              {t("teach.classroom.courses", "Courses")}
+            </SectionTitle>
+            {classroom.courses.length === 0 ? (
+              <Typography.Paragraph className="tm-teach-muted">
+                {staff
+                  ? t("teach.classroom.noCoursesStaff", "Share a course so your students have videos to learn from.")
+                  : t("teach.classroom.noCourses", "Your teacher hasn't shared any courses yet.")}
+              </Typography.Paragraph>
+            ) : (
+              <div className="tm-course-list">
+                {classroom.courses.map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    staff={staff}
+                    navState={navState}
+                    onOpen={() => navigate(`/courses/${course.id}`, { state: navState })}
+                    extra={
+                      staff &&
+                      course.owner === me && (
+                        <Popconfirm
+                          title={t("teach.classroom.unshareConfirm", "Stop sharing “{{name}}” with this classroom?", { name: course.name })}
+                          okText={t("teach.classroom.unshare", "Stop sharing")}
+                          cancelText={t("teach.cancel", "Cancel")}
+                          onConfirm={() => stopSharing(course)}
+                        >
+                          <Button>{t("teach.classroom.unshare", "Stop sharing")}</Button>
+                        </Popconfirm>
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {staff && <SigningProgress classroom={classroom} />}
+          </div>
+
+          <aside className="tm-columns__side">
+            <section className="tm-panel">
+              <h2 className="tm-panel__title">{t("teach.classroom.teachers", "Teachers")}</h2>
+              <PeopleList people={teachers} classroom={classroom} me={me} onRemove={remove} busyId={busyId} />
+            </section>
+
+            <section className="tm-panel">
+              <h2 className="tm-panel__title">{t("teach.classroom.students", "Students ({{count}})", { count: students.length })}</h2>
+              {students.length === 0 ? (
+                <StudentsEmpty staff={staff} onAdd={() => setAdding(true)} />
+              ) : (
+                <>
+                  <PeopleList people={students} classroom={classroom} me={me} onRemove={remove} busyId={busyId} />
+                  {staff && (
+                    <Button block icon={<UserAddOutlined />} onClick={() => setAdding(true)}>
+                      {t("teach.classroom.addStudents", "Add students")}
                     </Button>
-                    {staff && course.owner === me && (
-                      <Popconfirm
-                        title={t("teach.classroom.unshareConfirm", "Stop sharing “{{name}}” with this classroom?", { name: course.name })}
-                        okText={t("teach.classroom.unshare", "Stop sharing")}
-                        cancelText={t("teach.cancel", "Cancel")}
-                        onConfirm={() => stopSharing(course)}
-                      >
-                        <Button>{t("teach.classroom.unshare", "Stop sharing")}</Button>
-                      </Popconfirm>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                  )}
+                </>
+              )}
+            </section>
 
-          <SectionTitle>{t("teach.classroom.teachers", "Teachers")}</SectionTitle>
-          <PeopleList people={teachers} classroom={classroom} me={me} onRemove={remove} busyId={busyId} />
-
-          <SectionTitle
-            extra={
-              staff && (
-                <Button icon={<UserAddOutlined />} onClick={() => setAdding(true)}>
-                  {t("teach.classroom.addStudents", "Add students")}
-                </Button>
-              )
-            }
-          >
-            {t("teach.classroom.students", "Students ({{count}})", { count: students.length })}
-          </SectionTitle>
-          {students.length === 0 ? (
-            <Typography.Paragraph className="tm-teach-muted">
-              {staff
-                ? t("teach.classroom.noStudentsStaff", "No students yet. Use “Add people” to bring them in.")
-                : t("teach.classroom.noStudents", "No other students yet.")}
-            </Typography.Paragraph>
-          ) : (
-            <PeopleList people={students} classroom={classroom} me={me} onRemove={remove} busyId={busyId} />
-          )}
-
-          {myself && canRemove(classroom.role, classroom.role, true) && (
-            <div className="tm-gap-xl">
+            {myself && canRemove(classroom.role, classroom.role, true) && (
               <Popconfirm
                 title={t("teach.classroom.leaveConfirm", "Leave “{{name}}”?", { name: classroom.name })}
                 description={t("teach.classroom.leaveHelp", "You'll need to ask again to come back.")}
@@ -685,18 +941,19 @@ export default function ClassroomPage() {
                 okButtonProps={{ danger: true }}
                 onConfirm={leave}
               >
-                <Button danger type="text">
+                <Button danger type="text" className="tm-leave">
                   {t("teach.classroom.leave", "Leave classroom")}
                 </Button>
               </Popconfirm>
-            </div>
-          )}
-        </>
+            )}
+          </aside>
+        </div>
       )}
 
       {staff && <AddPeopleModal classroom={classroom} open={adding} onClose={() => setAdding(false)} />}
       {staff && <ShareCourseModal classroom={classroom} open={sharing} onClose={() => setSharing(false)} />}
       {classroom.can.edit && settings && <SettingsDrawer classroom={classroom} open={settings} onClose={() => setSettings(false)} />}
+      {staff && pickingWelcome && <WelcomeVideoModal classroom={classroom} open={pickingWelcome} onClose={() => setPickingWelcome(false)} />}
     </TeachPage>
   );
 }

@@ -13,16 +13,48 @@ import { thumbnailUrl } from "../videoSubtitles/normalizeRecording";
 /** True when the connected server has the classroom functions this area needs. */
 export const teachServerReady = () => hasRpc("listMyClassrooms") && hasRpc("getCourse");
 
+/** True when the server can store a classroom's welcome video. */
+export const welcomeVideoReady = () => hasRpc("setClassroomWelcomeVideo");
+
 const LIST = { type: "ClassroomList", id: "LIST" };
 const REQUESTS = { type: "ClassroomRequest", id: "LIST" };
 const COURSES = { type: "CourseList", id: "LIST" };
 const classroomTag = (id) => ({ type: "Classroom", id: String(id) });
 const courseTag = (id) => ({ type: "Course", id: String(id) });
 
+/**
+ * Pictures and counts the server derives from a classroom's (or course's) videos: up to four
+ * YouTube ids for a cover, how many videos, and how many have an ASL signer. Older servers send
+ * none of this: videoCount and signedCount are then null ("unknown"), never 0.
+ */
+export function normalizeMedia(c) {
+  const ids = Array.isArray(c?.cover_video_ids) ? c.cover_video_ids.filter(Boolean) : [];
+  return {
+    coverImages: ids.map((id) => thumbnailUrl(id)),
+    videoCount: c?.video_count === undefined || c?.video_count === null ? null : Number(c.video_count),
+    signedCount: c?.signed_count === undefined || c?.signed_count === null ? null : Number(c.signed_count),
+  };
+}
+
+/** The classroom's welcome video (a teacher's hello in sign), or null. */
+export function normalizeWelcome(w) {
+  if (!w || w.recording_id === undefined || w.recording_id === null) return null;
+  return {
+    recordingId: String(w.recording_id),
+    title: w.title || "Welcome",
+    videoId: w.video_id || null,
+    thumbnailUrl: thumbnailUrl(w.video_id),
+    signed: Boolean(w.signed),
+    isPublic: Boolean(w.is_public),
+  };
+}
+
 /** Server classroom row -> UI shape. */
 export function normalizeClassroom(c) {
   if (!c) return null;
   return {
+    ...normalizeMedia(c),
+    welcome: normalizeWelcome(c.welcome),
     id: String(c.id),
     name: c.name || "Untitled classroom",
     description: c.description || "",
@@ -44,6 +76,7 @@ export function normalizeClassroom(c) {
       description: k.description || "",
       owner: k.owner || null,
       canEdit: Boolean(k.can_edit),
+      ...normalizeMedia(k),
     })),
   };
 }
@@ -188,6 +221,14 @@ export const teachApi = classicApi.injectEndpoints({
       query: (id) => ({ fn: "archiveClassroom", args: [Number(id)] }),
       invalidatesTags: (result, error, id) => [classroomTag(id), LIST, REQUESTS],
     }),
+    /** recordingId null clears it. */
+    setWelcomeVideo: build.mutation({
+      query: ({ classroomId, recordingId }) => ({
+        fn: "setClassroomWelcomeVideo",
+        args: [Number(classroomId), recordingId == null ? null : Number(recordingId)],
+      }),
+      invalidatesTags: (result, error, { classroomId }) => [classroomTag(classroomId)],
+    }),
     addClassroomMember: build.mutation({
       query: ({ classroomId, userId, role }) => ({
         fn: "addClassroomMember",
@@ -307,6 +348,7 @@ export const {
   useCreateClassroomMutation,
   useUpdateClassroomMutation,
   useArchiveClassroomMutation,
+  useSetWelcomeVideoMutation,
   useAddClassroomMemberMutation,
   useRequestToJoinMutation,
   useAnswerRequestMutation,
