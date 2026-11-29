@@ -15,18 +15,29 @@ import {
   TeachPage,
   useDebounced,
 } from "./components";
+import { CoverMosaic, SignerChip, mediaSummary } from "./pictures";
 
 export function ClassroomCard({ classroom, footer }) {
   const { t } = useTranslation();
   const staff = classroom.role === "owner" || classroom.role === "teacher";
+  const summary = mediaSummary(t, classroom);
   return (
-    <Link to={`/classroom/${classroom.id}`} className="tm-card">
+    <Link to={`/classroom/${classroom.id}`} className="tm-card tm-card--pictured">
+      <CoverMosaic images={classroom.coverImages} seed={classroom.id} name={classroom.name} className="tm-cover--short">
+        {classroom.signedCount > 0 && (
+          <span className="tm-cover__badge">
+            <SignerChip />
+          </span>
+        )}
+      </CoverMosaic>
+      <div className="tm-card__body">
       <div className="tm-card__top">
         <span className="tm-card__title">{classroom.name}</span>
         <RoleTag role={classroom.role} />
       </div>
       {classroom.description && <span className="tm-card__desc">{classroom.description}</span>}
       <div className="tm-card__meta">
+        {summary && <span>{summary}</span>}
         <span>
           {t("teach.card.students", "{{count}} students", { count: classroom.studentCount, defaultValue_one: "{{count}} student" })}
         </span>
@@ -51,6 +62,7 @@ export function ClassroomCard({ classroom, footer }) {
           {footer}
         </div>
       ) : null}
+      </div>
     </Link>
   );
 }

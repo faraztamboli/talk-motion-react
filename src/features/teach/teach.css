@@ -735,3 +735,733 @@ a.tm-card__title:focus-visible {
 .tm-lesson-status--todo {
   color: #b54708;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Pictures for classrooms: covers made from their videos, the signer chip, welcome video */
+.tm-cover {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  height: 150px;
+  overflow: hidden;
+}
+.tm-cover--short {
+  height: 120px;
+}
+.tm-cover--one {
+  grid-template-columns: 1fr;
+}
+.tm-cover--two {
+  grid-template-columns: 1fr 1fr;
+}
+.tm-cover--four {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.tm-cover--none {
+  place-items: center;
+}
+.tm-cover__cell {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+.tm-cover__cell img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tm-cover__cell--blank {
+  background: rgba(255, 255, 255, 0.14);
+}
+.tm-cover__letter {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+}
+.tm-cover__badge {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+}
+.tm-signer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.tm-signer-chip__figure {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+}
+.tm-signer-chip__figure svg {
+  width: 20px;
+}
+
+/* Join page hero: what TalkMotion classes are, in one picture */
+.tm-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 32px 48px;
+  padding: 40px 44px;
+  margin-bottom: 12px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 28px;
+}
+.tm-hero__text {
+  flex: 1 1 380px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.tm-hero__title {
+  margin: 0;
+  font-size: 42px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+  color: #111827;
+}
+.tm-hero__lead {
+  margin: 0;
+  max-width: 480px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+.tm-hero__steps {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tm-hero__steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 14px;
+  background: #f3f4f6;
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+}
+.tm-hero__step-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #fff;
+  color: #1d4ed8;
+}
+@media (max-width: 640px) {
+  .tm-hero {
+    padding: 24px 20px;
+  }
+  .tm-hero__title {
+    font-size: 30px;
+  }
+}
+.tm-demo {
+  position: relative;
+  flex: 1 1 380px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 18px 28px 0;
+}
+.tm-demo__video {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #0b1736;
+}
+.tm-demo__video img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tm-demo__blank {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 45% 45%, #f59e0b 0 22%, transparent 23%), #0b1736;
+}
+.tm-demo__caption {
+  position: absolute;
+  inset-inline-start: 14px;
+  bottom: 14px;
+  max-width: 62%;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+}
+.tm-demo__signer {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 32%;
+  aspect-ratio: 4 / 5;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: #ffedd5;
+  border: 5px solid #fff;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgba(16, 24, 40, 0.22);
+}
+.tm-demo__signer svg {
+  width: 100%;
+  display: block;
+}
+.tm-demo__signer .tm-thumb__signer-label {
+  top: 8px;
+  inset-inline-start: 8px;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+.tm-search-lg.ant-input-affix-wrapper {
+  border-radius: 14px;
+  min-height: 52px;
+}
+.tm-note {
+  margin: 24px 0 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #eff4ff;
+  color: #1e3a8a;
+  font-size: 15px;
+}
+
+/* Class cards (Join page) and pictured cards (My classrooms, Home) */
+.tm-class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+}
+.tm-class-card,
+.tm-card--pictured {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.tm-class-card:hover,
+a.tm-card--pictured:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(16, 24, 40, 0.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-class-card,
+  .tm-class-card:hover,
+  .tm-card--pictured,
+  a.tm-card--pictured:hover {
+    transition: none;
+    transform: none;
+  }
+}
+.tm-card.tm-card--pictured {
+  padding: 0;
+  gap: 0;
+}
+.tm-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px 18px;
+}
+.tm-class-card__media {
+  display: block;
+}
+.tm-class-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px 20px;
+}
+.tm-class-card__title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+.tm-class-card__title:hover,
+.tm-class-card__title:focus-visible {
+  color: #1677ff;
+}
+.tm-class-card__desc {
+  margin: 0;
+  font-size: 15px;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tm-class-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 14px;
+  color: #4b5563;
+}
+.tm-class-card__foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #f3f4f6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tm-class-card__foot .ant-btn {
+  min-height: 40px;
+}
+.tm-class-card__look {
+  font-weight: 600;
+  padding: 10px 0;
+}
+
+/* Classroom banner */
+.tm-banner {
+  --tm-banner: #15803d;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px 40px;
+  padding: 36px 40px;
+  margin-bottom: 20px;
+  border-radius: 28px;
+  background: var(--tm-banner);
+  color: #fff;
+}
+.tm-banner__text {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.tm-banner__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tm-banner__chips .ant-tag {
+  margin: 0;
+  background: #fff;
+  color: #111827;
+  font-weight: 600;
+}
+.tm-banner__chip {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tm-banner__title.ant-typography {
+  margin: 0;
+  color: #fff;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.tm-banner__desc {
+  margin: 0;
+  max-width: 560px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.92);
+}
+.tm-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.tm-banner__actions .ant-btn {
+  min-height: 44px;
+  font-weight: 600;
+}
+.tm-banner__actions .ant-btn-primary,
+.tm-banner__actions .ant-btn-primary:not(:disabled):hover {
+  background: #fff;
+  color: var(--tm-banner);
+  box-shadow: none;
+}
+.tm-banner__actions .ant-btn-primary:not(:disabled):hover {
+  background: #f3f4f6;
+}
+.tm-banner__actions .ant-btn-default,
+.tm-banner__actions .ant-btn-default:not(:disabled):hover {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.tm-banner__actions .ant-btn-default:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tm-banner__actions .ant-btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.tm-banner__side {
+  flex: 0 1 380px;
+  min-width: 0;
+}
+.tm-banner__cover {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+}
+@media (max-width: 640px) {
+  .tm-banner {
+    padding: 24px 20px;
+  }
+  .tm-banner__title.ant-typography {
+    font-size: 30px;
+  }
+}
+.tm-welcome {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tm-welcome__media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #ffedd5;
+}
+.tm-welcome__media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tm-welcome__media:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.tm-welcome__blank {
+  position: absolute;
+  inset: 0;
+  background: #ffedd5;
+}
+.tm-welcome__play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #9a3412;
+  font-size: 34px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.tm-welcome__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.92);
+}
+.tm-welcome__caption strong {
+  color: #fff;
+}
+.tm-welcome__change {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tm-welcome__change:focus-visible {
+  outline: 3px solid #fff;
+}
+.tm-welcome__warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 14px;
+}
+.tm-welcome-invite {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  border: 2px dashed rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  text-align: center;
+  cursor: pointer;
+}
+.tm-welcome-invite strong {
+  font-size: 18px;
+}
+.tm-welcome-invite:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.tm-welcome-invite:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.tm-welcome-invite__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--tm-banner);
+  font-size: 26px;
+}
+
+/* Classroom: main column and side column */
+.tm-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 28px;
+}
+.tm-columns__main {
+  flex: 999 1 560px;
+  min-width: 0;
+}
+.tm-columns__side {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 28px;
+}
+.tm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  margin-top: 20px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+}
+.tm-columns__side .tm-panel {
+  margin-top: 0;
+}
+.tm-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.tm-panel__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+}
+.tm-panel__stat {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+}
+.tm-panel .tm-list .ant-list-item {
+  padding-inline: 0;
+}
+.tm-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f3f4f6;
+}
+.tm-progress--lg {
+  height: 12px;
+}
+.tm-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #ea580c;
+}
+.tm-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tm-course-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 22px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+}
+.tm-course-card__media {
+  flex: 0 1 260px;
+  min-width: 200px;
+  display: block;
+}
+.tm-course-card__media .tm-cover {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+}
+.tm-course-card__body {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tm-course-card__title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+.tm-course-card__title:hover,
+.tm-course-card__title:focus-visible {
+  color: #1677ff;
+}
+.tm-course-card__desc {
+  margin: 0;
+  font-size: 15px;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tm-course-card__foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tm-course-card__foot .ant-btn {
+  min-height: 40px;
+}
+.tm-empty-people {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+.tm-empty-people__faces {
+  display: flex;
+  margin-bottom: 4px;
+}
+.tm-empty-people__faces > span {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #dbeafe;
+}
+.tm-empty-people__faces > span + span {
+  margin-inline-start: -12px;
+}
+.tm-empty-people__faces > span:nth-child(2) {
+  background: #d1fae5;
+}
+.tm-empty-people__faces > span:nth-child(3) {
+  background: #fef3c7;
+}
+.tm-empty-people__faces > .tm-empty-people__plus {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px dashed #98a2b3;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 20px;
+}
+.tm-empty-people .ant-btn {
+  margin-top: 6px;
+  min-height: 44px;
+}
+.tm-leave.ant-btn {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+/* YouTube's hqdefault thumbnails are 4:3 with black bars above and below the 16:9 picture.
+   In boxes that aren't 16:9, size the image so the bars fall outside the box. */
+.tm-cover__cell img,
+.tm-demo__video img,
+.tm-welcome__media img {
+  top: -16.7%;
+  height: 133.4%;
+}
+
+.tm-banner__note {
+  margin: 0;
+  max-width: 560px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 16px;
+}

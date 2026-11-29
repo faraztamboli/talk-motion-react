@@ -27,7 +27,29 @@ describe("normalizers", () => {
     expect(c).toMatchObject({ id: "4", isPublic: true, studentCount: 3, requestCount: 2, can: { edit: true } });
     expect(c.people[0]).toMatchObject({ userId: "1", role: "owner" });
     expect(c.requests[0]).toMatchObject({ userId: "9", requestId: "12" });
-    expect(c.courses[0]).toEqual({ id: "7", name: "Signs", description: "", owner: null, canEdit: false });
+    expect(c.courses[0]).toEqual({
+      id: "7", name: "Signs", description: "", owner: null, canEdit: false,
+      coverImages: [], videoCount: null, signedCount: null,
+    });
+    expect(c.welcome).toBeNull();
+  });
+
+  it("gives classrooms and courses covers from their videos, and a welcome video", () => {
+    const c = normalizeClassroom({
+      id: 4,
+      cover_video_ids: ["aaaaaaaaaaa", "bbbbbbbbbbb"],
+      video_count: 7,
+      signed_count: 0,
+      welcome: { recording_id: 9, title: "Hi", video_id: "ccccccccccc", signed: 1, is_public: 0 },
+      courses: [{ id: 7, name: "Signs", cover_video_ids: ["aaaaaaaaaaa"], video_count: 3, signed_count: 2 }],
+    });
+    expect(c.coverImages).toEqual(["https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", "https://i.ytimg.com/vi/bbbbbbbbbbb/hqdefault.jpg"]);
+    expect(c).toMatchObject({ videoCount: 7, signedCount: 0 });
+    expect(c.welcome).toEqual({
+      recordingId: "9", title: "Hi", videoId: "ccccccccccc",
+      thumbnailUrl: "https://i.ytimg.com/vi/ccccccccccc/hqdefault.jpg", signed: true, isPublic: false,
+    });
+    expect(c.courses[0]).toMatchObject({ videoCount: 3, signedCount: 2, coverImages: ["https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"] });
   });
 
   it("shapes a course with its path, sections, lessons and shares", () => {
@@ -109,6 +131,8 @@ vi.mock("./teachApi", async (orig) => {
   return {
     ...real,
     teachServerReady: () => true,
+    welcomeVideoReady: () => true,
+    useSetWelcomeVideoMutation: mutation("setWelcomeVideo"),
     useListMyClassroomsQuery: () => api.list,
     useGetMyClassroomRequestsQuery: () => api.requests,
     useGetClassroomQuery: () => api.classroom,
@@ -140,7 +164,7 @@ import ClassroomPage, { canRemove } from "./ClassroomPage";
 import NewClassroomPage from "./NewClassroomPage";
 import CoursesPage from "./CoursesPage";
 import CoursePage, { lessonLink } from "./CoursePage";
-import { joinState } from "./FindClassroomsPage";
+import FindClassroomsPage, { joinState } from "./FindClassroomsPage";
 
 function renderAt(path, routePattern, element, user = "cat") {
   const store = makeStore({ user: { username: user } });
@@ -255,7 +279,65 @@ describe("WaitingBanner", () => {
   });
 });
 
+describe("FindClassroomsPage", () => {
+  it("explains classes in a picture and shows each class with its videos and signer", () => {
+    api.browse = {
+      data: {
+        total: 2,
+        rows: [
+          normalizeClassroom({ id: 18, name: "ASL 101", owner: "team", is_public: 1, student_count: 0,
+            cover_video_ids: ["aaaaaaaaaaa"], video_count: 6, signed_count: 2 }),
+          normalizeClassroom({ id: 19, name: "Math", owner: "team", is_public: 1, student_count: 3 }),
+        ],
+      },
+      isLoading: false,
+    };
+    const { container } = renderAt("/classrooms/find", "/classrooms/find", <FindClassroomsPage />);
+    expect(screen.getByRole("heading", { level: 1, name: /See every lesson in sign/ })).toBeInTheDocument();
+    expect(screen.getByText("6 videos · 2 with a signer")).toBeInTheDocument();
+    expect(screen.getByText("3 students")).toBeInTheDocument();
+    expect(screen.queryByText("0 students")).toBeNull(); // an empty class isn't advertised as empty
+    expect(container.querySelector('img[src="https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"]')).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: "Ask to join" })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Math" })).toHaveAttribute("href", "/classroom/19");
+  });
+});
+
 describe("ClassroomPage", () => {
+  it("shows a teacher signing progress and invites a welcome video", () => {
+    api.classroom = {
+      data: classroom({
+        role: "owner",
+        can: { edit: true, welcome: true, add_student: true },
+        people: [{ user_id: 1, username: "ann", name: "Ann Lee", role: "owner" }],
+        video_count: 7,
+        signed_count: 5,
+        courses: [{ id: 7, name: "Science", owner: "ann", cover_video_ids: ["aaaaaaaaaaa"], video_count: 7, signed_count: 5 }],
+      }),
+      isLoading: false,
+    };
+    renderAt("/classroom/4", "/classroom/:classroomId", <ClassroomPage />, "ann");
+    expect(screen.getByText("5 of 7 videos have a signer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add a welcome video in ASL/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Science" })).toHaveAttribute("href", "/courses/7");
+    expect(screen.getByText("No students yet")).toBeInTheDocument();
+  });
+
+  it("shows everyone the welcome video, and keeps teacher tools from students", () => {
+    api.classroom = {
+      data: classroom({
+        welcome: { recording_id: 9, title: "Hello class", video_id: "ccccccccccc", signed: 1, is_public: 1 },
+        video_count: 7,
+        signed_count: 5,
+      }),
+      isLoading: false,
+    };
+    renderAt("/classroom/4", "/classroom/:classroomId", <ClassroomPage />);
+    expect(screen.getByRole("link", { name: /Watch the welcome video: Hello class/ })).toHaveAttribute("href", "/video-subtitles/library/9");
+    expect(screen.queryByText(/Signing progress/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+  });
+
   it("shows a student their courses and a way to leave, but no teacher tools", () => {
     api.classroom = {
       data: classroom({ courses: [{ id: 7, name: "Signs 101", owner: "ann" }] }),
