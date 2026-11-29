@@ -7,6 +7,7 @@ import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useCreateCourseMutation, useListCoursesQuery } from "./teachApi";
 import { ActionCard, LoadError, PageHeader, SectionTitle, ServerUpdateNotice, TeachPage } from "./components";
+import { CoverMosaic, SignerChip, mediaSummary } from "./pictures";
 
 /** Name (and optional description) for a new course or section. */
 export function NameModal({ open, title, okText, initial, onSubmit, onClose, nameLabel, help }) {
@@ -77,27 +78,38 @@ export function NameModal({ open, title, okText, initial, onSubmit, onClose, nam
 
 const ACCESS_TEXT = { owner: "Yours", edit: "You can edit", view: "You can watch" };
 
+/** A course as a picture card: a cover from its videos, a signer badge, and how much of it is signed. */
 export function CourseCard({ course }) {
   const { t } = useTranslation();
+  const summary =
+    mediaSummary(t, course) ||
+    t("teach.courses.videos", "{{count}} videos", { count: course.lessonCount, defaultValue_one: "{{count}} video" });
   return (
-    <Link to={`/courses/${course.id}`} className="tm-card">
-      <div className="tm-card__top">
-        <span className="tm-card__title">
-          <BookOutlined /> {course.name}
-        </span>
-        {course.access !== "owner" && (
-          <Tag bordered={false} color={course.access === "edit" ? "geekblue" : "green"}>
-            {t(`teach.courses.access.${course.access}`, ACCESS_TEXT[course.access])}
-          </Tag>
+    <Link to={`/courses/${course.id}`} className="tm-card tm-card--pictured">
+      <CoverMosaic images={course.coverImages} seed={course.id} name={course.name} className="tm-cover--short">
+        {course.signedCount > 0 && (
+          <span className="tm-cover__badge">
+            <SignerChip />
+          </span>
         )}
-      </div>
-      {course.description && <span className="tm-card__desc">{course.description}</span>}
-      <div className="tm-card__meta">
-        <span>{t("teach.courses.videos", "{{count}} videos", { count: course.lessonCount, defaultValue_one: "{{count}} video" })}</span>
-        {course.sectionCount > 0 && (
-          <span>{t("teach.courses.sections", "{{count}} sections", { count: course.sectionCount, defaultValue_one: "{{count}} section" })}</span>
-        )}
-        {course.access !== "owner" && course.owner && <span>{t("teach.find.by", "by {{name}}", { name: course.owner })}</span>}
+      </CoverMosaic>
+      <div className="tm-card__body">
+        <div className="tm-card__top">
+          <span className="tm-card__title">{course.name}</span>
+          {course.access !== "owner" && (
+            <Tag bordered={false} color={course.access === "edit" ? "geekblue" : "green"}>
+              {t(`teach.courses.access.${course.access}`, ACCESS_TEXT[course.access])}
+            </Tag>
+          )}
+        </div>
+        {course.description && <span className="tm-card__desc">{course.description}</span>}
+        <div className="tm-card__meta">
+          <span>{summary}</span>
+          {course.sectionCount > 0 && (
+            <span>{t("teach.courses.sections", "{{count}} sections", { count: course.sectionCount, defaultValue_one: "{{count}} section" })}</span>
+          )}
+          {course.access !== "owner" && course.owner && <span>{t("teach.find.by", "by {{name}}", { name: course.owner })}</span>}
+        </div>
       </div>
     </Link>
   );

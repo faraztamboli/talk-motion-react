@@ -108,6 +108,7 @@ export function normalizePerson(p) {
 
 export function normalizeCourseSummary(f) {
   return {
+    ...normalizeMedia(f),
     id: String(f.id),
     name: f.name || "Untitled course",
     description: f.description || "",

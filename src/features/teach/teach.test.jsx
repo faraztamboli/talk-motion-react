@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import "../videoSubtitles/testI18n";
 import { makeStore } from "../../test/renderWithProviders";
-import { browseArgs, moveDestinations, normalizeClassroom, normalizeCourse, normalizeTopics } from "./teachApi";
+import { browseArgs, moveDestinations, normalizeClassroom, normalizeCourse, normalizeCourseSummary, normalizeTopics } from "./teachApi";
 import { checklistSteps } from "../home/GettingStarted";
 
 // ------------------------------------------------------------------ pure rules
@@ -470,6 +470,25 @@ describe("courses", () => {
     renderAt("/courses", "/courses", <CoursesPage />, "ann");
     expect(screen.getByRole("button", { name: /Make my first course/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Make a video first/ })).toBeInTheDocument();
+  });
+
+  it("shows each course as a picture card with its signer count", () => {
+    api.courses = {
+      data: {
+        mine: [normalizeCourseSummary({ id: 7, name: "Signs 101", access: "owner", lesson_count: 0 })],
+        shared: [
+          normalizeCourseSummary({ id: 47, name: "ASL Foundations", owner: "talkmotionteam", access: "view", lesson_count: 6,
+            cover_video_ids: ["aaaaaaaaaaa", "bbbbbbbbbbb"], video_count: 6, signed_count: 2 }),
+        ],
+      },
+      isLoading: false,
+    };
+    const { container } = renderAt("/courses", "/courses", <CoursesPage />, "ann");
+    expect(screen.getByRole("link", { name: /ASL Foundations/ })).toHaveAttribute("href", "/courses/47");
+    expect(screen.getByText("6 videos · 2 with a signer")).toBeInTheDocument();
+    expect(screen.getByText("You can watch")).toBeInTheDocument();
+    expect(container.querySelector('img[src="https://i.ytimg.com/vi/bbbbbbbbbbb/hqdefault.jpg"]')).not.toBeNull();
+    expect(screen.getByText("0 videos")).toBeInTheDocument(); // an empty course of mine still says what's in it
   });
 
   it("shows a watch-only course without editing tools", () => {
