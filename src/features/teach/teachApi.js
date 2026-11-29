@@ -8,6 +8,7 @@
  */
 import { classicApi } from "../../app/classicApi";
 import { hasRpc } from "../../api/rpc";
+import { thumbnailUrl } from "../videoSubtitles/normalizeRecording";
 
 /** True when the connected server has the classroom functions this area needs. */
 export const teachServerReady = () => hasRpc("listMyClassrooms") && hasRpc("getCourse");
@@ -96,6 +97,11 @@ export function normalizeCourse(c) {
       title: l.title || "Untitled",
       description: l.description || "",
       owner: l.owner || null,
+      // Older servers don't send these: no thumbnail, and signer status unknown (null), so the
+      // page never claims a video has no signer when it simply wasn't told.
+      videoId: l.video_id || null,
+      thumbnailUrl: thumbnailUrl(l.video_id),
+      signed: l.signed === undefined || l.signed === null ? null : Boolean(l.signed),
     })),
     shares: (c.shares || []).map((s) => ({
       type: s.type,

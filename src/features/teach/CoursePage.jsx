@@ -1,10 +1,9 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Breadcrumb, Button, Dropdown, List, Modal, Popconfirm, Skeleton, Tag, Typography, message } from "antd";
+import { Breadcrumb, Button, Dropdown, List, Modal, Skeleton, Tag, Typography, message } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
-  ExperimentOutlined,
   FolderOutlined,
   MoreOutlined,
   PlayCircleOutlined,
@@ -27,12 +26,9 @@ import {
 import { ActionCard, LoadError, PageHeader, SectionTitle, ServerUpdateNotice, TeachPage } from "./components";
 import { NameModal } from "./CoursesPage";
 import { AddVideosModal, MoveModal, ShareCourseModal } from "./courseModals";
+import CourseLessons, { lessonLink } from "./CourseLessons";
 
-/** Where a lesson opens. */
-export function lessonLink(lesson) {
-  if (lesson.type === "model") return `/models/${lesson.contentId}`;
-  return `/video-subtitles/library/${lesson.contentId}`;
-}
+export { lessonLink };
 
 const ACCESS_NOTE = {
   edit: "You can add and change videos in this course.",
@@ -278,49 +274,7 @@ export default function CoursePage() {
             </>
           )}
 
-          {course.lessons.length > 0 && (
-            <>
-              <SectionTitle>{t("teach.course.videosTitle", "Videos ({{count}})", { count: course.lessons.length })}</SectionTitle>
-              <List
-                className="tm-list"
-                dataSource={course.lessons}
-                rowKey="id"
-                renderItem={(lesson, index) => (
-                  <List.Item
-                    actions={[
-                      <Button key="watch" type="primary" icon={<PlayCircleOutlined />} onClick={() => navigate(lessonLink(lesson))}>
-                        {lesson.type === "model" ? t("teach.course.open", "Open") : t("teach.course.watch", "Watch")}
-                      </Button>,
-                      ...(canEdit
-                        ? [
-                            <Popconfirm
-                              key="remove"
-                              title={t("teach.course.removeConfirm", "Take “{{name}}” out of this course?", { name: lesson.title })}
-                              description={t("teach.course.removeHelp", "The video itself is not deleted.")}
-                              okText={t("teach.course.remove", "Take out")}
-                              cancelText={t("teach.cancel", "Cancel")}
-                              onConfirm={() => takeOut(lesson)}
-                            >
-                              <Button>{t("teach.course.remove", "Take out")}</Button>
-                            </Popconfirm>,
-                          ]
-                        : []),
-                    ]}
-                  >
-                    <List.Item.Meta
-                      avatar={
-                        <span className="tm-lesson-icon">
-                          {lesson.type === "model" ? <ExperimentOutlined /> : index + 1}
-                        </span>
-                      }
-                      title={<Link to={lessonLink(lesson)}>{lesson.title}</Link>}
-                      description={lesson.description || null}
-                    />
-                  </List.Item>
-                )}
-              />
-            </>
-          )}
+          {course.lessons.length > 0 && <CourseLessons lessons={course.lessons} canEdit={canEdit} onTakeOut={takeOut} />}
         </>
       )}
 
