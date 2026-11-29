@@ -178,7 +178,7 @@ export default function StorePage() {
                       </Typography.Text>
                       {m.conceptCount != null && (
                         <Typography.Text type="secondary">
-                          {t("models.card.concepts", "{{count}} words/phrases", { count: m.conceptCount })}
+                          {t("models.card.concepts", "{{count}} words/phrases", { count: m.conceptCount, defaultValue_one: "{{count}} word/phrase" })}
                         </Typography.Text>
                       )}
                     </Space>

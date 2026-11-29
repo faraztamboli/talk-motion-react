@@ -339,7 +339,7 @@ function ShareCourseModal({ classroom, open, onClose }) {
               <List.Item.Meta
                 avatar={<span className="tm-lesson-icon"><BookOutlined /></span>}
                 title={course.name}
-                description={t("teach.courses.counts", "{{lessons}} videos", { lessons: course.lessonCount })}
+                description={t("teach.courses.videos", "{{count}} videos", { count: course.lessonCount, defaultValue_one: "{{count}} video" })}
               />
             </List.Item>
           )}

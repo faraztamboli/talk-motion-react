@@ -74,7 +74,7 @@ export const CommunitySpotlightWidget = ({ sm }) => {
                     </div>
                     <Space>
                       <Tag icon={<TeamOutlined />} color="blue">
-                        {classroom.memberCount || 0} members
+                        {classroom.memberCount || 0} {classroom.memberCount === 1 ? "member" : "members"}
                       </Tag>
                       {classroom.recentActivityCount > 0 && (
                         <Tag color="green">

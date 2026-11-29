@@ -178,7 +178,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
     (incoming, sourceLabel, mode) => {
       setCues((prev) => mergeCues(prev, incoming, mode));
       setMergePrompt(null);
-      messageApi.success(t("subtitles.captions.loadedAuto", "{{count}} captions added from {{source}}.", { count: incoming.length, source: sourceLabel }));
+      messageApi.success(t("subtitles.captions.loadedAuto", "{{count}} captions added from {{source}}.", { count: incoming.length, source: sourceLabel, defaultValue_one: "{{count}} caption added from {{source}}." }));
     },
     [messageApi, t]
   );

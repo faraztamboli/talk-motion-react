@@ -15,7 +15,7 @@ export default function HeaderCartButton() {
   return (
     <Badge count={count} size="small">
       <Link to="/store/cart">
-        <Button type="primary" icon={<ShoppingCartOutlined />} aria-label={t("header.cartCount", "Cart, {{count}} items", { count })}>
+        <Button type="primary" icon={<ShoppingCartOutlined />} aria-label={t("header.cartCount", "Cart, {{count}} items", { count, defaultValue_one: "Cart, {{count}} item" })}>
           {t("header.cart", "Cart")}
         </Button>
       </Link>
