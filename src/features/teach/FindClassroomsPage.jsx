@@ -87,6 +87,51 @@ function JoinHero({ image }) {
   );
 }
 
+/** Topic chips, in the server's order. The server decides which classes are in which topic. */
+export const TOPIC_LOOKS = {
+  basics: { label: ["teach.find.topic.basics", "ASL basics"], dot: "#3B82F6" },
+  families: { label: ["teach.find.topic.families", "Families"], dot: "#F97316" },
+  stories: { label: ["teach.find.topic.stories", "Stories"], dot: "#F59E0B" },
+  science: { label: ["teach.find.topic.science", "Science"], dot: "#10B981" },
+  math: { label: ["teach.find.topic.math", "Math"], dot: "#8B5CF6" },
+  culture: { label: ["teach.find.topic.culture", "Deaf culture"], dot: "#EC4899" },
+};
+
+/** The chips worth showing: known topics that have classes, plus the picked one. Null hides the row. */
+export function visibleTopics(topics, picked) {
+  if (!topics) return null;
+  const shown = topics.filter((x) => TOPIC_LOOKS[x.key] && (x.count > 0 || x.key === picked));
+  return shown.length >= 2 || picked ? shown : null;
+}
+
+function TopicChips({ topics, picked, onPick }) {
+  const { t } = useTranslation();
+  const chip = (key, label, dot, count) => (
+    <button
+      key={key || "all"}
+      type="button"
+      className={`tm-chip${picked === key ? " tm-chip--on" : ""}`}
+      aria-pressed={picked === key}
+      aria-label={
+        count === undefined
+          ? undefined
+          : t("teach.find.topicCount", "{{topic}}, {{count}} classes", { topic: label, count, defaultValue_one: "{{topic}}, {{count}} class" })
+      }
+      onClick={() => onPick(key)}
+    >
+      <span className="tm-chip__dot" style={{ background: dot }} aria-hidden="true" />
+      {label}
+      {count !== undefined && <span className="tm-chip__count">{count}</span>}
+    </button>
+  );
+  return (
+    <div className="tm-chips tm-teach-block" role="group" aria-label={t("teach.find.topics", "Topics")}>
+      {chip("", t("teach.find.topic.all", "All classes"), "#101828")}
+      {topics.map((x) => chip(x.key, t(...TOPIC_LOOKS[x.key].label), TOPIC_LOOKS[x.key].dot, x.count))}
+    </div>
+  );
+}
+
 function ClassCard({ classroom }) {
   const { t } = useTranslation();
   const summary = mediaSummary(t, classroom);
@@ -129,13 +174,21 @@ export default function FindClassroomsPage() {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
+  const [topic, setTopic] = useState("");
   const search = useDebounced(text.trim());
   const { data, error, isLoading, isFetching, refetch } = useBrowseClassroomsQuery({
     search,
     offset: (page - 1) * PAGE_SIZE,
     limit: PAGE_SIZE,
+    topic,
   });
   const rows = data?.rows || [];
+  const topics = visibleTopics(data?.topics, topic);
+  const pickTopic = (key) => {
+    setTopic(key);
+    setPage(1);
+  };
+  const topicName = topic && TOPIC_LOOKS[topic] ? t(...TOPIC_LOOKS[topic].label) : "";
   const heroImage = rows.find((c) => c.coverImages?.length)?.coverImages[0] || null;
 
   return (
@@ -167,16 +220,24 @@ export default function FindClassroomsPage() {
         aria-label={t("teach.find.search", "Search by class name or topic")}
         className="tm-teach-block tm-search-lg"
       />
+      {topics && <TopicChips topics={topics} picked={topic} onPick={pickTopic} />}
       {error ? (
         <LoadError error={error} onRetry={refetch} />
       ) : isLoading ? (
         <Skeleton active paragraph={{ rows: 4 }} />
       ) : rows.length === 0 ? (
-        <Typography.Paragraph className="tm-teach-muted">
-          {search
-            ? t("teach.find.noMatch", "No classrooms match “{{search}}”.", { search })
-            : t("teach.find.none", "There are no open classrooms right now.")}
-        </Typography.Paragraph>
+        <div className="tm-empty-list">
+          <Typography.Paragraph className="tm-teach-muted">
+            {topicName && search
+              ? t("teach.find.noMatchTopic", "No {{topic}} classes match “{{search}}”.", { topic: topicName, search })
+              : topicName
+              ? t("teach.find.noTopic", "No {{topic}} classes yet.", { topic: topicName })
+              : search
+              ? t("teach.find.noMatch", "No classrooms match “{{search}}”.", { search })
+              : t("teach.find.none", "There are no open classrooms right now.")}
+          </Typography.Paragraph>
+          {topic && <Button onClick={() => pickTopic("")}>{t("teach.find.showAll", "Show all classes")}</Button>}
+        </div>
       ) : (
         <>
           <div className="tm-class-grid" aria-busy={isFetching}>

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import "../videoSubtitles/testI18n";
 import { makeStore } from "../../test/renderWithProviders";
-import { moveDestinations, normalizeClassroom, normalizeCourse } from "./teachApi";
+import { browseArgs, moveDestinations, normalizeClassroom, normalizeCourse, normalizeTopics } from "./teachApi";
 import { checklistSteps } from "../home/GettingStarted";
 
 // ------------------------------------------------------------------ pure rules
@@ -138,7 +138,10 @@ vi.mock("./teachApi", async (orig) => {
     useGetClassroomQuery: () => api.classroom,
     useGetCourseQuery: () => api.course,
     useListCoursesQuery: () => api.courses,
-    useBrowseClassroomsQuery: () => api.browse,
+    useBrowseClassroomsQuery: (args) => {
+      api.browseArgs = args;
+      return api.browse;
+    },
     useFindPeopleQuery: () => ({ data: [] }),
     useGetCourseTreeQuery: () => ({ data: null }),
     useCreateClassroomMutation: mutation("createClassroom", { id: "31", name: "ASL 1" }),
@@ -164,7 +167,7 @@ import ClassroomPage, { canRemove } from "./ClassroomPage";
 import NewClassroomPage from "./NewClassroomPage";
 import CoursesPage from "./CoursesPage";
 import CoursePage, { lessonLink } from "./CoursePage";
-import FindClassroomsPage, { joinState } from "./FindClassroomsPage";
+import FindClassroomsPage, { joinState, visibleTopics } from "./FindClassroomsPage";
 
 function renderAt(path, routePattern, element, user = "cat") {
   const store = makeStore({ user: { username: user } });
@@ -300,6 +303,41 @@ describe("FindClassroomsPage", () => {
     expect(container.querySelector('img[src="https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"]')).not.toBeNull();
     expect(screen.getAllByRole("button", { name: "Ask to join" })).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Math" })).toHaveAttribute("href", "/classroom/19");
+    expect(screen.queryByRole("group", { name: "Topics" })).toBeNull(); // older server: no topics, no chips
+  });
+
+  it("keeps only topics that have classes, plus the one picked", () => {
+    const topics = normalizeTopics([{ key: "science", count: 1 }, { key: "math", count: "2" }, { key: "culture", count: 0 },
+      { key: "mystery", count: 4 }, null]);
+    expect(topics).toEqual([{ key: "science", count: 1 }, { key: "math", count: 2 }, { key: "culture", count: 0 }, { key: "mystery", count: 4 }]);
+    expect(visibleTopics(topics, "").map((x) => x.key)).toEqual(["science", "math"]);
+    expect(visibleTopics(topics, "culture").map((x) => x.key)).toEqual(["science", "math", "culture"]);
+    expect(visibleTopics([{ key: "math", count: 2 }], "")).toBeNull(); // one topic is not a choice
+    expect(normalizeTopics(undefined)).toBeNull();
+    expect(browseArgs({ search: "asl", offset: 0, limit: 24, topic: "" })).toEqual(["asl", 0, 24]);
+    expect(browseArgs({ search: "", offset: 24, limit: 24, topic: "math" })).toEqual(["", 24, 24, "math"]);
+  });
+
+  it("filters by topic with chips and offers a way back when a topic is empty", () => {
+    const topics = [{ key: "basics", count: 1 }, { key: "science", count: 1 }, { key: "math", count: 0 }];
+    api.browse = {
+      data: { total: 1, rows: [normalizeClassroom({ id: 21, name: "Science in ASL", is_public: 1 })], topics },
+      isLoading: false,
+    };
+    renderAt("/classrooms/find", "/classrooms/find", <FindClassroomsPage />);
+    const group = screen.getByRole("group", { name: "Topics" });
+    expect(group.querySelectorAll("button")).toHaveLength(3); // All classes, ASL basics, Science
+    expect(screen.getByRole("button", { name: "All classes" })).toHaveAttribute("aria-pressed", "true");
+    expect(api.browseArgs.topic).toBe("");
+
+    // The picked topic stays on screen even when it has no classes (yet).
+    api.browse = { data: { total: 0, rows: [], topics: [topics[0], { key: "science", count: 0 }] }, isLoading: false };
+    fireEvent.click(screen.getByRole("button", { name: /Science/ }));
+    expect(api.browseArgs).toMatchObject({ topic: "science", offset: 0 });
+    expect(screen.getByRole("button", { name: /Science/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("No Science classes yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all classes" }));
+    expect(api.browseArgs.topic).toBe("");
   });
 });
 
