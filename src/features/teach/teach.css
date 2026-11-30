@@ -1535,3 +1535,335 @@ a.tm-card--pictured:hover {
   color: #fff;
   font-size: 16px;
 }
+
+/* Empty My classrooms / My courses: the ways in, as pictures (EmptyStates.jsx) */
+.tm-empty-lead {
+  margin: 4px 0 16px;
+  font-size: 17px;
+  color: #4b5563;
+}
+.tm-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+  margin-bottom: 36px;
+}
+.tm-path {
+  --tm-path: #1d4ed8;
+  --tm-path-bg: #eff6ff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 24px;
+}
+.tm-path--teach {
+  --tm-path: #15803d;
+  --tm-path-bg: #f0fdf4;
+}
+.tm-path__picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 32px 20px;
+  background: var(--tm-path-bg);
+}
+.tm-path__picture > * {
+  width: 100%;
+  max-width: 420px;
+}
+.tm-path__picture .tm-demo {
+  flex: none;
+}
+/* Same box as the teach card's SignedVideoPicture (16:10 video, 18px right and 28px bottom for the
+   signer), so both cards' pictures are the same height and their titles line up. */
+.tm-path__picture > .tm-path__cover {
+  width: calc(100% - 18px);
+  max-width: 402px;
+  margin: 0 18px 28px 0;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  box-shadow: 0 14px 32px rgba(16, 24, 40, 0.16);
+}
+.tm-path__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px 28px 28px;
+}
+.tm-path__eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tm-path);
+}
+.tm-path__title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+.tm-path__text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+.tm-path .tm-hero__steps {
+  gap: 8px;
+}
+.tm-path .tm-hero__steps li {
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  font-size: 14px;
+}
+.tm-path .tm-hero__step-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--tm-path);
+}
+.tm-path__action {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.tm-path__action .ant-btn {
+  min-height: 48px;
+  padding-inline: 22px;
+  font-weight: 600;
+}
+.tm-path--teach .tm-path__action .ant-btn-primary {
+  background: #15803d;
+}
+.tm-path--teach .tm-path__action .ant-btn-primary:not(:disabled):hover {
+  background: #166534;
+}
+
+/* Classes open to join, under an empty page */
+.tm-open {
+  margin-bottom: 24px;
+}
+.tm-open__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.tm-open__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: #111827;
+}
+.tm-open__more {
+  font-weight: 600;
+}
+
+/* Empty My courses: hero with a picture of a course */
+.tm-hero--inline {
+  margin: 8px 0 16px;
+}
+.tm-hero--inline .tm-hero__title {
+  font-size: 36px;
+}
+.tm-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.tm-hero__actions .ant-btn {
+  min-height: 48px;
+  padding-inline: 22px;
+  font-weight: 600;
+}
+.tm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tm-course-pic {
+  position: relative;
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: 460px;
+  padding: 0 0 26px;
+}
+.tm-course-pic__card {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 18px 40px rgba(16, 24, 40, 0.12);
+}
+.tm-course-pic__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: #312e81;
+  color: #fff;
+}
+.tm-course-pic__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 18px;
+}
+.tm-course-pic__name {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+}
+.tm-course-pic__count {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.tm-course-pic__lessons {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 12px;
+}
+.tm-course-pic__lesson {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 8px;
+  border-radius: 14px;
+}
+.tm-course-pic__lesson + .tm-course-pic__lesson {
+  border-top: 1px solid #f3f4f6;
+}
+.tm-course-pic__num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tm-course-pic__lesson.is-done .tm-course-pic__num {
+  background: none;
+  color: #15803d;
+  font-size: 26px;
+}
+.tm-course-pic__thumb {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.tm-course-pic__thumb img {
+  position: absolute;
+  inset: 0;
+  top: -16.7%;
+  width: 100%;
+  height: 133.4%;
+  object-fit: cover;
+}
+.tm-course-pic__play {
+  position: relative;
+  font-size: 22px;
+  color: #fff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+.tm-course-pic__lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tm-course-pic__line {
+  height: 10px;
+  border-radius: 999px;
+  background: #e5e7eb;
+}
+.tm-course-pic__line--short {
+  width: 55%;
+  background: #f3f4f6;
+}
+.tm-course-pic__shared {
+  position: absolute;
+  inset-inline-end: 18px;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px rgba(21, 128, 61, 0.3);
+}
+@media (max-width: 640px) {
+  .tm-hero--inline .tm-hero__title {
+    font-size: 28px;
+  }
+  .tm-path__picture {
+    padding: 20px 20px 14px;
+  }
+  .tm-path__body {
+    padding: 20px;
+  }
+}
+
+/* "Here to learn?" line on the empty My courses page */
+.tm-learner-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px 20px;
+  margin-bottom: 32px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+}
+.tm-learner-note__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 20px;
+}
+.tm-learner-note__text {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 16px;
+  color: #374151;
+}
+.tm-learner-note__link {
+  font-weight: 600;
+  padding: 8px 0;
+}

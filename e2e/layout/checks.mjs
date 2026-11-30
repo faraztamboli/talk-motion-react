@@ -36,6 +36,7 @@ const PAGES = [
   ["classrooms-empty", "/classrooms", "tok-empty"],
   ["find", "/classrooms/find", "tok-signer"],
   ["courses", "/courses", "tok-signer"],
+  ["courses-empty", "/courses", "tok-empty"],
   ["videos", "/video-subtitles/mylibrary", "tok-signer"],
 ];
 const SIZES = [[1440, 900], [2576, 1363], [3800, 1363]];

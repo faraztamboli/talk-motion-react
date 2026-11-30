@@ -2,7 +2,7 @@
 // Mock RemotePy server for the layout check: answers the calls made by Home, My classrooms,
 // Join a classroom, My courses and My videos with showcase-like data. Same protocol and function
 // library as e2e/subtitle-designer/mock-server.mjs. Session "tok-empty" is a signed-in person in
-// no classrooms (the "You're not in any classrooms yet" page). Usage: node mock-server.mjs <port>
+// no classrooms and no courses (the empty My classrooms and My courses pages). Usage: node mock-server.mjs <port>
 import http from "node:http";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -13,14 +13,15 @@ const { WebSocketServer } = require("ws");
 const PORT = Number(process.argv[2] || 8793);
 const LIBRARY = JSON.parse(fs.readFileSync(new URL("../subtitle-designer/library.json", import.meta.url)));
 
-const room = (id, name, description, studentCount) => ({
+const room = (id, name, description, studentCount, covers = []) => ({
   id, name, description, is_public: true, owner: "talkmotionteam", role: "teacher", pending: null,
   student_count: studentCount, teacher_count: 1, created_at: "2026-11-29T08:00:00",
+  cover_video_ids: covers, video_count: covers.length ? 6 : null, signed_count: covers.length ? 2 : null,
 });
 const ROOMS = [
-  room(18, "ASL 101: Your First Signs", "New to American Sign Language? Start here. Learn the alphabet, numbers, greetings and everyday signs at your own pace.", 1),
-  room(19, "Signing at Home: ASL for Families", "For parents, grandparents and siblings of Deaf and hard-of-hearing children.", 0),
-  room(20, "ASL Story Time (Ages 4 to 8)", "Favorite picture books told in American Sign Language.", 12),
+  room(18, "ASL 101: Your First Signs", "New to American Sign Language? Start here. Learn the alphabet, numbers, greetings and everyday signs at your own pace.", 1, ["DaMjr4AfYA0", "tkMg8g8vVUo", "hFCXyB6q2nU", "0FcwzMq4iWg"]),
+  room(19, "Signing at Home: ASL for Families", "For parents, grandparents and siblings of Deaf and hard-of-hearing children.", 0, ["y9Rj_X0IsKY", "RlTQEv5I_Y0"]),
+  room(20, "ASL Story Time (Ages 4 to 8)", "Favorite picture books told in American Sign Language.", 12, ["XUg1eKl65p4", "QYYMBAEs6Vg"]),
 ];
 const course = (id, name, description, lessons, sections, access) => ({
   id, name, description, owner: "talkmotionteam", access, lesson_count: lessons, section_count: sections,
@@ -41,7 +42,7 @@ const H = {
   "TalkMotionServer.listMyClassrooms": ({ sessionid }) => (sessionid === "tok-empty" ? { rows: [], total: 0 } : { rows: ROOMS, total: ROOMS.length }),
   "TalkMotionServer.browseClassrooms": () => ({ rows: ROOMS.map((r) => ({ ...r, role: null })), total: ROOMS.length }),
   "TalkMotionServer.getMyClassroomRequests": () => [],
-  "TalkMotionServer.listCourses": () => ({
+  "TalkMotionServer.listCourses": ({ sessionid }) => (sessionid === "tok-empty" ? { mine: [], shared: [] } : {
     mine: [course(47, "ASL Foundations", "Start signing from zero.", 1, 0, "owner")],
     shared: [course(52, "Math Foundations for Grades 1 to 4", "Khan Academy explanations.", 5, 1, "edit")],
   }),

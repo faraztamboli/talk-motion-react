@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, Input, Segmented, Skeleton, Tag, Typography } from "antd";
-import { BellOutlined, PlusOutlined, SearchOutlined, TeamOutlined, UsergroupAddOutlined } from "@ant-design/icons";
+import { BellOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { useListMyClassroomsQuery } from "./teachApi";
 import useWaitingRequests, { waitingText } from "./useWaitingRequests";
 import {
-  ActionCard,
   LoadError,
   PageHeader,
   RoleTag,
@@ -16,6 +15,7 @@ import {
   useDebounced,
 } from "./components";
 import { CoverMosaic, SignerChip, mediaSummary } from "./pictures";
+import { ClassroomsEmpty } from "./EmptyStates";
 
 export function ClassroomCard({ classroom, footer }) {
   const { t } = useTranslation();
@@ -143,26 +143,7 @@ export default function ClassroomsPage() {
       ) : isLoading ? (
         <Skeleton active paragraph={{ rows: 4 }} />
       ) : empty ? (
-        <>
-          <Typography.Paragraph className="tm-teach-help">
-            {t("teach.classrooms.emptyLead", "You're not in any classrooms yet. What would you like to do?")}
-          </Typography.Paragraph>
-          <div className="tm-actions">
-            <ActionCard
-              primary
-              icon={<TeamOutlined />}
-              title={t("teach.classrooms.emptyStart", "Start my own classroom")}
-              help={t("teach.classrooms.emptyStartHelp", "For teachers. Takes about a minute.")}
-              onClick={() => navigate("/classrooms/new")}
-            />
-            <ActionCard
-              icon={<UsergroupAddOutlined />}
-              title={t("teach.classrooms.emptyJoin", "Join someone's classroom")}
-              help={t("teach.classrooms.emptyJoinHelp", "Find a class and ask the teacher to let you in.")}
-              onClick={() => navigate("/classrooms/find")}
-            />
-          </div>
-        </>
+        <ClassroomsEmpty />
       ) : (
         <>
           {(rows.length > 8 || search) && (
