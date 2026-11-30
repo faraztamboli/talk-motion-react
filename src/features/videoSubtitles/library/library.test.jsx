@@ -92,7 +92,26 @@ describe("RecordingLibrary", () => {
   it("falls back to a placeholder when a thumbnail fails, and never crashes on odd rows", () => {
     api.result = { data: { rows: [rec(9, { original_video_url: "not a youtube url" })], total: 1 }, isLoading: false, isFetching: false };
     const { container } = renderLib("public");
-    expect(container.querySelector(".tm-lib-thumb-fallback")).toBeInTheDocument();
+    expect(container.querySelector(".tm-lib-thumb .tm-thumb__icon")).toBeInTheDocument();
+  });
+
+  it("explains Find videos in a picture and badges videos that have a signer", () => {
+    api.result = { data: { rows: [rec(1, { shot_count: 2 }), rec(2, { shot_count: 0 })], total: 2 }, isLoading: false, isFetching: false };
+    const { container } = renderLib("public");
+    expect(screen.getByRole("heading", { level: 1, name: /Watch and learn, in sign/ })).toBeInTheDocument();
+    expect(container.querySelector('.tm-demo img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]')).not.toBeNull();
+    expect(screen.getAllByText("Has an ASL signer")).toHaveLength(1); // only the video with a take
+    expect(screen.queryByText(/segments?/)).not.toBeInTheDocument(); // no jargon
+    expect(screen.queryByText("Needs a signer")).not.toBeInTheDocument(); // that's for owners
+  });
+
+  it("tells owners which of their videos still need a signer", () => {
+    api.result = { data: { rows: [rec(1, { shot_count: 2 }), rec(2, { shot_count: 0 })], total: 2 }, isLoading: false, isFetching: false };
+    renderLib("personal");
+    expect(screen.getByText("Signer added")).toBeInTheDocument();
+    expect(screen.getByText("Needs a signer")).toBeInTheDocument();
+    expect(screen.getAllByText("Captions")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /Make a video/ })).toHaveAttribute("href", "/video-subtitles/designer");
   });
 
   it("shows load errors with a retry", () => {

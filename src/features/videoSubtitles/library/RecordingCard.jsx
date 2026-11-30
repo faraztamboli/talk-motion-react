@@ -1,27 +1,23 @@
-import React, { useState } from "react";
+import React from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { Avatar, Button, Card, Popconfirm, Space, Switch, Tag, Tooltip, Typography } from "antd";
-import { DeleteOutlined, EditOutlined, PlayCircleOutlined, UserOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useNavState from "../../../hooks/useNavState";
+import LessonThumb from "../../teach/LessonThumb";
+import { isSigned } from "./VideoTiles";
 
 /** One recording in a library grid. Owner actions only on the owner's own recordings. */
 export default function RecordingCard({ recording, ownerActions, onTogglePrivacy, onDelete, busy }) {
   const { t } = useTranslation();
-  const [thumbFailed, setThumbFailed] = useState(false);
   const href = `/video-subtitles/library/${recording.id}`;
+  const signed = isSigned(recording);
   const navState = useNavState();
 
   const cover = (
     <Link to={href} state={navState} className="tm-lib-thumb" aria-label={t("subtitles.library.watch", "Watch {{title}}", { title: recording.title })}>
-      {recording.thumbnailUrl && !thumbFailed ? (
-        <img src={recording.thumbnailUrl} alt="" loading="lazy" onError={() => setThumbFailed(true)} />
-      ) : (
-        <span className="tm-lib-thumb-fallback" aria-hidden>
-          <PlayCircleOutlined />
-        </span>
-      )}
+      <LessonThumb lesson={{ type: "recording", thumbnailUrl: recording.thumbnailUrl, signed: signed }} />
       {recording.duration ? <span className="tm-lib-duration">{Math.floor(recording.duration / 60)}:{String(Math.floor(recording.duration % 60)).padStart(2, "0")}</span> : null}
     </Link>
   );
@@ -78,8 +74,9 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
       )}
       <Space size={4} wrap className="tm-lib-tags">
         {ownerActions && <Tag color={recording.isPublic ? "green" : "default"}>{recording.isPublic ? t("subtitles.public", "Public") : t("subtitles.private", "Private")}</Tag>}
-        {recording.shotCount != null && <Tag>{t("subtitles.library.segments", "{{count}} segments", { count: recording.shotCount, defaultValue_one: "{{count}} segment" })}</Tag>}
-        {recording.captionCount ? <Tag color="blue">CC</Tag> : null}
+        {ownerActions && signed === true && <Tag color="success">{t("subtitles.library.signerAdded", "Signer added")}</Tag>}
+        {ownerActions && signed === false && <Tag color="orange">{t("subtitles.library.needsSigner", "Needs a signer")}</Tag>}
+        {recording.captionCount ? <Tag color="blue">{t("subtitles.library.captions", "Captions")}</Tag> : null}
       </Space>
     </Card>
   );
