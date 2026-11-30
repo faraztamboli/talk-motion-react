@@ -38,6 +38,8 @@ export function normalizeRecording(row) {
     updatedAt: row.update_time || null,
     shotCount: toNumber(row.shot_count),
     captionCount: toNumber(row.caption_count),
+    // The YouTube video itself shows someone signing (an ASL lesson or story), so it needs no signer take.
+    signedInVideo: toBool(row.signed_in_video),
     thumbnailUrl: thumbnailUrl(videoId),
   };
 }
@@ -78,7 +80,7 @@ export function normalizeCaptionTrack(track) {
 
 /** getVideoRecordingDetails reply -> details. */
 export function normalizeDetails(res) {
-  const recording = normalizeRecording({ ...(res?.recording || {}), video_id: res?.video_id });
+  const recording = normalizeRecording({ ...(res?.recording || {}), video_id: res?.video_id, signed_in_video: res?.signed_in_video });
   if (!recording) return null;
   if (res?.creator) {
     recording.creator = {

@@ -105,6 +105,15 @@ describe("RecordingLibrary", () => {
     expect(screen.queryByText("Needs a signer")).not.toBeInTheDocument(); // that's for owners
   });
 
+  it("badges videos signed in the video itself, and tells their owners so", () => {
+    api.result = { data: { rows: [rec(1, { shot_count: 0, signed_in_video: 1 })], total: 1 }, isLoading: false, isFetching: false };
+    renderLib("personal");
+    expect(screen.getByText("Signed in the video", { selector: ".ant-tag" })).toBeInTheDocument();
+    expect(screen.queryByText("Needs a signer")).not.toBeInTheDocument();
+    expect(screen.queryByText("Signer added")).not.toBeInTheDocument();
+    expect(screen.getByText("Signed in the video", { selector: ".tm-visually-hidden" })).toBeInTheDocument();
+  });
+
   it("tells owners which of their videos still need a signer", () => {
     api.result = { data: { rows: [rec(1, { shot_count: 2 }), rec(2, { shot_count: 0 })], total: 2 }, isLoading: false, isFetching: false };
     renderLib("personal");

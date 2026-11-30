@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Typography, message } from "antd";
+import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Tooltip, Typography, message } from "antd";
 import { EditOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
-import { useGetRecordingDetailsQuery, useListRecordingsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
+import {
+  useGetRecordingDetailsQuery,
+  useListRecordingsQuery,
+  useSetRecordingPrivacyMutation,
+  useSetRecordingSignedInVideoMutation,
+} from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
 import VideoTiles from "../library/VideoTiles";
@@ -45,6 +50,7 @@ export default function RecordingViewer() {
   const preparing = (data?.shots || []).filter((s) => s.status === "processing").length;
   useEffect(() => setPollMs(preparing ? 5000 : 0), [preparing]);
   const [setPrivacy, privacyState] = useSetRecordingPrivacyMutation();
+  const [setSignedInVideo, signedInVideoState] = useSetRecordingSignedInVideoMutation();
 
   if (isLoading) {
     return (
@@ -79,6 +85,11 @@ export default function RecordingViewer() {
 
   const { recording, playable, captions, canEdit } = data;
 
+  const toggleSignedInVideo = async (next) => {
+    const res = await setSignedInVideo({ id: recording.id, signedInVideo: next });
+    if (res.error) messageApi.error(rpcErrorMessage(res.error));
+  };
+
   const togglePrivacy = async (next) => {
     const res = await setPrivacy({ id: recording.id, isPublic: next });
     if (res.error) messageApi.error(rpcErrorMessage(res.error));
@@ -102,6 +113,7 @@ export default function RecordingViewer() {
           </Space>
           <div className="tm-viewer-chips">
             {playable.length > 0 && <SignerChip label={t("subtitles.viewer.hasSigner", "ASL signer")} />}
+            {recording.signedInVideo && <SignerChip label={t("subtitles.viewer.signedInVideo", "Signed in the video")} />}
             {captions.length > 0 && <Tag color="blue" bordered={false}>{t("subtitles.viewer.hasCaptions", "Captions")}</Tag>}
           </div>
         </div>
@@ -120,6 +132,22 @@ export default function RecordingViewer() {
                 aria-label={t("subtitles.publish.visibility", "Who can watch")}
               />
             </Popconfirm>
+            <Tooltip
+              title={t(
+                "subtitles.viewer.signedInVideoHelp",
+                "Turn on when the YouTube video itself shows someone signing, such as an ASL lesson or a story told in ASL."
+              )}
+            >
+              <label className="tm-viewer-switch">
+                <Switch
+                  size="small"
+                  checked={Boolean(recording.signedInVideo)}
+                  loading={signedInVideoState.isLoading}
+                  onChange={toggleSignedInVideo}
+                />
+                {t("subtitles.viewer.signedInVideo", "Signed in the video")}
+              </label>
+            </Tooltip>
             <Button icon={<EditOutlined />} onClick={() => navigate(`/video-subtitles/designer/${recording.id}`)}>
               {t("subtitles.viewer.edit", "Edit")}
             </Button>
@@ -133,6 +161,7 @@ export default function RecordingViewer() {
           shots={playable}
           captions={captions}
           preparing={preparing}
+          signedInVideo={Boolean(recording.signedInVideo)}
           emptyAction={
             canEdit ? (
               <Button type="primary" icon={<VideoCameraOutlined />} onClick={() => navigate(`/video-subtitles/designer/${recording.id}`)}>

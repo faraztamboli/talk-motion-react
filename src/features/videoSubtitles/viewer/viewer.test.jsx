@@ -30,11 +30,12 @@ vi.mock("../YouTubePlayerController", () => {
   return { YouTubePlayerController: FakeController, YT_STATE: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
 });
 
-const details = vi.hoisted(() => ({ result: null, setPrivacy: null, more: { data: { rows: [], total: 0 } } }));
+const details = vi.hoisted(() => ({ result: null, setPrivacy: null, setSignedInVideo: null, more: { data: { rows: [], total: 0 } } }));
 vi.mock("../recordingsApi", () => ({
   useGetRecordingDetailsQuery: () => details.result,
   useListRecordingsQuery: () => details.more,
   useSetRecordingPrivacyMutation: () => [details.setPrivacy, { isLoading: false }],
+  useSetRecordingSignedInVideoMutation: () => [details.setSignedInVideo, { isLoading: false }],
 }));
 
 import useSignerSync from "./useSignerSync";
@@ -253,7 +254,8 @@ describe("RecordingViewer", () => {
     details.result = { data: { recording: recording({ isPublic: true }), playable: SHOTS, captions: [], canEdit: true }, isLoading: false };
     renderViewer();
     expect(screen.getByRole("heading", { name: "Storytime in ASL" })).toBeInTheDocument();
-    expect(screen.getByRole("switch")).toBeChecked();
+    expect(screen.getByRole("switch", { name: /who can watch/i })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Signed in the video" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: /edit/i })).toBeInTheDocument();
   });
 
@@ -262,6 +264,27 @@ describe("RecordingViewer", () => {
     renderViewer();
     expect(screen.getByText(/no signing in this recording yet/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /record signing/i })).toBeInTheDocument();
+  });
+
+  it("says a video is signed in the video itself, without asking for signing", () => {
+    details.result = {
+      data: { recording: recording({ signedInVideo: true }), playable: [], shots: [], captions: [], canEdit: false },
+      isLoading: false,
+    };
+    renderViewer();
+    expect(screen.getByText("Signed in the video")).toBeInTheDocument();
+    expect(screen.queryByText(/no signing in this recording yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Signed in the video" })).not.toBeInTheDocument(); // owners only
+  });
+
+  it("lets the owner mark the video as signed in the video", async () => {
+    details.setSignedInVideo = vi.fn(async () => ({ data: { signedInVideo: true } }));
+    details.result = { data: { recording: recording(), playable: [], shots: [], captions: [], canEdit: true }, isLoading: false };
+    renderViewer();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: "Signed in the video" }));
+    });
+    expect(details.setSignedInVideo).toHaveBeenCalledWith({ id: recording().id, signedInVideo: true });
   });
 
   it("tells viewers when signing is still being prepared", () => {

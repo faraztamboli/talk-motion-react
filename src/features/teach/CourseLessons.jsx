@@ -97,7 +97,10 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
             {start.description && <p className="tm-start__desc">{start.description}</p>}
             {start.signed === true && (
               <span className="tm-signed-pill">
-                <CheckOutlined aria-hidden="true" /> {t("teach.lesson.signerAdded", "ASL signer added")}
+                <CheckOutlined aria-hidden="true" />{" "}
+                {start.signedInVideo
+                  ? t("teach.lesson.signedInVideo", "Signed in the video")
+                  : t("teach.lesson.signerAdded", "ASL signer added")}
               </span>
             )}
             <div>
@@ -142,7 +145,11 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
                   {watchLabel(t, lesson)}
                 </Button>
                 {canEdit && lesson.type === "recording" && lesson.signed === true && (
-                  <span className="tm-lesson-status tm-lesson-status--ok">{t("teach.lesson.signerAddedShort", "Signer added")}</span>
+                  <span className="tm-lesson-status tm-lesson-status--ok">
+                    {lesson.signedInVideo
+                      ? t("teach.lesson.signedInVideo", "Signed in the video")
+                      : t("teach.lesson.signerAddedShort", "Signer added")}
+                  </span>
                 )}
                 {canEdit && lesson.type === "recording" && lesson.signed === false && (
                   <span className="tm-lesson-status tm-lesson-status--todo">{t("teach.lesson.needsSigner", "Needs a signer")}</span>

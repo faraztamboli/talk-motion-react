@@ -700,6 +700,12 @@
   gap: 8px;
   margin-top: 10px;
 }
+.tm-viewer-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
 .tm-viewer-chips:empty {
   display: none;
 }

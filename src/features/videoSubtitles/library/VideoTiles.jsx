@@ -7,6 +7,7 @@ import "../../teach/teach.css";
 
 /** Signed when a take was recorded; unknown (no badge either way) when the server didn't say. */
 export function isSigned(recording) {
+  if (recording.signedInVideo) return true;
   if (recording.shotCount === null || recording.shotCount === undefined) return null;
   return recording.shotCount > 0;
 }
@@ -21,7 +22,7 @@ export default function VideoTiles({ videos, className = "" }) {
     <ul className={`tm-lesson-grid tm-video-tiles ${className}`.trim()}>
       {videos.map((v) => {
         const link = `/video-subtitles/library/${v.id}`;
-        const lesson = { type: "recording", thumbnailUrl: v.thumbnailUrl, signed: isSigned(v) };
+        const lesson = { type: "recording", thumbnailUrl: v.thumbnailUrl, signed: isSigned(v), signedInVideo: Boolean(v.signedInVideo) };
         return (
           <li key={v.id} className="tm-lesson-card">
             <Link to={link} state={navState} className="tm-lesson-card__media" tabIndex={-1} aria-hidden="true">

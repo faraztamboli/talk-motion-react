@@ -50,6 +50,7 @@ import {
   welcomeVideoReady,
 } from "./teachApi";
 import { useListRecordingsQuery } from "../videoSubtitles/recordingsApi";
+import { isSigned } from "../videoSubtitles/library/VideoTiles";
 import { CoverMosaic, SignerChip, WelcomeCard, coverColor, mediaSummary } from "./pictures";
 import {
   BigChoice,
@@ -512,7 +513,7 @@ function WelcomeVideoModal({ classroom, open, onClose }) {
     { skip: !open }
   );
   // Videos with a signer first: a welcome in sign is the point.
-  const rows = [...(data?.rows || [])].sort((a, b) => Number((b.shotCount || 0) > 0) - Number((a.shotCount || 0) > 0));
+  const rows = [...(data?.rows || [])].sort((a, b) => Number(isSigned(b) === true) - Number(isSigned(a) === true));
 
   const choose = async (recordingId) => {
     setError(null);
@@ -598,7 +599,11 @@ function WelcomeVideoModal({ classroom, open, onClose }) {
                   }
                   title={video.title}
                   description={[
-                    (video.shotCount || 0) > 0 ? t("teach.lesson.signerAddedShort", "Signer added") : t("teach.lesson.noSigner", "No signer yet"),
+                    video.signedInVideo
+                      ? t("teach.lesson.signedInVideo", "Signed in the video")
+                      : isSigned(video) === true
+                        ? t("teach.lesson.signerAddedShort", "Signer added")
+                        : t("teach.lesson.noSigner", "No signer yet"),
                     video.isPublic ? t("teach.welcome.public", "Anyone can watch") : t("teach.welcome.onlyYou", "Only you can watch"),
                   ].join(" · ")}
                 />

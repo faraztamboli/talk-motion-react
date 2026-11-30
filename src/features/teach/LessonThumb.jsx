@@ -19,7 +19,8 @@ export function SignerFigure() {
 
 /**
  * A lesson's picture: the YouTube thumbnail (or a coloured tile), its number, and a signer
- * badge in the corner when an ASL signer has been recorded for it, like a TV interpreter.
+ * badge in the corner when it has an ASL signer, like a TV interpreter: a recorded signer, or
+ * someone signing in the video itself (`signedInVideo`).
  * `showMissing` adds a "No signer yet" mark for teachers.
  */
 export default function LessonThumb({ lesson, number, large = false, showMissing = false }) {
@@ -48,12 +49,19 @@ export default function LessonThumb({ lesson, number, large = false, showMissing
         </span>
       ) : null}
       {lesson.signed === true && (
-        <span className="tm-thumb__signer">
+        <span
+          className="tm-thumb__signer"
+          title={lesson.signedInVideo ? t("teach.lesson.signedInVideo", "Signed in the video") : undefined}
+        >
           <SignerFigure />
           <span className="tm-thumb__signer-label" aria-hidden="true">
             ASL
           </span>
-          <span className="tm-visually-hidden">{t("teach.lesson.hasSigner", "Has an ASL signer")}</span>
+          <span className="tm-visually-hidden">
+            {lesson.signedInVideo
+              ? t("teach.lesson.signedInVideo", "Signed in the video")
+              : t("teach.lesson.hasSigner", "Has an ASL signer")}
+          </span>
         </span>
       )}
       {showMissing && lesson.type === "recording" && lesson.signed === false && (
