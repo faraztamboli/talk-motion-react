@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Button, Form, Input, Modal, Skeleton, Tag, Typography } from "antd";
-import { BookOutlined, PlusOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
+import { PlusOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useCreateCourseMutation, useListCoursesQuery } from "./teachApi";
-import { ActionCard, LoadError, PageHeader, SectionTitle, ServerUpdateNotice, TeachPage } from "./components";
+import { LoadError, PageHeader, SectionTitle, ServerUpdateNotice, TeachPage } from "./components";
 import { CoverMosaic, SignerChip, mediaSummary } from "./pictures";
+import { CoursesEmpty } from "./EmptyStates";
 
 /** Name (and optional description) for a new course or section. */
 export function NameModal({ open, title, okText, initial, onSubmit, onClose, nameLabel, help }) {
@@ -146,7 +147,7 @@ export default function CoursesPage() {
       <MetaDecorator title={t("teach.courses.metaTitle", "Courses - TalkMotion")} description={t("teach.courses.help", "A course is a set of videos in order. Share it with a classroom or with one person.")} />
       <PageHeader
         title={t("teach.courses.title", "Courses")}
-        help={t("teach.courses.help", "A course is a set of videos in order. Share it with a classroom or with one person.")}
+        help={empty ? null : t("teach.courses.help", "A course is a set of videos in order. Share it with a classroom or with one person.")}
         actions={
           !empty && (
             <Button size="large" type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
@@ -161,26 +162,7 @@ export default function CoursesPage() {
       ) : isLoading ? (
         <Skeleton active paragraph={{ rows: 4 }} />
       ) : empty ? (
-        <>
-          <Typography.Paragraph className="tm-teach-help">
-            {t("teach.courses.emptyLead", "You don't have any courses yet.")}
-          </Typography.Paragraph>
-          <div className="tm-actions">
-            <ActionCard
-              primary
-              icon={<BookOutlined />}
-              title={t("teach.courses.emptyNew", "Make my first course")}
-              help={t("teach.courses.emptyNewHelp", "Give it a name, then add your videos.")}
-              onClick={() => setCreating(true)}
-            />
-            <ActionCard
-              icon={<VideoCameraAddOutlined />}
-              title={t("teach.courses.emptyVideo", "Make a video first")}
-              help={t("teach.courses.emptyVideoHelp", "Courses are made of captioned videos. Make one in a few minutes.")}
-              onClick={() => navigate("/video-subtitles/designer")}
-            />
-          </div>
-        </>
+        <CoursesEmpty onCreate={() => setCreating(true)} />
       ) : (
         <>
           {mine.length > 0 && (

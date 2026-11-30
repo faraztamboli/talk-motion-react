@@ -168,6 +168,7 @@ import NewClassroomPage from "./NewClassroomPage";
 import CoursesPage from "./CoursesPage";
 import CoursePage, { lessonLink } from "./CoursePage";
 import FindClassroomsPage, { joinState, visibleTopics } from "./FindClassroomsPage";
+import { showcaseCovers } from "./EmptyStates";
 
 function renderAt(path, routePattern, element, user = "cat") {
   const store = makeStore({ user: { username: user } });
@@ -223,6 +224,13 @@ describe("rules shared with the server", () => {
     expect(filterClassrooms(rows, "all")).toHaveLength(3);
   });
 
+  it("takes each class's first picture before any second ones, without repeats", () => {
+    const rows = [{ coverImages: ["a1", "a2"] }, { coverImages: [] }, { coverImages: ["b1", "a1"] }, {}];
+    expect(showcaseCovers(rows)).toEqual(["a1", "b1", "a2"]);
+    expect(showcaseCovers(rows, 1)).toEqual(["a1"]);
+    expect(showcaseCovers()).toEqual([]);
+  });
+
   it("offers one join action per listed classroom", () => {
     expect(joinState({ role: "student" })).toBe("member");
     expect(joinState({ role: null, pending: "student" })).toBe("pending");
@@ -238,9 +246,33 @@ describe("rules shared with the server", () => {
 describe("ClassroomsPage", () => {
   it("offers two plain choices when the person has no classrooms", () => {
     api.list = { data: { rows: [], total: 0 }, isLoading: false };
+    api.browse = { data: { rows: [], total: 0 }, isLoading: false };
     renderAt("/classrooms", "/classrooms", <ClassroomsPage />);
+    expect(screen.getByRole("heading", { name: "Join a class" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start a classroom" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Start my own classroom/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Join someone's classroom/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Find a class to join/ })).toBeInTheDocument();
+    // No open classes to show: no empty "Classes open to join" heading.
+    expect(screen.queryByText("Classes open to join")).not.toBeInTheDocument();
+  });
+
+  it("shows up to three classes open to join under the empty page, with Ask to join", () => {
+    api.list = { data: { rows: [], total: 0 }, isLoading: false };
+    api.browse = {
+      data: {
+        rows: ["Story Time", "Math", "Science", "Families"].map((name, i) =>
+          classroom({ id: 20 + i, name, role: null, cover_video_ids: [`v${i}`] })
+        ),
+        total: 4,
+      },
+      isLoading: false,
+    };
+    renderAt("/classrooms", "/classrooms", <ClassroomsPage />);
+    expect(screen.getByRole("heading", { name: "Classes open to join" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Ask to join" })).toHaveLength(3);
+    expect(screen.queryByText("Families")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See all classes" })).toHaveAttribute("href", "/classrooms/find");
+    api.browse = { data: { rows: [], total: 0 }, isLoading: false };
   });
 
   it("lists classrooms with the person's role and waiting requests", () => {
@@ -468,8 +500,18 @@ describe("courses", () => {
   it("guides a first course", () => {
     api.courses = { data: { mine: [], shared: [] }, isLoading: false };
     renderAt("/courses", "/courses", <CoursesPage />, "ann");
+    expect(screen.getByRole("heading", { name: "Put your lessons in order." })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Make my first course/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Make a video first/ })).toBeInTheDocument();
+    // Students are pointed at classes, where shared courses come from.
+    expect(screen.getByRole("link", { name: "Find a class" })).toHaveAttribute("href", "/classrooms/find");
+  });
+
+  it("opens the name box from the empty page", async () => {
+    api.courses = { data: { mine: [], shared: [] }, isLoading: false };
+    renderAt("/courses", "/courses", <CoursesPage />, "ann");
+    fireEvent.click(screen.getByRole("button", { name: /Make my first course/ }));
+    expect(await screen.findByText("What is the course called?")).toBeInTheDocument();
   });
 
   it("shows each course as a picture card with its signer count", () => {

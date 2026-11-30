@@ -137,7 +137,7 @@ export function firstCover(rows) {
   return rows.find((c) => c.coverImages?.length)?.coverImages[0] || null;
 }
 
-function ClassCard({ classroom }) {
+export function ClassCard({ classroom }) {
   const { t } = useTranslation();
   const summary = mediaSummary(t, classroom);
   const link = `/classroom/${classroom.id}`;
