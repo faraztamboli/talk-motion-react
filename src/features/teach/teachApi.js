@@ -147,6 +147,7 @@ export function normalizeCourse(c) {
       videoId: l.video_id || null,
       thumbnailUrl: thumbnailUrl(l.video_id),
       signed: l.signed === undefined || l.signed === null ? null : Boolean(l.signed),
+      signedInVideo: Boolean(l.signed_in_video),
     })),
     shares: (c.shares || []).map((s) => ({
       type: s.type,

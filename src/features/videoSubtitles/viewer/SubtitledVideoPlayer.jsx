@@ -50,8 +50,9 @@ function saveLayout(layout) {
  *
  * preparing: segments still being prepared on the server (shown as a notice, not as "no signing").
  * emptyAction: a button to offer when there is no signing yet (the owner's "Record signing").
+ * signedInVideo: the YouTube video itself shows someone signing, so "no signing yet" isn't said.
  */
-export default function SubtitledVideoPlayer({ videoId, shots, captions, preparing = 0, emptyAction = null }) {
+export default function SubtitledVideoPlayer({ videoId, shots, captions, preparing = 0, emptyAction = null, signedInVideo = false }) {
   const { t } = useTranslation();
   const wrapRef = useRef(null);
   const sync = useSignerSync({ videoId, shots });
@@ -250,7 +251,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
           message={t("subtitles.viewer.preparing", "New signing is being prepared. It appears here in a minute or two.")}
         />
       )}
-      {shots.length === 0 && preparing === 0 && (
+      {shots.length === 0 && preparing === 0 && !signedInVideo && (
         <Alert
           className="tm-sub-gap"
           type="info"
@@ -270,4 +271,5 @@ SubtitledVideoPlayer.propTypes = {
   captions: PropTypes.array,
   preparing: PropTypes.number,
   emptyAction: PropTypes.node,
+  signedInVideo: PropTypes.bool,
 };

@@ -133,6 +133,15 @@ async function setDetails({ id, title, description }) {
   }
 }
 
+async function setSignedInVideo({ id, signedInVideo }) {
+  try {
+    const res = await rpc("setVideoRecordingSignedInVideo", [sessionToken(), Number(id), Boolean(signedInVideo)]);
+    return { data: { signedInVideo: Boolean(res.signed_in_video) } };
+  } catch (err) {
+    return asError(err, "Couldn't save that");
+  }
+}
+
 const recordingTags = (id) => [
   { type: "Recording", id: String(id) },
   { type: "Captions", id: String(id) },
@@ -161,6 +170,10 @@ export const recordingsApi = classicApi.injectEndpoints({
     }),
     setRecordingDetails: build.mutation({
       queryFn: setDetails,
+      invalidatesTags: (result, error, { id }) => [{ type: "Recording", id: String(id) }, { type: "RecordingList", id: "LIST" }],
+    }),
+    setRecordingSignedInVideo: build.mutation({
+      queryFn: setSignedInVideo,
       invalidatesTags: (result, error, { id }) => [{ type: "Recording", id: String(id) }, { type: "RecordingList", id: "LIST" }],
     }),
     setRecordingPrivacy: build.mutation({
