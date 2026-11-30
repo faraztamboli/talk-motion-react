@@ -61,14 +61,14 @@ function JoinHero({ image }) {
   return (
     <section className="tm-hero" aria-labelledby="tm-find-title">
       <div className="tm-hero__text">
-        <SignerChip label={t("teach.find.badge", "Every lesson comes with an ASL signer")} />
+        <SignerChip label={t("teach.find.badge", "Sign-language classes")} />
         <h1 id="tm-find-title" className="tm-hero__title">
-          {t("teach.find.heroTitle", "Learn by watching. See every lesson in sign.")}
+          {t("teach.find.heroTitle", "Learn by watching, in sign.")}
         </h1>
         <p className="tm-hero__lead">
           {t(
             "teach.find.heroLead",
-            "Pick a class and ask to join. Your teacher lets you in. Videos play with an ASL signer next to them and captions underneath."
+            "Pick a class and ask to join. Your teacher lets you in. Videos show an ASL signer and captions wherever the teacher has added them."
           )}
         </p>
         <ol className="tm-hero__steps">
