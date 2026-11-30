@@ -42,7 +42,7 @@ export function ContinueBanner() {
     return (
       <section className="tm-banner tm-home-continue" style={{ "--tm-banner": "#1d4ed8" }} aria-labelledby="tm-home-join">
         <div className="tm-banner__text">
-          <SignerChip label={t("home.continue.badge", "Every lesson comes with an ASL signer")} />
+          <SignerChip label={t("home.continue.badge", "Sign-language classes")} />
           <Typography.Title level={2} id="tm-home-join" className="tm-banner__title">
             {t("home.continue.joinTitle", "Learn by watching, in sign")}
           </Typography.Title>

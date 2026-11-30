@@ -296,7 +296,7 @@ describe("FindClassroomsPage", () => {
       isLoading: false,
     };
     const { container } = renderAt("/classrooms/find", "/classrooms/find", <FindClassroomsPage />);
-    expect(screen.getByRole("heading", { level: 1, name: /See every lesson in sign/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Learn by watching, in sign/ })).toBeInTheDocument();
     expect(screen.getByText("6 videos · 2 with a signer")).toBeInTheDocument();
     expect(screen.getByText("3 students")).toBeInTheDocument();
     expect(screen.queryByText("0 students")).toBeNull(); // an empty class isn't advertised as empty
