@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import useFingerspellRecognizer, { END_FRAMES } from "./useFingerspellRecognizer";
 import { clearModelCacheForTests, loadModel, ORT_WASM_BASE } from "./onnxModel";
 import { FEATURES } from "./features";
+import { CharNgram } from "./lm";
 
 const LABELS = ["<blank>", " ", "a", "b", "h", "i"];
 
@@ -121,5 +122,56 @@ describe("loadModel", () => {
     await expect(
       loadModel({ url: "/m.onnx", sha256: "0".repeat(64) }, { importOrt: async () => fakeOrt(), fetchImpl, digest })
     ).rejects.toThrow(/checksum/);
+  });
+
+  const lmJson = { kind: "char_ngram_wb", order: 2, start: "^", chars: " abhi", counts: { "": { h: 2, i: 2 }, "^": { h: 2 }, h: { i: 2 } } };
+  const lmBytes = new TextEncoder().encode(JSON.stringify(lmJson)).buffer;
+  const beamEntry = (lmSha) => ({
+    url: "/m.onnx",
+    sha256: sha,
+    output: { name: "log_probs", decoder: "ctc_beam_lm", beam: { beam: 8, alpha: 1, beta: 0, prune: -8, top_k: 6, lm: { url: "/lm.json", sha256: lmSha } } },
+  });
+  const files = vi.fn(async (url) => ({ ok: true, arrayBuffer: async () => (url === "/lm.json" ? lmBytes : bytes) }));
+
+  it("loads the language model for beam search, checked against its checksum", async () => {
+    const lmSha = await digest(lmBytes);
+    const model = await loadModel(beamEntry(lmSha), { importOrt: async () => fakeOrt(), fetchImpl: files, digest });
+    expect(model.lm).toBeInstanceOf(CharNgram);
+    expect(model.beam.alpha).toBe(1);
+    expect(files).toHaveBeenCalledWith("/lm.json");
+  });
+
+  it("still works, letter by letter, when the language model can't be used", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const model = await loadModel(beamEntry("0".repeat(64)), { importOrt: async () => fakeOrt(), fetchImpl: files, digest });
+    expect(model.lm).toBeNull();
+    expect(model.beam).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe("beam search on finished words", () => {
+  it("shows greedy letters live, then lets the language model correct the finished word", async () => {
+    // Frame 3 slightly prefers "b", but the language model has only ever seen "i" after "h".
+    const model = fakeModel("hb");
+    model.run = async () => {
+      const rows = [["h", -0.05], [null], [["b", -0.6], ["i", -0.9]], [null]];
+      const lp = new Float32Array(rows.length * LABELS.length).fill(-9);
+      rows.forEach((row, t) => {
+        if (row[0] === null) lp[t * LABELS.length] = -0.05;
+        else if (typeof row[0] === "string") lp[t * LABELS.length + LABELS.indexOf(row[0])] = row[1];
+        else row.forEach(([c, v]) => (lp[t * LABELS.length + LABELS.indexOf(c)] = v));
+      });
+      return { logProbs: lp, frames: rows.length };
+    };
+    model.beam = { beam: 8, alpha: 1, beta: 0, prune: -8, top_k: 6 };
+    model.lm = new CharNgram({ kind: "char_ngram_wb", order: 2, start: "^", chars: " abhi", counts: { "": { h: 2, i: 2 }, "^": { h: 2 }, h: { i: 2 } } });
+    const { hook, onWord, feed } = await setup(model);
+    feed(withHand, 8);
+    await waitFor(() => expect(hook.result.current.live).toBe("hb"));
+    feed(noHand, END_FRAMES);
+    await waitFor(() => expect(onWord).toHaveBeenCalled());
+    expect(onWord.mock.calls[0][0]).toMatchObject({ text: "hi", decoder: "beam_lm" });
   });
 });
