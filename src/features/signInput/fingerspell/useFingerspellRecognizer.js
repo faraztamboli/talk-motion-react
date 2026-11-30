@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { greedyDecode } from "./ctc";
+import { beamDecode, greedyDecode } from "./ctc";
 import { loadModel } from "./onnxModel";
 import { sequenceFeatures } from "./features";
 
@@ -20,7 +20,8 @@ const DEFAULT_ASPECT = 9 / 16;
  *
  * While a hand is up, `live` shows the letters read so far (re-read every LIVE_INTERVAL_MS).
  * When the hand has been down for END_FRAMES frames, or on finish(), the word is read once more
- * and onWord({ text, confidence, confidences, recognizeMs, modelVersion }) is called.
+ * (with beam search + the language model when the registry entry has one) and
+ * onWord({ text, confidence, confidences, recognizeMs, modelVersion, decoder }) is called.
  * Model runs are queued, so a live read never overtakes the final one.
  *
  * status: idle | loading | ready | error
@@ -76,7 +77,9 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
     };
   }, [modelKey, load]);
 
-  const read = useCallback((frames, aspect) => {
+  // Live letters are read greedily (fast, every LIVE_INTERVAL_MS); a finished word is read with
+  // beam search + the language model when the registry entry has one.
+  const read = useCallback((frames, aspect, final = false) => {
     const m = modelRef.current;
     if (!m) return Promise.resolve(null);
     const { features, frames: n } = sequenceFeatures(frames, aspect);
@@ -85,7 +88,10 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
     const blank = m.entry.output?.blank ?? 0;
     const run = queueRef.current.then(async () => {
       const out = await m.run(features, n);
-      return greedyDecode(out.logProbs, out.frames, labels, blank);
+      const greedy = greedyDecode(out.logProbs, out.frames, labels, blank);
+      if (!final || !m.beam) return { ...greedy, decoder: "greedy" };
+      const text = beamDecode(out.logProbs, out.frames, labels, m.beam, m.lm, blank);
+      return { ...greedy, text, decoder: "beam_lm" };
     });
     queueRef.current = run.catch(() => null);
     return run;
@@ -107,7 +113,7 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
     if (handFrames < MIN_FRAMES) return Promise.resolve(null);
     const generation = generationRef.current;
     const started = performance.now();
-    return read(frames, aspectRef.current).then(
+    return read(frames, aspectRef.current, true).then(
       (result) => {
         if (generation !== generationRef.current || !result?.text.trim()) return null;
         const word = {
@@ -116,6 +122,7 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
           confidences: result.confidences,
           recognizeMs: Math.round(performance.now() - started),
           modelVersion: modelRef.current?.entry.id || null,
+          decoder: result.decoder,
         };
         onWordRef.current?.(word);
         return word;

@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fs1_parity.json";
 import { FEATURES, SPEC, resample, sequenceFeatures } from "./features";
-import { greedyDecode } from "./ctc";
+import { beamDecode, greedyDecode } from "./ctc";
+import { CharNgram } from "./lm";
 
 const LABELS = ["<blank>", ..." !#$%&'()*+,-./0123456789:;=?@[_abcdefghijklmnopqrstuvwxyz~"];
 
@@ -34,6 +35,26 @@ describe("fs1 parity with the training code", () => {
     expect(out.text).toBe(fixture.ctc.text);
     out.confidences.forEach((c, i) => expect(c).toBeCloseTo(fixture.ctc.confidences[i], 4));
     expect(out.confidence).toBeCloseTo(fixture.ctc.confidence, 4);
+  });
+
+  it("beam-searches the same words, with and without the language model", () => {
+    const { settings, lm: lmJson, cases } = fixture.beam;
+    const lm = new CharNgram(lmJson);
+    expect(cases.length).toBeGreaterThan(3);
+    for (const c of cases) {
+      const flat = Float64Array.from(c.log_probs.flat());
+      expect(beamDecode(flat, c.log_probs.length, LABELS, settings, null)).toBe(c.no_lm);
+      expect(beamDecode(flat, c.log_probs.length, LABELS, settings, lm)).toBe(c.with_lm);
+    }
+    expect(cases.map((c) => c.with_lm)).toContain("hello");
+  });
+
+  it("scores characters like the training code's language model", () => {
+    const lm = new CharNgram(fixture.beam.lm);
+    let total = 0;
+    for (const ch of LABELS.slice(1)) total += lm.prob("hel", ch);
+    expect(total).toBeCloseTo(1, 9);
+    expect(lm.prob("hel", "l")).toBeGreaterThan(lm.prob("hel", "q"));
   });
 });
 
