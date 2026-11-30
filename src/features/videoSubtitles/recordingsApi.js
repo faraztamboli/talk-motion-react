@@ -211,6 +211,7 @@ export const {
   useCreateRecordingMutation,
   useSetRecordingDetailsMutation,
   useSetRecordingPrivacyMutation,
+  useSetRecordingSignedInVideoMutation,
   useDeleteRecordingMutation,
   useDeleteShotMutation,
   useSaveCaptionsMutation,
