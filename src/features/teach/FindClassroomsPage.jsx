@@ -56,7 +56,7 @@ function JoinHero({ image }) {
   const steps = [
     { icon: <SearchOutlined />, text: t("teach.find.step1", "Find a class") },
     { icon: <UserAddOutlined />, text: t("teach.find.step2", "Ask to join") },
-    { icon: <PlayCircleOutlined />, text: t("teach.find.step3", "Watch with a signer") },
+    { icon: <PlayCircleOutlined />, text: t("teach.find.step3", "Watch and learn") },
   ];
   return (
     <section className="tm-hero" aria-labelledby="tm-find-title">
