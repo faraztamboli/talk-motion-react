@@ -3,12 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button, Typography } from "antd";
 import { ArrowRightOutlined, SearchOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import useNavState from "../../hooks/useNavState";
 import { useListRecordingsQuery } from "../videoSubtitles/recordingsApi";
 import { useListCoursesQuery, useListMyClassroomsQuery } from "../teach/teachApi";
 import { ClassroomCard } from "../teach/ClassroomsPage";
 import { CourseCard } from "../teach/CoursesPage";
-import LessonThumb from "../teach/LessonThumb";
+import VideoTiles from "../videoSubtitles/library/VideoTiles";
 import { RoleTag } from "../teach/components";
 import { CoverMosaic, SignedVideoPicture, SignerChip, coverColor, mediaSummary } from "../teach/pictures";
 import "../teach/teach.css";
@@ -132,32 +131,13 @@ export function YourCourses() {
 /** The person's latest videos as thumbnails, with the signer badge. Nothing when they have none. */
 export function YourVideos() {
   const { t } = useTranslation();
-  const navState = useNavState();
   const { data, error } = useListRecordingsQuery(VIDEOS);
   const videos = data?.rows || [];
   if (error || videos.length === 0) return null;
   return (
     <section>
       <SectionHead title={t("home.videos", "Your videos")} to="/video-subtitles/mylibrary" more={t("home.seeAll", "See all")} />
-      <ul className="tm-lesson-grid tm-home-videos">
-        {videos.map((v) => {
-          const link = `/video-subtitles/library/${v.id}`;
-          const lesson = { type: "recording", thumbnailUrl: v.thumbnailUrl, signed: v.shotCount === null ? null : v.shotCount > 0 };
-          return (
-            <li key={v.id} className="tm-lesson-card">
-              <Link to={link} state={navState} className="tm-lesson-card__media" tabIndex={-1} aria-hidden="true">
-                <LessonThumb lesson={lesson} />
-              </Link>
-              <div className="tm-lesson-card__body">
-                <Link to={link} state={navState} className="tm-lesson-card__title">
-                  {v.title}
-                </Link>
-                {v.youtubeAuthor && <p className="tm-lesson-card__desc">{v.youtubeAuthor}</p>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <VideoTiles videos={videos} className="tm-home-videos" />
     </section>
   );
 }

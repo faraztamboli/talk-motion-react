@@ -1,16 +1,57 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { Button, Empty, Input, Pagination, Result, Segmented, Skeleton, Typography, message } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { PlayCircleOutlined, PlusOutlined, SearchOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import RecordingCard from "./RecordingCard";
 import { useDeleteRecordingMutation, useListRecordingsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
+import { SignedVideoPicture, SignerChip } from "../../teach/pictures";
+import "../../teach/teach.css";
 import "../videoSubtitles.css";
 
 const PAGE_SIZE = 24;
+
+/** Find videos: what these videos are, in one picture and three steps (like Join a classroom). */
+function LibraryHero({ image }) {
+  const { t } = useTranslation();
+  const steps = [
+    { icon: <SearchOutlined />, text: t("subtitles.library.step1", "Find a video") },
+    { icon: <PlayCircleOutlined />, text: t("subtitles.library.step2", "Watch with a signer") },
+    { icon: <VideoCameraAddOutlined />, text: t("subtitles.library.step3", "Make your own") },
+  ];
+  return (
+    <section className="tm-hero tm-lib-hero" aria-labelledby="tm-lib-title">
+      <div className="tm-hero__text">
+        <SignerChip label={t("subtitles.library.badge", "Videos with an ASL signer and captions")} />
+        <h1 id="tm-lib-title" className="tm-hero__title">
+          {t("subtitles.library.heroTitle", "Watch and learn, in sign.")}
+        </h1>
+        <p className="tm-hero__lead">
+          {t(
+            "subtitles.library.heroLead",
+            "YouTube videos with an ASL signer beside them and captions underneath, shared by teachers and the community."
+          )}
+        </p>
+        <ol className="tm-hero__steps">
+          {steps.map((s) => (
+            <li key={s.text}>
+              <span className="tm-hero__step-icon" aria-hidden="true">
+                {s.icon}
+              </span>
+              {s.text}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <SignedVideoPicture image={image} />
+    </section>
+  );
+}
+
+LibraryHero.propTypes = { image: PropTypes.string };
 
 /**
  * A searchable, paginated grid of recordings.
@@ -29,6 +70,12 @@ export default function RecordingLibrary({ mode }) {
   const [deleteRecording] = useDeleteRecordingMutation();
   const rows = data?.rows || [];
   const owner = scope === "mine";
+  // The hero keeps the first picture it was shown, so it doesn't change with search or pages.
+  const firstThumb = rows.find((r) => r.thumbnailUrl)?.thumbnailUrl || null;
+  const [heroImage, setHeroImage] = useState(null);
+  useEffect(() => {
+    if (firstThumb) setHeroImage((pinned) => pinned || firstThumb);
+  }, [firstThumb]);
 
   const withBusy = async (id, kind, fn) => {
     setBusy((b) => ({ ...b, [id]: kind }));
@@ -129,19 +176,26 @@ export default function RecordingLibrary({ mode }) {
   return (
     <div className="tm-sub-page">
       {contextHolder}
-      <header className="tm-lib-header">
-        <div>
-          <Typography.Title level={2}>{heading.title}</Typography.Title>
-          <Typography.Text type="secondary">{heading.intro}</Typography.Text>
-        </div>
-        {mode !== "public" && (
+      {mode === "public" ? (
+        <>
+          <LibraryHero image={heroImage} />
+          <Typography.Title level={2} className="tm-lib-list-title">
+            {t("subtitles.library.listTitle", "All videos")}
+          </Typography.Title>
+        </>
+      ) : (
+        <header className="tm-lib-header">
+          <div>
+            <Typography.Title level={2}>{heading.title}</Typography.Title>
+            <Typography.Text type="secondary">{heading.intro}</Typography.Text>
+          </div>
           <Link to="/video-subtitles/designer">
-            <Button type="primary" icon={<PlusOutlined />}>
-              {t("subtitles.library.new", "New recording")}
+            <Button type="primary" size="large" icon={<PlusOutlined />}>
+              {t("subtitles.library.new", "Make a video")}
             </Button>
           </Link>
-        )}
-      </header>
+        </header>
+      )}
       <div className="tm-lib-filters">
         {mode !== "public" && (
           <Segmented
@@ -158,6 +212,7 @@ export default function RecordingLibrary({ mode }) {
         )}
         <Input.Search
           className="tm-lib-search"
+          size="large"
           placeholder={t("subtitles.library.search", "Search by title")}
           allowClear
           enterButton

@@ -4,11 +4,34 @@ import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Typog
 import { EditOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
-import { useGetRecordingDetailsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
+import { useGetRecordingDetailsQuery, useListRecordingsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
+import VideoTiles from "../library/VideoTiles";
+import { SignerChip } from "../../teach/pictures";
 import "../videoSubtitles.css";
 import "../studio.css";
+
+const MORE = { scope: "public", search: "", page: 1, pageSize: 5 };
+
+/** Public videos to watch next: four others, as thumbnails. Nothing when there are none. */
+function MoreVideos({ currentId }) {
+  const { t } = useTranslation();
+  const { data, error } = useListRecordingsQuery(MORE);
+  const videos = (data?.rows || []).filter((v) => v.id !== String(currentId)).slice(0, 4);
+  if (error || videos.length === 0) return null;
+  return (
+    <section className="tm-viewer-more" aria-labelledby="tm-viewer-more">
+      <div className="tm-viewer-more__head">
+        <Typography.Title level={3} id="tm-viewer-more" className="tm-viewer-more__title">
+          {t("subtitles.viewer.more", "More videos to watch")}
+        </Typography.Title>
+        <Link to="/video-subtitles/library">{t("subtitles.viewer.seeAll", "See all")}</Link>
+      </div>
+      <VideoTiles videos={videos} />
+    </section>
+  );
+}
 
 /** /video-subtitles/library/:recordingId — watch a recording with its signer and captions. */
 export default function RecordingViewer() {
@@ -76,8 +99,11 @@ export default function RecordingViewer() {
                 · {t("subtitles.viewer.videoBy", "video by {{author}}", { author: recording.youtubeAuthor })}
               </Typography.Text>
             )}
-            {captions.length > 0 && <Tag>{t("subtitles.viewer.hasCaptions", "Captions")}</Tag>}
           </Space>
+          <div className="tm-viewer-chips">
+            {playable.length > 0 && <SignerChip label={t("subtitles.viewer.hasSigner", "ASL signer")} />}
+            {captions.length > 0 && <Tag color="blue" bordered={false}>{t("subtitles.viewer.hasCaptions", "Captions")}</Tag>}
+          </div>
         </div>
         {canEdit && (
           <Space wrap>
@@ -117,9 +143,26 @@ export default function RecordingViewer() {
         />
       </ErrorBoundary>
 
-      {recording.description && (
-        <Typography.Paragraph className="tm-viewer-description">{recording.description}</Typography.Paragraph>
+      {(recording.description || recording.youtubeTitle) && (
+        <section className="tm-viewer-about" aria-labelledby="tm-viewer-about">
+          <Typography.Title level={3} id="tm-viewer-about" className="tm-viewer-about__title">
+            {t("subtitles.viewer.about", "About this video")}
+          </Typography.Title>
+          {recording.description && (
+            <Typography.Paragraph className="tm-viewer-description">{recording.description}</Typography.Paragraph>
+          )}
+          {recording.youtubeTitle && (
+            <Typography.Text type="secondary">
+              {t("subtitles.viewer.original", "Original video: “{{title}}”", { title: recording.youtubeTitle })}
+              {recording.youtubeAuthor ? ` · ${recording.youtubeAuthor}` : ""}
+            </Typography.Text>
+          )}
+        </section>
       )}
+
+      <ErrorBoundary compact>
+        <MoreVideos currentId={recording.id} />
+      </ErrorBoundary>
     </div>
   );
 }

@@ -30,9 +30,10 @@ vi.mock("../YouTubePlayerController", () => {
   return { YouTubePlayerController: FakeController, YT_STATE: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
 });
 
-const details = vi.hoisted(() => ({ result: null, setPrivacy: null }));
+const details = vi.hoisted(() => ({ result: null, setPrivacy: null, more: { data: { rows: [], total: 0 } } }));
 vi.mock("../recordingsApi", () => ({
   useGetRecordingDetailsQuery: () => details.result,
+  useListRecordingsQuery: () => details.more,
   useSetRecordingPrivacyMutation: () => [details.setPrivacy, { isLoading: false }],
 }));
 
@@ -278,5 +279,29 @@ describe("RecordingViewer", () => {
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument();
     expect(screen.getByText("Ann A")).toBeInTheDocument();
+  });
+
+  it("shows what the video has, what it is about, and more to watch", () => {
+    const more = (id, title, shots) => ({ id: String(id), title, thumbnailUrl: `https://i.ytimg.com/vi/vid${id}/hqdefault.jpg`, shotCount: shots });
+    details.more = { data: { rows: [more(7, "This one", 2), more(8, "Colors", 0), more(9, "Rainbow Fish", 3)], total: 3 } };
+    details.result = {
+      data: {
+        recording: recording({ description: "A dinosaur story told in ASL.", youtubeTitle: "Dinosaur Expedition" }),
+        playable: SHOTS,
+        captions: [{ id: "c", startTime: 0, endTime: 2, text: "Hi" }],
+        canEdit: false,
+      },
+      isLoading: false,
+    };
+    renderViewer();
+    expect(screen.getByText("ASL signer")).toBeInTheDocument();
+    expect(screen.getByText("Captions")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "About this video" })).toBeInTheDocument();
+    expect(screen.getByText("A dinosaur story told in ASL.")).toBeInTheDocument();
+    expect(screen.getByText(/Original video: “Dinosaur Expedition” · Library/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "More videos to watch" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "This one" })).not.toBeInTheDocument(); // not the one playing
+    expect(screen.getByRole("link", { name: "Rainbow Fish" })).toHaveAttribute("href", "/video-subtitles/library/9");
+    details.more = { data: { rows: [], total: 0 } };
   });
 });
