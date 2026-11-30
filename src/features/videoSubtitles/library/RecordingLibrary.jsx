@@ -19,20 +19,20 @@ function LibraryHero({ image }) {
   const { t } = useTranslation();
   const steps = [
     { icon: <SearchOutlined />, text: t("subtitles.library.step1", "Find a video") },
-    { icon: <PlayCircleOutlined />, text: t("subtitles.library.step2", "Watch with a signer") },
+    { icon: <PlayCircleOutlined />, text: t("subtitles.library.step2", "Watch and learn") },
     { icon: <VideoCameraAddOutlined />, text: t("subtitles.library.step3", "Make your own") },
   ];
   return (
     <section className="tm-hero tm-lib-hero" aria-labelledby="tm-lib-title">
       <div className="tm-hero__text">
-        <SignerChip label={t("subtitles.library.badge", "Videos with an ASL signer and captions")} />
+        <SignerChip label={t("subtitles.library.badge", "Sign-language video library")} />
         <h1 id="tm-lib-title" className="tm-hero__title">
           {t("subtitles.library.heroTitle", "Watch and learn, in sign.")}
         </h1>
         <p className="tm-hero__lead">
           {t(
             "subtitles.library.heroLead",
-            "YouTube videos with an ASL signer beside them and captions underneath, shared by teachers and the community."
+            "YouTube videos shared by teachers and the community. When someone has added an ASL signer or captions, they play right beside the video."
           )}
         </p>
         <ol className="tm-hero__steps">

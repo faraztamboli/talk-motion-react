@@ -47,7 +47,7 @@ export function ContinueBanner() {
             {t("home.continue.joinTitle", "Learn by watching, in sign")}
           </Typography.Title>
           <p className="tm-banner__desc">
-            {t("home.continue.joinLead", "Join a class and every video plays with an ASL signer beside it and captions underneath.")}
+            {t("home.continue.joinLead", "Join a class to watch its videos, with an ASL signer and captions wherever the teacher has added them.")}
           </p>
           <div className="tm-banner__actions">
             <Button size="large" icon={<SearchOutlined />} onClick={() => navigate("/classrooms/find")}>

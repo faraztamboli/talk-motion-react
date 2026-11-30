@@ -129,7 +129,7 @@ export function SignedVideoPicture({ image }) {
       <div className="tm-demo__video">
         {image && !failed ? <img src={image} alt="" onError={() => setFailed(true)} /> : <span className="tm-demo__blank" />}
         <span className="tm-demo__caption" aria-hidden="true">
-          {t("teach.demo.caption", "Every video comes with a signer and captions.")}
+          {t("teach.demo.caption", "Teachers add a signer and captions to their videos.")}
         </span>
       </div>
       <div className="tm-demo__signer" aria-hidden="true">
