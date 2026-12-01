@@ -481,6 +481,21 @@ describe("useAvatarQueue", () => {
     act(() => result.current.stop());
     expect(result.current.sample(now)).toBeNull();
   });
+
+  it("says how long it still has to sign, at the current speed", () => {
+    vi.useFakeTimers();
+    const clip = (n) => ({ label: "x", fps: 10, frames: Array.from({ length: n }, (_, i) => frame(i / n)) });
+    const { result, rerender } = renderHook(({ speed }) => useAvatarQueue({ speed }), { initialProps: { speed: 1 } });
+    expect(result.current.backlogMs()).toBe(0);
+    act(() => result.current.enqueue([clip(10), clip(20)])); // 1 s + 2 s at 10 fps
+    expect(result.current.backlogMs()).toBeCloseTo(3000, -2);
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current.backlogMs()).toBeCloseTo(2500, -2);
+    rerender({ speed: 1.25 });
+    expect(result.current.backlogMs()).toBeCloseTo(2000, -2);
+    act(() => result.current.stop());
+    expect(result.current.backlogMs()).toBe(0);
+  });
 });
 
 describe("fetchPoses", () => {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, Button, Segmented, Select, Space, Tooltip } from "antd";
+import { Alert, Button, Checkbox, Segmented, Select, Space, Tooltip } from "antd";
 import {
   BorderOuterOutlined,
   CompressOutlined,
@@ -11,12 +11,35 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useSignerSync from "./useSignerSync";
+import useAvatarTrack from "./useAvatarTrack";
+import AvatarOverlay from "./AvatarOverlay";
+import { avatarTrackUsable, signingSources } from "./avatarTrack";
 import { findCueIndexAt } from "../captions/cueOps";
 
 const LAYOUT_KEY = "tm_signer_layout";
 const SIZES = { s: 22, m: 32, l: 44 }; // % of the video's width
 const CORNERS = ["br", "bl", "tl", "tr"];
 const MODES = ["pip", "side"];
+const SOURCE_KEY = "tm_signing_source";
+const KEEP_UP_KEY = "tm_avatar_keep_up";
+const NO_SHOTS = [];
+const NO_CUES = [];
+
+function readPref(key, fallback) {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // per-viewer convenience only
+  }
+}
 
 function loadLayout() {
   try {
@@ -51,11 +74,35 @@ function saveLayout(layout) {
  * preparing: segments still being prepared on the server (shown as a notice, not as "no signing").
  * emptyAction: a button to offer when there is no signing yet (the owner's "Record signing").
  * signedInVideo: the YouTube video itself shows someone signing, so "no signing yet" isn't said.
+ * avatarTrack: the captions with their ASL gloss (normalizeAvatarTrack). When the avatar can sign
+ * them, the viewer picks "ASL signer", "Avatar" or "Off" (remembered); the recorded signer plays
+ * first when there is one. The avatar is always labelled as computer-made.
  */
-export default function SubtitledVideoPlayer({ videoId, shots, captions, preparing = 0, emptyAction = null, signedInVideo = false }) {
+export default function SubtitledVideoPlayer({ videoId, shots, captions, preparing = 0, emptyAction = null, signedInVideo = false, avatarTrack = null }) {
   const { t } = useTranslation();
   const wrapRef = useRef(null);
-  const sync = useSignerSync({ videoId, shots });
+  const hasSigner = shots.length > 0;
+  const hasAvatar = avatarTrackUsable(avatarTrack);
+  const [chosen, setChosen] = useState(() => readPref(SOURCE_KEY, null));
+  const sources = signingSources({ hasSigner, hasAvatar, saved: chosen });
+  // Without the avatar there is nothing to choose: the recorded signer shows, as before.
+  const source = hasAvatar ? sources.initial : hasSigner ? "signer" : "off";
+  const chooseSource = (next) => {
+    setChosen(next);
+    writePref(SOURCE_KEY, next);
+  };
+  const [keepUp, setKeepUp] = useState(() => readPref(KEEP_UP_KEY, "1") !== "0");
+  const signerOn = source === "signer";
+  const avatarOn = source === "avatar";
+  const sync = useSignerSync({ videoId, shots: signerOn ? shots : NO_SHOTS });
+  const avatarRun = useAvatarTrack({
+    cues: avatarTrack?.cues || NO_CUES,
+    enabled: avatarOn,
+    time: sync.time,
+    playing: sync.playing,
+    playerRef: sync.player,
+    keepUp,
+  });
   const [layout, setLayout] = useState(loadLayout);
   const [fullscreen, setFullscreen] = useState(false);
   const [language, setLanguage] = useState(captions?.[0]?.language || null);
@@ -84,6 +131,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
 
   // Drag the signer anywhere over the video (pointer events: mouse, touch and pen).
   const side = layout.mode === "side";
+  const overlayShown = (signerOn && layout.visible) || avatarOn;
 
   const onPointerDown = useCallback((event) => {
     if (side) return;
@@ -119,7 +167,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
   }
 
   return (
-    <div className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${side && shots.length > 0 && layout.visible ? "is-side" : ""}`} ref={wrapRef}>
+    <div className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${side && overlayShown ? "is-side" : ""}`} ref={wrapRef}>
       <div className="tm-viewer-stage">
         <div className="tm-viewer-player" ref={sync.containerRef} />
         {sync.error && (
@@ -129,7 +177,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
           </div>
         )}
 
-        {shots.length > 0 && (
+        {signerOn && (
           <div
             className={`tm-viewer-signer ${layout.pos || side ? "" : `is-${layout.corner}`} ${layout.visible && sync.activeShotId ? "" : "is-hidden"} ${side && layout.visible ? "is-side-slot" : ""}`}
             style={signerStyle}
@@ -148,6 +196,20 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
             )}
           </div>
         )}
+        {avatarOn && (
+          <div
+            className={`tm-viewer-signer is-avatar ${layout.pos || side ? "" : `is-${layout.corner}`} ${side ? "is-side-slot" : ""}`}
+            style={signerStyle}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            role="group"
+            aria-label={t("subtitles.viewer.avatarGroup", "Signing avatar, made by computer from the captions (drag to move)")}
+          >
+            <AvatarOverlay avatar={avatarRun.avatar} waiting={avatarRun.waiting} />
+          </div>
+        )}
         <video ref={sync.prefetchRef} muted preload="auto" className="tm-viewer-prefetch" aria-hidden />
 
         {cue && (
@@ -159,7 +221,27 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
 
       <div className="tm-viewer-toolbar" role="toolbar" aria-label={t("subtitles.viewer.toolbar", "Player options")}>
         <Space wrap size={4}>
-          {shots.length > 0 && (
+          {hasAvatar && (
+            <span className="tm-viewer-source">
+              <span className="tm-viewer-source-label">{t("subtitles.viewer.signing", "Signing")}</span>
+              <Segmented
+                size="small"
+                value={source}
+                onChange={chooseSource}
+                options={sources.options.map((value) => ({
+                  value,
+                  label:
+                    value === "signer"
+                      ? t("subtitles.viewer.sourceSigner", "ASL signer")
+                      : value === "avatar"
+                        ? t("subtitles.viewer.sourceAvatar", "Avatar")
+                        : t("subtitles.viewer.sourceOff", "Off"),
+                }))}
+                aria-label={t("subtitles.viewer.signing", "Signing")}
+              />
+            </span>
+          )}
+          {(signerOn || avatarOn) && (
             <>
               <Segmented
                 size="small"
@@ -171,6 +253,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
                 ]}
                 aria-label={t("subtitles.viewer.layout", "Where the signer shows")}
               />
+              {signerOn && (
               <Tooltip title={layout.visible ? t("subtitles.viewer.hideSigner", "Hide the signer") : t("subtitles.viewer.showSigner", "Show the signer")}>
                 <Button
                   size="small"
@@ -181,6 +264,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
                   {t("subtitles.viewer.signerBtn", "Signer")}
                 </Button>
               </Tooltip>
+              )}
               {!side && (
               <Select
                 size="small"
@@ -242,6 +326,40 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
         </Button>
       </div>
 
+      {avatarOn && (
+        <div className="tm-viewer-avatar-notes">
+          <Checkbox
+            checked={keepUp}
+            onChange={(e) => {
+              setKeepUp(e.target.checked);
+              writePref(KEEP_UP_KEY, e.target.checked ? "1" : "0");
+            }}
+          >
+            {t("subtitles.viewer.keepUp", "Pause the video when the avatar needs to catch up")}
+          </Checkbox>
+          <Alert
+            className="tm-sub-gap"
+            type="info"
+            showIcon
+            message={t(
+              "subtitles.viewer.avatarNote",
+              "The avatar's signing is made by computer from the captions. It may contain mistakes, and words it doesn't know are fingerspelled."
+            )}
+            description={
+              avatarTrack?.pending > 0
+                ? t("subtitles.viewer.avatarPreparing", "Still preparing {{count}} of the captions for the avatar. They are added as soon as they're ready.", {
+                    count: avatarTrack.pending,
+                  })
+                : avatarRun.loaded < avatarRun.toLoad
+                  ? t("subtitles.viewer.avatarLoadingMoves", "Loading the avatar's signs: {{loaded}} of {{total}} captions ready.", {
+                      loaded: avatarRun.loaded,
+                      total: avatarRun.toLoad,
+                    })
+                  : undefined
+            }
+          />
+        </div>
+      )}
       {sync.signerError && <Alert className="tm-sub-gap" type="warning" showIcon message={t("subtitles.viewer.signerError", sync.signerError)} />}
       {preparing > 0 && (
         <Alert
@@ -251,7 +369,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
           message={t("subtitles.viewer.preparing", "New signing is being prepared. It appears here in a minute or two.")}
         />
       )}
-      {shots.length === 0 && preparing === 0 && !signedInVideo && (
+      {shots.length === 0 && preparing === 0 && !signedInVideo && !avatarOn && (
         <Alert
           className="tm-sub-gap"
           type="info"
@@ -272,4 +390,5 @@ SubtitledVideoPlayer.propTypes = {
   preparing: PropTypes.number,
   emptyAction: PropTypes.node,
   signedInVideo: PropTypes.bool,
+  avatarTrack: PropTypes.object,
 };

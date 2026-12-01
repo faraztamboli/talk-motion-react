@@ -5,11 +5,14 @@ import { EditOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/ico
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
 import {
+  serverSupportsAvatarTrack,
+  useGetAvatarTrackQuery,
   useGetRecordingDetailsQuery,
   useListRecordingsQuery,
   useSetRecordingPrivacyMutation,
   useSetRecordingSignedInVideoMutation,
 } from "../recordingsApi";
+import { isEnglish } from "./avatarTrack";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
 import VideoTiles from "../library/VideoTiles";
@@ -51,6 +54,16 @@ export default function RecordingViewer() {
   useEffect(() => setPollMs(preparing ? 5000 : 0), [preparing]);
   const [setPrivacy, privacyState] = useSetRecordingPrivacyMutation();
   const [setSignedInVideo, signedInVideoState] = useSetRecordingSignedInVideoMutation();
+  // The avatar signs the English captions. Sentences still being glossed arrive by polling.
+  const englishTrack = (data?.captions || []).find((c) => isEnglish(c.language) && c.cues?.length);
+  const [avatarPollMs, setAvatarPollMs] = useState(0);
+  const avatarQuery = useGetAvatarTrackQuery(
+    { id: recordingId, language: englishTrack?.language || "en" },
+    { skip: !englishTrack || !serverSupportsAvatarTrack(), pollingInterval: avatarPollMs }
+  );
+  const avatarPending = avatarQuery?.data?.pending || 0;
+  const avatarFailed = avatarQuery?.data?.failed || 0;
+  useEffect(() => setAvatarPollMs(avatarPending ? 3000 : avatarFailed ? 30000 : 0), [avatarPending, avatarFailed]);
 
   if (isLoading) {
     return (
@@ -162,6 +175,7 @@ export default function RecordingViewer() {
           captions={captions}
           preparing={preparing}
           signedInVideo={Boolean(recording.signedInVideo)}
+          avatarTrack={englishTrack ? avatarQuery?.data || null : null}
           emptyAction={
             canEdit ? (
               <Button type="primary" icon={<VideoCameraOutlined />} onClick={() => navigate(`/video-subtitles/designer/${recording.id}`)}>

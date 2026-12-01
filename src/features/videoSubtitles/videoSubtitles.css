@@ -700,6 +700,65 @@
   gap: 8px;
   margin-top: 10px;
 }
+/* The signing avatar sits where a recorded signer would. */
+.tm-viewer-signer.is-avatar {
+  background: #1d2230;
+}
+.tm-viewer-avatar {
+  position: absolute;
+  inset: 0;
+}
+.tm-viewer-avatar-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tm-viewer-avatar-tag,
+.tm-viewer-avatar-word,
+.tm-viewer-avatar-wait {
+  position: absolute;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #fff;
+  background: rgba(17, 24, 39, 0.75);
+  pointer-events: none;
+}
+.tm-viewer-avatar-tag {
+  top: 6px;
+  left: 6px;
+}
+/* The word at the top, clear of the hands, which sign low in the picture. */
+.tm-viewer-avatar-word {
+  top: 6px;
+  right: 6px;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tm-viewer-avatar-wait {
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: rgba(180, 83, 9, 0.9);
+}
+.tm-viewer-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tm-viewer-source-label {
+  font-weight: 600;
+}
+.tm-viewer-avatar-notes {
+  margin-top: 8px;
+}
 .tm-viewer-switch {
   display: inline-flex;
   align-items: center;

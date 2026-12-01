@@ -13,6 +13,9 @@ export const HOLD_MS = 800;
  * screen refresh calls `sample(now)` instead: the frame blended between the current frame and
  * the next by the time since the current one was shown, so motion is smooth, not stepped. It is
  * null when nothing is playing and the hold after the last sign is over.
+ *
+ * `backlogMs()` is how long the avatar still has to sign (the rest of the current sign and the
+ * queued ones) at the current speed, so a caller can keep it in step with a video.
  */
 export default function useAvatarQueue({ speed = 1 } = {}) {
   const [frame, setFrame] = useState(null);
@@ -26,10 +29,13 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
   speedRef.current = speed;
   // What sample() blends: the frame shown, the one after it, when it was shown and for how long
   const clockRef = useRef({ current: null, next: null, at: 0, ms: 1, endedAt: 0 });
+  // Frames of the current sign still to show, and its frame rate (for backlogMs)
+  const leftRef = useRef({ frames: 0, fps: 15 });
 
   const playNext = useCallback(() => {
     const item = queueRef.current.shift();
     if (!item) {
+      leftRef.current = { frames: 0, fps: 15 };
       playingRef.current = false;
       clockRef.current = { ...clockRef.current, next: null, endedAt: performance.now() };
       setPlaying(false);
@@ -52,6 +58,7 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
         return;
       }
       const ms = 1000 / (fps * speedRef.current);
+      leftRef.current = { frames: frames.length - index, fps };
       clockRef.current = { current: frames[index], next: frames[index + 1] || null, at: performance.now(), ms, endedAt: 0 };
       setFrame(frames[index]);
       index += 1;
@@ -76,6 +83,7 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
     timerRef.current = null;
     playingRef.current = false;
     lastFrameRef.current = null;
+    leftRef.current = { frames: 0, fps: 15 };
     clockRef.current = { current: null, next: null, at: 0, ms: 1, endedAt: 0 };
     setPlaying(false);
     setLabel(null);
@@ -91,7 +99,14 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
     return w <= 0 ? c.current : lerpFrame(c.current, c.next, w);
   }, []);
 
+  const backlogMs = useCallback(() => {
+    const speed = speedRef.current || 1;
+    const clipFps = (i) => Math.max(5, Math.min(30, Number(i.fps) || 15));
+    const current = (leftRef.current.frames * 1000) / (leftRef.current.fps * speed);
+    return queueRef.current.reduce((ms, i) => ms + (i.frames.length * 1000) / (clipFps(i) * speed), current);
+  }, []);
+
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
-  return { frame, label, playing, enqueue, stop, sample };
+  return { frame, label, playing, enqueue, stop, sample, backlogMs };
 }

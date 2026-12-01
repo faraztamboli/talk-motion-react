@@ -49,10 +49,12 @@ export default function useSignerSync({ videoId, shots }) {
 
   const sync = useCallback(() => {
     const player = playerRef.current;
-    const v = signerRef.current;
-    if (!player || !v) return;
+    if (!player) return;
+    // The time drives captions and the avatar too, so it updates even with no signer on screen.
     const t = player.getCurrentTime();
     setTime(t);
+    const v = signerRef.current;
+    if (!v) return;
     const list = shotsRef.current || [];
     const index = findShotIndexForTime(list, t);
     const isPlaying = ytState.current === YT_STATE.PLAYING;
