@@ -298,6 +298,8 @@ export default function useSpeechInput({ language = "en-US", onFinal, suspended 
     engine,
     interim,
     transcribing: transcribing > 0,
+    // "silent" | "quiet" when server listening has heard no voice yet (see useWhisperCapture).
+    micWarning: engine === "whisper" && status === "listening" && whisper.hearing !== "ok" ? whisper.hearing ?? null : null,
     error,
     notice,
     dismissNotice: useCallback(() => setNotice(null), []),
