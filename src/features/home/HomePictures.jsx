@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Typography } from "antd";
-import { ArrowRightOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { useListRecordingsQuery } from "../videoSubtitles/recordingsApi";
 import { useListCoursesQuery, useListMyClassroomsQuery } from "../teach/teachApi";
@@ -9,7 +9,8 @@ import { ClassroomCard } from "../teach/ClassroomsPage";
 import { CourseCard } from "../teach/CoursesPage";
 import VideoTiles from "../videoSubtitles/library/VideoTiles";
 import { RoleTag } from "../teach/components";
-import { CoverMosaic, SignedVideoPicture, SignerChip, coverColor, mediaSummary } from "../teach/pictures";
+import { CoverMosaic, SignerChip, coverColor, mediaSummary } from "../teach/pictures";
+import { OpenClasses, StartPaths } from "../teach/EmptyStates";
 import "../teach/teach.css";
 
 const CLASSROOMS = { limit: 4 };
@@ -28,8 +29,8 @@ function SectionHead({ title, to, more }) {
 
 /**
  * The top of Home: the class the person is in, as a coloured picture banner with one button.
- * Without a class, an invite to find one, explained in a picture. Nothing while loading or when
- * the server can't say, so the page never shows a wrong banner.
+ * Without a class, the two ways in (learn or teach) as picture cards, like the empty My classrooms
+ * page. Nothing while loading or when the server can't say, so the page never shows a wrong banner.
  */
 export function ContinueBanner() {
   const { t } = useTranslation();
@@ -40,25 +41,9 @@ export function ContinueBanner() {
 
   if (!classroom) {
     return (
-      <section className="tm-banner tm-home-continue" style={{ "--tm-banner": "#1d4ed8" }} aria-labelledby="tm-home-join">
-        <div className="tm-banner__text">
-          <SignerChip label={t("home.continue.badge", "Sign-language classes")} />
-          <Typography.Title level={2} id="tm-home-join" className="tm-banner__title">
-            {t("home.continue.joinTitle", "Learn by watching, in sign")}
-          </Typography.Title>
-          <p className="tm-banner__desc">
-            {t("home.continue.joinLead", "Join a class to watch its videos, with an ASL signer and captions wherever the teacher has added them.")}
-          </p>
-          <div className="tm-banner__actions">
-            <Button size="large" icon={<SearchOutlined />} onClick={() => navigate("/classrooms/find")}>
-              {t("home.continue.find", "Find a class")}
-            </Button>
-          </div>
-        </div>
-        <div className="tm-banner__side">
-          <SignedVideoPicture image={null} />
-        </div>
-      </section>
+      <div className="tm-home-start">
+        <StartPaths lead={t("home.continue.startLead", "Start with a class. Which one sounds like you?")} />
+      </div>
     );
   }
 
@@ -90,6 +75,14 @@ export function ContinueBanner() {
       )}
     </section>
   );
+}
+
+/** For someone in no classroom: classes open to join, at the end of Home. Nothing otherwise. */
+export function OpenClassesForNewcomers() {
+  const { t } = useTranslation();
+  const { data, error, isLoading } = useListMyClassroomsQuery(CLASSROOMS);
+  if (isLoading || error || !data || data.rows?.length) return null;
+  return <OpenClasses title={t("teach.empty.openTitle", "Classes open to join")} />;
 }
 
 /** The person's other classrooms (the first one is in the banner). Nothing when there are none. */

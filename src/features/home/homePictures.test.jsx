@@ -5,18 +5,21 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import "../videoSubtitles/testI18n";
 import { normalizeClassroom, normalizeCourseSummary } from "../teach/teachApi";
 import { normalizeRecording } from "../videoSubtitles/normalizeRecording";
-import { ContinueBanner, YourClassrooms, YourCourses, YourVideos } from "./HomePictures";
+import { ContinueBanner, OpenClassesForNewcomers, YourClassrooms, YourCourses, YourVideos } from "./HomePictures";
 
 const api = vi.hoisted(() => ({
   classrooms: { data: { rows: [], total: 0 }, isLoading: false },
   courses: { data: { mine: [], shared: [] }, isLoading: false },
   videos: { data: { rows: [], total: 0 }, isLoading: false },
+  browse: { data: { rows: [], total: 0 }, isLoading: false },
 }));
 
 vi.mock("../teach/teachApi", async (orig) => ({
   ...(await orig()),
   useListMyClassroomsQuery: () => api.classrooms,
   useListCoursesQuery: () => api.courses,
+  useBrowseClassroomsQuery: () => api.browse,
+  useRequestToJoinMutation: () => [() => ({ unwrap: async () => ({}) }), { isLoading: false }],
 }));
 vi.mock("../videoSubtitles/recordingsApi", async (orig) => ({
   ...(await orig()),
@@ -30,6 +33,7 @@ function renderHome(ui) {
         <Route path="/" element={ui} />
         <Route path="/classroom/:id" element={<p>classroom page</p>} />
         <Route path="/classrooms/find" element={<p>find page</p>} />
+        <Route path="/classrooms/new" element={<p>new classroom page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -59,19 +63,45 @@ describe("Home pictures", () => {
     expect(screen.getByText("classroom page")).toBeInTheDocument();
   });
 
-  it("invites someone without a class to find one, and shows no empty classroom list", () => {
+  it("shows someone without a class the learn and teach picture cards, and no empty classroom list", () => {
     api.classrooms = { data: { rows: [], total: 0 }, isLoading: false };
+    api.browse = { data: { rows: [room(20, "Story Time", { role: null, cover_video_ids: ["bbbbbbbbbbb"] })], total: 1 }, isLoading: false };
     const { container } = renderHome(
       <>
         <ContinueBanner />
         <YourClassrooms />
       </>
     );
-    expect(screen.getByRole("heading", { name: "Learn by watching, in sign" })).toBeInTheDocument();
-    expect(screen.queryByText("Your other classrooms")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Find a class/ }));
-    expect(screen.getByText("find page")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Join a class" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start a classroom" })).toBeInTheDocument();
+    // The learn card's picture is made from real classes' videos.
+    expect(container.querySelector('.tm-path--learn img[src="https://i.ytimg.com/vi/bbbbbbbbbbb/hqdefault.jpg"]')).not.toBeNull();
     expect(container.querySelector(".tm-banner")).toBeNull();
+    expect(screen.queryByText("Your other classrooms")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Find a class to join/ }));
+    expect(screen.getByText("find page")).toBeInTheDocument();
+  });
+
+  it("sends a would-be teacher to start a classroom", () => {
+    api.classrooms = { data: { rows: [], total: 0 }, isLoading: false };
+    renderHome(<ContinueBanner />);
+    fireEvent.click(screen.getByRole("button", { name: /Start my own classroom/ }));
+    expect(screen.getByText("new classroom page")).toBeInTheDocument();
+  });
+
+  it("lists classes open to join only for someone in no classroom", () => {
+    api.browse = { data: { rows: [room(20, "Story Time", { role: null }), room(22, "Math", { role: null })], total: 2 }, isLoading: false };
+    api.classrooms = { data: { rows: [], total: 0 }, isLoading: false };
+    const first = renderHome(<OpenClassesForNewcomers />);
+    expect(screen.getByRole("heading", { name: "Classes open to join" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Ask to join" })).toHaveLength(2);
+    first.unmount();
+    api.classrooms = { data: { rows: [room(18, "ASL 101")], total: 1 }, isLoading: false };
+    const member = renderHome(<OpenClassesForNewcomers />);
+    expect(member.container).toBeEmptyDOMElement();
+    member.unmount();
+    api.classrooms = { data: undefined, isLoading: true };
+    expect(renderHome(<OpenClassesForNewcomers />).container).toBeEmptyDOMElement();
   });
 
   it("shows nothing at the top while classrooms are loading or failed", () => {

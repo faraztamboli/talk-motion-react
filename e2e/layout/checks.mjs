@@ -33,6 +33,7 @@ function findChrome() {
 const PAGES = [
   ["home", "/", "tok-signer"],
   ["classrooms", "/classrooms", "tok-signer"],
+  ["home-empty", "/", "tok-empty"],
   ["classrooms-empty", "/classrooms", "tok-empty"],
   ["find", "/classrooms/find", "tok-signer"],
   ["courses", "/courses", "tok-signer"],
