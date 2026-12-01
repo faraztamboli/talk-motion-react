@@ -46,7 +46,11 @@ const H = {
     mine: [course(47, "ASL Foundations", "Start signing from zero.", 1, 0, "owner")],
     shared: [course(52, "Math Foundations for Grades 1 to 4", "Khan Academy explanations.", 5, 1, "edit")],
   }),
-  "TalkMotionServer.listVideoRecordings": () => ({ ok: true, scope: "mine", rows: recordings, total: recordings.length }),
+  "TalkMotionServer.listVideoRecordings": ({ sessionid, scope = "mine", limit }) => {
+    // tok-empty has made nothing and has nothing shared with it; public videos are there for everyone.
+    const rows = sessionid === "tok-empty" && scope !== "public" ? [] : recordings.slice(0, limit || recordings.length);
+    return { ok: true, scope, rows, total: rows.length };
+  },
   // A classroom, a course and a video, for clicking through (e2e/layout/nav-checks.mjs).
   "TalkMotionServer.getClassroomDetails": ({ classroom_id }) => {
     const r = ROOMS.find((x) => x.id === Number(classroom_id)) || ROOMS[0];

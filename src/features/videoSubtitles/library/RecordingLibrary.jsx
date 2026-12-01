@@ -5,6 +5,7 @@ import { Button, Empty, Input, Pagination, Result, Segmented, Skeleton, Typograp
 import { PlayCircleOutlined, PlusOutlined, SearchOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import RecordingCard from "./RecordingCard";
+import MyVideosEmpty, { SharedEmpty } from "./MyVideosEmpty";
 import { useDeleteRecordingMutation, useListRecordingsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
@@ -112,6 +113,10 @@ export default function RecordingLibrary({ mode }) {
       ? { title: t("subtitles.library.publicTitle", "Video library"), intro: t("subtitles.library.publicIntro", "YouTube videos with sign-language interpretation and captions, shared by the community.") }
       : { title: t("subtitles.library.mineTitle", "My videos"), intro: t("subtitles.library.mineIntro", "Your sign-language recordings, and recordings shared with you.") };
 
+  // My videos with nothing in it yet: the page is the picture-first invitation, without a search box.
+  const emptyPersonal = mode !== "public" && !isLoading && !error && !rows.length && !search;
+  const emptyMine = emptyPersonal && scope === "mine";
+
   let body;
   if (isLoading) {
     body = (
@@ -134,6 +139,8 @@ export default function RecordingLibrary({ mode }) {
         }
       />
     );
+  } else if (emptyPersonal) {
+    body = scope === "mine" ? <MyVideosEmpty /> : <SharedEmpty />;
   } else if (!rows.length) {
     body = (
       <Empty
@@ -189,11 +196,13 @@ export default function RecordingLibrary({ mode }) {
             <Typography.Title level={2}>{heading.title}</Typography.Title>
             <Typography.Text type="secondary">{heading.intro}</Typography.Text>
           </div>
-          <Link to="/video-subtitles/designer">
-            <Button type="primary" size="large" icon={<PlusOutlined />}>
-              {t("subtitles.library.new", "Make a video")}
-            </Button>
-          </Link>
+          {!emptyMine && (
+            <Link to="/video-subtitles/designer">
+              <Button type="primary" size="large" icon={<PlusOutlined />}>
+                {t("subtitles.library.new", "Make a video")}
+              </Button>
+            </Link>
+          )}
         </header>
       )}
       <div className="tm-lib-filters">
@@ -210,19 +219,21 @@ export default function RecordingLibrary({ mode }) {
             ]}
           />
         )}
-        <Input.Search
-          className="tm-lib-search"
-          size="large"
-          placeholder={t("subtitles.library.search", "Search by title")}
-          allowClear
-          enterButton
-          loading={isFetching && Boolean(search)}
-          onSearch={(value) => {
-            setSearch(value.trim());
-            setPage(1);
-          }}
-          aria-label={t("subtitles.library.search", "Search by title")}
-        />
+        {!emptyPersonal && (
+          <Input.Search
+            className="tm-lib-search"
+            size="large"
+            placeholder={t("subtitles.library.search", "Search by title")}
+            allowClear
+            enterButton
+            loading={isFetching && Boolean(search)}
+            onSearch={(value) => {
+              setSearch(value.trim());
+              setPage(1);
+            }}
+            aria-label={t("subtitles.library.search", "Search by title")}
+          />
+        )}
       </div>
       {body}
     </div>
