@@ -30,13 +30,29 @@ vi.mock("../YouTubePlayerController", () => {
   return { YouTubePlayerController: FakeController, YT_STATE: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
 });
 
-const details = vi.hoisted(() => ({ result: null, setPrivacy: null, setSignedInVideo: null, more: { data: { rows: [], total: 0 } } }));
+const details = vi.hoisted(() => ({
+  result: null,
+  setPrivacy: null,
+  setSignedInVideo: null,
+  more: { data: { rows: [], total: 0 } },
+  avatar: { data: undefined },
+  avatarSupported: false,
+  avatarArgs: null,
+}));
 vi.mock("../recordingsApi", () => ({
+  serverSupportsAvatarTrack: () => details.avatarSupported,
+  useGetAvatarTrackQuery: (args, opts) => {
+    details.avatarArgs = { args, opts };
+    return opts?.skip ? { data: undefined } : details.avatar;
+  },
   useGetRecordingDetailsQuery: () => details.result,
   useListRecordingsQuery: () => details.more,
   useSetRecordingPrivacyMutation: () => [details.setPrivacy, { isLoading: false }],
   useSetRecordingSignedInVideoMutation: () => [details.setSignedInVideo, { isLoading: false }],
 }));
+
+// The 3D avatar needs WebGL; the player's choices are what is tested here.
+vi.mock("./AvatarOverlay", () => ({ default: () => <div data-testid="avatar-overlay" /> }));
 
 import useSignerSync from "./useSignerSync";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
@@ -207,6 +223,75 @@ describe("SubtitledVideoPlayer", () => {
     render(<SubtitledVideoPlayer videoId={null} shots={[]} captions={[]} />);
     expect(screen.getByText(/no youtube video/i)).toBeInTheDocument();
   });
+
+  it("moves captions along with the video when there is no signer", async () => {
+    const captions = [{ id: "1", language: "en", label: "English", cues: [{ id: "a", startMs: 5000, endMs: 9000, text: "Later on" }] }];
+    render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={captions} />);
+    await act(async () => {});
+    expect(screen.queryByText("Later on")).not.toBeInTheDocument();
+    yt.time = 6;
+    await act(async () => {
+      yt.instances.at(-1).options.onStateChange({ data: 1 });
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.getByText("Later on")).toBeInTheDocument();
+  });
+});
+
+describe("SubtitledVideoPlayer with the avatar", () => {
+  const TRACK = {
+    available: true,
+    supported: true,
+    cues: [{ startMs: 0, endMs: 2000, text: "Hi", gloss: ["hi"] }],
+    total: 1,
+    ready: 1,
+    pending: 0,
+    failed: 0,
+  };
+  beforeEach(() => {
+    vi.useRealTimers();
+    localStorage.removeItem("tm_signing_source");
+    localStorage.removeItem("tm_avatar_keep_up");
+  });
+
+  it("offers the avatar next to the recorded signer, signer first, and remembers the choice", () => {
+    const { container } = render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={SHOTS} captions={[]} avatarTrack={TRACK} />);
+    expect(screen.getByText("Signing", { selector: ".tm-viewer-source-label" })).toBeInTheDocument();
+    expect(screen.getByText("ASL signer")).toBeInTheDocument();
+    expect(container.querySelector(".tm-viewer-signer-video")).not.toBeNull();
+    expect(screen.queryByTestId("avatar-overlay")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Avatar"));
+    expect(screen.getByTestId("avatar-overlay")).toBeInTheDocument();
+    expect(container.querySelector(".tm-viewer-signer-video")).toBeNull();
+    expect(screen.getByText(/made by computer from the captions/i)).toBeInTheDocument();
+    expect(localStorage.getItem("tm_signing_source")).toBe("avatar");
+
+    fireEvent.click(screen.getByText("Off"));
+    expect(screen.queryByTestId("avatar-overlay")).not.toBeInTheDocument();
+    expect(container.querySelector(".tm-viewer-signer-video")).toBeNull();
+  });
+
+  it("plays the avatar on a captions-only video, says it is computer-made, and lets the viewer turn off waiting", () => {
+    render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={[]} avatarTrack={{ ...TRACK, pending: 2 }} />);
+    expect(screen.getByTestId("avatar-overlay")).toBeInTheDocument();
+    expect(screen.queryByText("ASL signer")).not.toBeInTheDocument();
+    expect(screen.queryByText(/no signing in this recording yet/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/still preparing 2 of the captions/i)).toBeInTheDocument();
+    const keepUp = screen.getByRole("checkbox", { name: /pause the video when the avatar needs to catch up/i });
+    expect(keepUp).toBeChecked();
+    fireEvent.click(keepUp);
+    expect(localStorage.getItem("tm_avatar_keep_up")).toBe("0");
+  });
+
+  it("leaves everything as before when the avatar can't sign the captions", () => {
+    localStorage.setItem("tm_signing_source", "off");
+    const { container } = render(
+      <SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={SHOTS} captions={[]} avatarTrack={{ ...TRACK, supported: false }} />
+    );
+    expect(screen.queryByText("Avatar")).not.toBeInTheDocument();
+    expect(container.querySelector(".tm-viewer-signer-video")).not.toBeNull(); // a remembered "Off" can't hide it here
+  });
 });
 
 describe("RecordingViewer", () => {
@@ -234,6 +319,38 @@ describe("RecordingViewer", () => {
   beforeEach(() => {
     vi.useRealTimers();
     details.setPrivacy = vi.fn(async () => ({ data: {} }));
+    details.avatar = { data: undefined };
+    details.avatarSupported = false;
+    localStorage.removeItem("tm_signing_source");
+  });
+
+  it("asks for the avatar track of the English captions, and offers the avatar", () => {
+    details.avatarSupported = true;
+    details.avatar = {
+      data: { available: true, supported: true, cues: [{ startMs: 0, endMs: 1000, text: "Hi", gloss: ["hi"] }], total: 1, ready: 1, pending: 0, failed: 0 },
+    };
+    details.result = {
+      data: {
+        recording: recording(),
+        playable: [],
+        shots: [],
+        captions: [{ id: "1", language: "en-US", label: "English", cues: [{ id: "a", startMs: 0, endMs: 1000, text: "Hi" }] }],
+        canEdit: false,
+      },
+      isLoading: false,
+    };
+    renderViewer();
+    expect(details.avatarArgs.args).toEqual({ id: "7", language: "en-US" });
+    expect(details.avatarArgs.opts.skip).toBe(false);
+    expect(screen.getByTestId("avatar-overlay")).toBeInTheDocument();
+  });
+
+  it("doesn't ask for an avatar track without English captions", () => {
+    details.avatarSupported = true;
+    details.result = { data: { recording: recording(), playable: [], shots: [], captions: [], canEdit: false }, isLoading: false };
+    renderViewer();
+    expect(details.avatarArgs.opts.skip).toBe(true);
+    expect(screen.queryByTestId("avatar-overlay")).not.toBeInTheDocument();
   });
 
   it("explains a recording that isn't available", () => {

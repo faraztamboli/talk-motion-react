@@ -9,6 +9,7 @@ import { createVideoRecording, getVideoRecording, updateVideoRecording } from ".
 import { parseYouTubeVideoId, watchUrlForVideoId } from "../../utils/youtubeUrl";
 import { normalizeCaptionTrack, normalizeDetails, normalizeLegacyDetails, normalizeRecordingList } from "./normalizeRecording";
 import { toServerCues } from "./captions/cueFormats";
+import { normalizeAvatarTrack } from "./viewer/avatarTrack";
 
 const asError = (err, fallback = "Request failed") => ({
   error: { code: err?.code || "unknown", message: err?.message || fallback },
@@ -142,6 +143,19 @@ async function setSignedInVideo({ id, signedInVideo }) {
   }
 }
 
+/** The captions with their ASL gloss, for the avatar (see viewer/avatarTrack.js). */
+async function getAvatarTrack({ id, language }) {
+  try {
+    const res = await rpc("getRecordingAvatarTrack", [sessionToken(), Number(id), language || "en"], { raw: true });
+    if (!res || res.ok === false) {
+      return { error: { code: res?.code || "unknown", message: res?.error || "Couldn't load the avatar signing" } };
+    }
+    return { data: normalizeAvatarTrack(res) };
+  } catch (err) {
+    return asError(err, "Couldn't load the avatar signing");
+  }
+}
+
 const recordingTags = (id) => [
   { type: "Recording", id: String(id) },
   { type: "Captions", id: String(id) },
@@ -159,6 +173,11 @@ export const recordingsApi = classicApi.injectEndpoints({
     getRecordingDetails: build.query({
       queryFn: getDetails,
       providesTags: (result, error, id) => recordingTags(id),
+    }),
+    getAvatarTrack: build.query({
+      queryFn: getAvatarTrack,
+      // Saving or deleting captions invalidates "Captions", so the avatar follows new captions.
+      providesTags: (result, error, { id }) => [{ type: "Captions", id: String(id) }],
     }),
     getYouTubeMetadata: build.query({
       queryFn: youTubeMetadata,
@@ -206,6 +225,7 @@ export const recordingsApi = classicApi.injectEndpoints({
 export const {
   useListRecordingsQuery,
   useGetRecordingDetailsQuery,
+  useGetAvatarTrackQuery,
   useGetYouTubeMetadataQuery,
   useLazyGetYouTubeMetadataQuery,
   useCreateRecordingMutation,
@@ -220,3 +240,6 @@ export const {
 
 /** Whether the connected server can store text captions. */
 export const serverSupportsCaptions = () => hasRpc("saveRecordingCaptions");
+
+/** Whether the connected server can gloss captions for the avatar. */
+export const serverSupportsAvatarTrack = () => hasRpc("getRecordingAvatarTrack");
