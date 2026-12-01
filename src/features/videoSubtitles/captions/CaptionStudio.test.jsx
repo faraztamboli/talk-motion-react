@@ -131,6 +131,20 @@ describe("CaptionStudio", () => {
     await waitFor(() => expect(screen.getByLabelText(/caption 2 text/i)).toHaveValue("Two"));
   });
 
+  it("adds captions from a pasted YouTube transcript", async () => {
+    renderStudio();
+    fireEvent.click(screen.getByRole("button", { name: /paste the youtube transcript/i }));
+    const dialog = await screen.findByRole("dialog");
+    const box = within(dialog).getByLabelText("YouTube transcript");
+    fireEvent.change(box, { target: { value: "no times here" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /add captions/i }));
+    expect(await within(dialog).findByText(/no times were found/i)).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Transcript\n0:01\nhello there\n0:05\n5 seconds\ngood morning" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /add captions/i }));
+    await waitFor(() => expect(screen.getByLabelText(/caption 2 text/i)).toHaveValue("good morning"));
+    expect(screen.getByLabelText(/caption 1 text/i)).toHaveValue("hello there");
+  });
+
   it("asks before replacing existing captions with an import", async () => {
     const { container } = renderStudio({
       tracks: [{ id: "1", language: "en", label: "English", cues: [{ id: "a", startMs: 0, endMs: 1000, text: "Old" }] }],
