@@ -25,10 +25,12 @@ describe("fingerspelling recording", () => {
       left: null,
       right: handList(0.2).map((p) => [p.x, p.y, p.z]),
       shoulders: [[0.11, 0.055, -0.011], [0.12, 0.06, -0.012]],
+      arms: [13, 14, 15, 16].map((j) => pt(j / 100)).map((p) => [p.x, p.y, p.z, 0.9]),
     });
     expect(b.left).toHaveLength(21);
     expect(b.right).toBeNull();
     expect(b.shoulders).toBeNull();
+    expect(b.arms).toBeNull();
     expect(JSON.stringify(json)).not.toContain("face");
   });
 

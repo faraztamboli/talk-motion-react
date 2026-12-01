@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import useFingerspellRecognizer, { END_FRAMES } from "./useFingerspellRecognizer";
+import useFingerspellRecognizer, { armRaised, END_MS, HOLD_MS, UNSURE_MS } from "./useFingerspellRecognizer";
 import { clearModelCacheForTests, loadModel, ORT_WASM_BASE } from "./onnxModel";
 import { FEATURES } from "./features";
 import { CharNgram } from "./lm";
@@ -25,8 +25,19 @@ function fakeModel(text, { id = "fingerspelling-fs1-a" } = {}) {
 }
 
 const hand = () => Array.from({ length: 21 }, (_, j) => ({ x: 0.4 + j * 0.01, y: 0.5 + (j % 5) * 0.01, z: 0 }));
-const withHand = { rightHandLandmarks: hand() };
-const noHand = {};
+/** A pose with both elbows at y 0.7 and both wrists at `wristY` (image y grows downwards). */
+const pose = (wristY, { wristVisibility = 0.9, elbowVisibility = 0.9 } = {}) =>
+  Array.from({ length: 33 }, (_, j) => {
+    if (j === 15 || j === 16) return { x: 0.5, y: wristY, z: 0, visibility: wristVisibility };
+    if (j === 13 || j === 14) return { x: 0.5, y: 0.7, z: 0, visibility: elbowVisibility };
+    return { x: 0.5, y: 0.4, z: 0, visibility: 0.9 };
+  });
+const withHand = { rightHandLandmarks: hand(), poseLandmarks: pose(0.5) };
+const armUp = { poseLandmarks: pose(0.5) }; // hand tracking lost, arm still raised
+const armDown = { poseLandmarks: pose(0.95) };
+const noHand = {}; // no body either
+const FRAME_MS = 33;
+const frames = (ms) => Math.ceil(ms / FRAME_MS) + 1;
 
 async function setup(model) {
   const onWord = vi.fn();
@@ -34,8 +45,9 @@ async function setup(model) {
   const entry = { id: model.entry.id };
   const hook = renderHook(() => useFingerspellRecognizer({ model: entry, onWord, load }));
   await waitFor(() => expect(hook.result.current.status).toBe("ready"));
+  let clock = 1000;
   const feed = (frame, n) => {
-    for (let i = 0; i < n; i++) act(() => hook.result.current.onFrame(frame, { aspect: 0.5625 }));
+    for (let i = 0; i < n; i++) act(() => hook.result.current.onFrame(frame, { aspect: 0.5625, timestamp: (clock += FRAME_MS) }));
   };
   return { hook, onWord, feed };
 }
@@ -46,7 +58,7 @@ describe("useFingerspellRecognizer", () => {
     const { hook, onWord, feed } = await setup(model);
     feed(withHand, 10);
     expect(hook.result.current.signing).toBe(true);
-    feed(noHand, END_FRAMES);
+    feed(armDown, frames(END_MS));
     await waitFor(() => expect(onWord).toHaveBeenCalledTimes(1));
     expect(onWord.mock.calls[0][0]).toMatchObject({ text: "hi", modelVersion: "fingerspelling-fs1-a" });
     expect(onWord.mock.calls[0][0].confidence).toBeGreaterThan(0.9);
@@ -62,9 +74,47 @@ describe("useFingerspellRecognizer", () => {
   it("ignores a hand that only flickers into view", async () => {
     const { onWord, feed } = await setup(fakeModel("a"));
     feed(withHand, 3);
-    feed(noHand, END_FRAMES);
+    feed(armDown, frames(END_MS));
     await new Promise((r) => setTimeout(r, 10));
     expect(onWord).not.toHaveBeenCalled();
+  });
+
+  it("keeps one word through a hand-tracking dropout while the arm is raised", async () => {
+    const model = fakeModel("hi");
+    const { onWord, feed } = await setup(model);
+    feed(withHand, 10);
+    feed(armUp, frames(1500)); // longer than END_MS and UNSURE_MS, shorter than HOLD_MS
+    await new Promise((r) => setTimeout(r, 10));
+    expect(onWord).not.toHaveBeenCalled();
+    feed(withHand, 10);
+    feed(armDown, frames(END_MS));
+    await waitFor(() => expect(onWord).toHaveBeenCalledTimes(1));
+    expect(onWord.mock.calls[0][0].handFrames).toBe(20);
+  });
+
+  it("ends a word after HOLD_MS even with the arm still raised", async () => {
+    const { onWord, feed } = await setup(fakeModel("hi"));
+    feed(withHand, 10);
+    feed(armUp, frames(HOLD_MS));
+    await waitFor(() => expect(onWord).toHaveBeenCalledTimes(1));
+  });
+
+  it("waits UNSURE_MS when no body is found at all", async () => {
+    const { onWord, feed } = await setup(fakeModel("hi"));
+    feed(withHand, 10);
+    feed(noHand, frames(END_MS) + 3);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(onWord).not.toHaveBeenCalled();
+    feed(noHand, frames(UNSURE_MS));
+    await waitFor(() => expect(onWord).toHaveBeenCalledTimes(1));
+  });
+
+  it("tells a raised arm from a lowered one", () => {
+    expect(armRaised(pose(0.5))).toBe(true);
+    expect(armRaised(pose(0.95))).toBe(false);
+    expect(armRaised(pose(0.5, { elbowVisibility: 0.1 }))).toBe(true); // close camera: elbow out of view
+    expect(armRaised(pose(0.5, { wristVisibility: 0.1 }))).toBe(false); // hands out of view
+    expect(armRaised(undefined)).toBeNull();
   });
 
   it("drops a word that was cleared while it was being read", async () => {
@@ -170,7 +220,7 @@ describe("beam search on finished words", () => {
     const { hook, onWord, feed } = await setup(model);
     feed(withHand, 8);
     await waitFor(() => expect(hook.result.current.live).toBe("hb"));
-    feed(noHand, END_FRAMES);
+    feed(armDown, frames(END_MS));
     await waitFor(() => expect(onWord).toHaveBeenCalled());
     expect(onWord.mock.calls[0][0]).toMatchObject({ text: "hi", decoder: "beam_lm", greedyText: "hb" });
   });

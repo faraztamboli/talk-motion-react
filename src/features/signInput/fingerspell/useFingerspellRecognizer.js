@@ -3,8 +3,20 @@ import { beamDecode, greedyDecode } from "./ctc";
 import { loadModel } from "./onnxModel";
 import { sequenceFeatures } from "./features";
 
-/** Frames without a hand that end a word (about 0.4 s at 30 fps). */
-export const END_FRAMES = 12;
+/*
+ * When a word ends. Hand tracking drops out for a moment in the middle of fast spelling (in the
+ * training data 67% of phrases have a 0.4 s gap somewhere), so a short gap alone must not end a
+ * word. The body tracker still follows the arm then, so:
+ *   arm lowered (wrist below elbow, or out of view) and no hand for END_MS   -> the word ends
+ *   arm still raised, hand lost                       -> wait up to HOLD_MS
+ *   no body found at all (can't tell)                 -> wait UNSURE_MS
+ */
+export const END_MS = 400;
+export const HOLD_MS = 2500;
+export const UNSURE_MS = 1200;
+/** At least this many frames without a hand, so one late frame can't end a word. */
+const MIN_QUIET_FRAMES = 3;
+const VISIBLE = 0.5;
 /** Words shorter than this many hand frames are treated as noise. */
 export const MIN_FRAMES = 6;
 /** How often letters are re-read while the signer is still spelling. */
@@ -19,7 +31,7 @@ const DEFAULT_ASPECT = 9 / 16;
  *   useLandmarker({ onFrame: fs.onFrame });
  *
  * While a hand is up, `live` shows the letters read so far (re-read every LIVE_INTERVAL_MS).
- * When the hand has been down for END_FRAMES frames, or on finish(), the word is read once more
+ * When the word ends (see END_MS above; times come from meta.timestamp), or on finish(), it is read once more
  * (with beam search + the language model when the registry entry has one) and
  * onWord({ text, confidence, confidences, recognizeMs, modelVersion, decoder, greedyText, handFrames })
  * is called (greedyText: the letter-by-letter reading before beam search).
@@ -27,6 +39,23 @@ const DEFAULT_ASPECT = 9 / 16;
  *
  * status: idle | loading | ready | error
  */
+const visible = (p) => Boolean(p) && Number.isFinite(p.y) && (p.visibility ?? 1) >= VISIBLE;
+
+/**
+ * Is either arm raised, from the pose? true / false, or null without a pose. A visible wrist
+ * above its elbow, or a visible wrist whose elbow is out of view (a close camera), is raised.
+ */
+export function armRaised(pose) {
+  if (!Array.isArray(pose) || pose.length < 17) return null;
+  for (const [elbow, wrist] of [[13, 15], [14, 16]]) {
+    const w = pose[wrist];
+    if (!visible(w)) continue;
+    const e = pose[elbow];
+    if (!visible(e) || w.y < e.y) return true;
+  }
+  return false;
+}
+
 export default function useFingerspellRecognizer({ model, onWord, load = loadModel } = {}) {
   const [status, setStatus] = useState(model ? "loading" : "idle");
   const [error, setError] = useState(null);
@@ -37,6 +66,7 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
   const framesRef = useRef([]);
   const handFramesRef = useRef(0);
   const quietRef = useRef(0);
+  const lastHandAtRef = useRef(0);
   const aspectRef = useRef(DEFAULT_ASPECT);
   const queueRef = useRef(Promise.resolve());
   const lastLiveRef = useRef(0);
@@ -142,17 +172,25 @@ export default function useFingerspellRecognizer({ model, onWord, load = loadMod
     (frame, meta = {}) => {
       if (!modelRef.current) return;
       if (meta.aspect > 0) aspectRef.current = meta.aspect;
+      const at = Number.isFinite(meta.timestamp) ? meta.timestamp : Date.now();
       const hand = Boolean(frame?.leftHandLandmarks || frame?.rightHandLandmarks);
       if (!hand && framesRef.current.length === 0) return;
       framesRef.current.push(frame);
       if (hand) {
         handFramesRef.current += 1;
         quietRef.current = 0;
+        lastHandAtRef.current = at;
         setSigning(true);
       } else {
         quietRef.current += 1;
+        const raised = armRaised(frame?.poseLandmarks);
+        const wait = raised === true ? HOLD_MS : raised === false ? END_MS : UNSURE_MS;
+        if (quietRef.current >= MIN_QUIET_FRAMES && at - lastHandAtRef.current >= wait) {
+          finish();
+          return;
+        }
       }
-      if (quietRef.current >= END_FRAMES || framesRef.current.length >= MAX_BUFFER) {
+      if (framesRef.current.length >= MAX_BUFFER) {
         finish();
         return;
       }
