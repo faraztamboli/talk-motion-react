@@ -39,6 +39,7 @@ const PAGES = [
   ["courses", "/courses", "tok-signer"],
   ["courses-empty", "/courses", "tok-empty"],
   ["videos", "/video-subtitles/mylibrary", "tok-signer"],
+  ["videos-empty", "/video-subtitles/mylibrary", "tok-empty"],
 ];
 const SIZES = [[1440, 900], [2576, 1363], [3800, 1363]];
 const CENTER_TOLERANCE = 24; // px between the left and right gaps

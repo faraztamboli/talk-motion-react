@@ -5,11 +5,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { normalizeRecording } from "../normalizeRecording";
 
-const api = vi.hoisted(() => ({ result: null, lastArgs: null, setPrivacy: null, del: null }));
+const api = vi.hoisted(() => ({ result: null, lastArgs: null, setPrivacy: null, del: null, byScope: null }));
 vi.mock("../recordingsApi", () => ({
   useListRecordingsQuery: (args) => {
+    // The empty My videos page also lists 4 public videos to watch.
+    if (args?.pageSize === 4) return api.byScope?.public || { data: { rows: [], total: 0 } };
     api.lastArgs = args;
-    return api.result;
+    return api.byScope ? api.byScope[args.scope] : api.result;
   },
   useSetRecordingPrivacyMutation: () => [api.setPrivacy],
   useDeleteRecordingMutation: () => [api.del],
@@ -42,13 +44,32 @@ beforeEach(() => {
 });
 
 describe("RecordingLibrary", () => {
-  it("invites a first recording when My Videos is empty", () => {
+  it("invites a first recording when My Videos is empty, with videos to watch", () => {
+    const empty = { data: { rows: [], total: 0 }, isLoading: false, isFetching: false };
+    const publicVideos = { data: { rows: [rec(7, { is_public: 1 }), rec(8, { is_public: 1 })], total: 2 }, isLoading: false, isFetching: false };
+    api.byScope = { mine: empty, public: publicVideos };
+    const { container } = renderLib("personal");
+    expect(screen.getByRole("heading", { name: "Make your first video." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /make your first recording/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /find videos to watch/i })).toBeInTheDocument();
+    // Real videos to watch, and the picture is one of them.
+    expect(screen.getByRole("heading", { name: "Videos you can watch now" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Recording 7" })).toHaveAttribute("href", "/video-subtitles/library/7");
+    expect(container.querySelector('.tm-demo img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]')).not.toBeNull();
+    // No search box and no second "Make a video" button on an empty page.
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^make a video$/i })).not.toBeInTheDocument();
+    api.byScope = null;
+  });
+
+  it("explains an empty Shared with me tab", () => {
     api.result = { data: { rows: [], total: 0 }, isLoading: false, isFetching: false };
     renderLib("personal");
-    expect(screen.getByText(/haven't made a recording yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /make your first recording/i })).toHaveAttribute("href", "/video-subtitles/designer");
-    expect(api.lastArgs).toMatchObject({ scope: "mine", page: 1, pageSize: 24 });
+    fireEvent.click(screen.getByText(/shared with me/i));
+    expect(screen.getByText("Nothing shared with you yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Find a class" })).toHaveAttribute("href", "/classrooms/find");
   });
+
 
   it("gives owners privacy, edit and delete on their own recordings", async () => {
     api.result = { data: { rows: [rec(1, { is_public: 1 }), rec(2)], total: 2 }, isLoading: false, isFetching: false };
