@@ -1,9 +1,9 @@
 /**
  * A diagnostic recording of what the fingerspelling model was given and what it read, so a
  * misreading can be replayed offline against the training pipeline
- * (server/sign_models: python -m fingerspelling.replay <file>).
+ * (a replay script run against server/sign_models).
  *
- * Only hand points and the two shoulder points are kept (no video, no face), in the same
+ * Only hand points, the shoulders, elbows and wrists are kept (no video, no face), in the same
  * convention the recognizer sees, plus each word read. The file is saved on the person's own
  * device; nothing is uploaded.
  */
@@ -13,8 +13,11 @@ export const RECORDING_FORMAT = "tm-fingerspell-recording/1";
 export const MAX_RECORDED_FRAMES = 9000;
 const LEFT_SHOULDER = 11;
 const RIGHT_SHOULDER = 12;
+/** Elbows and wrists (13-16): whether an arm is raised decides when a word ends. */
+const ARM_POINTS = [13, 14, 15, 16];
 
 const point = (p) => (p ? [p.x, p.y, p.z ?? 0] : null);
+const armPoint = (p) => (p ? [p.x, p.y, p.z ?? 0, p.visibility ?? null] : null);
 const hand = (list) => (Array.isArray(list) && list.length >= 21 ? list.slice(0, 21).map(point) : null);
 
 export function createRecorder({ maxFrames = MAX_RECORDED_FRAMES, now = () => performance.now() } = {}) {
@@ -34,6 +37,7 @@ export function createRecorder({ maxFrames = MAX_RECORDED_FRAMES, now = () => pe
         left: hand(frame?.leftHandLandmarks),
         right: hand(frame?.rightHandLandmarks),
         shoulders: pose ? [point(pose[LEFT_SHOULDER]), point(pose[RIGHT_SHOULDER])] : null,
+        arms: pose ? ARM_POINTS.map((j) => armPoint(pose[j])) : null,
       });
       if (frames.length > maxFrames) {
         const extra = frames.length - maxFrames;
