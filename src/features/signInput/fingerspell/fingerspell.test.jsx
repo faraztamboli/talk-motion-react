@@ -172,6 +172,6 @@ describe("beam search on finished words", () => {
     await waitFor(() => expect(hook.result.current.live).toBe("hb"));
     feed(noHand, END_FRAMES);
     await waitFor(() => expect(onWord).toHaveBeenCalled());
-    expect(onWord.mock.calls[0][0]).toMatchObject({ text: "hi", decoder: "beam_lm" });
+    expect(onWord.mock.calls[0][0]).toMatchObject({ text: "hi", decoder: "beam_lm", greedyText: "hb" });
   });
 });

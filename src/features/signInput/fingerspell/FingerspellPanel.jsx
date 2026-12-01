@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ReactReduxContext } from "react-redux";
 import PropTypes from "prop-types";
 import { Alert, Button, Tag, Typography } from "antd";
-import { UndoOutlined } from "@ant-design/icons";
+import { DownloadOutlined, UndoOutlined } from "@ant-design/icons";
 import { MdSend, MdVideocam, MdVideocamOff } from "react-icons/md";
 import { useTranslation } from "react-i18next";
 import LandmarkerView from "../../landmarks/LandmarkerView";
 import useLandmarker from "../../landmarks/useLandmarker";
 import useFingerspellRecognizer from "./useFingerspellRecognizer";
+import { createRecorder, downloadJson } from "./recording";
 
 /**
  * Spell words letter by letter with the on-device model. Each word (hand lowered) becomes a chip;
@@ -16,9 +18,18 @@ import useFingerspellRecognizer from "./useFingerspellRecognizer";
  * where `spelled` is what the model read before any completion was chosen.
  *
  * completeWord(letters) resolves to a list of words, or null when the language layer is off.
+ *
+ * Platform admins also get "Save recording": the hand points the model was given and what it read,
+ * saved to their own device for replaying a misreading offline (see ./recording.js).
  */
-export default function FingerspellPanel({ model, onDraft, completeWord, recognizer = useFingerspellRecognizer }) {
+export default function FingerspellPanel({ model, onDraft, completeWord, recognizer = useFingerspellRecognizer, canRecord }) {
   const { t } = useTranslation();
+  // Read without useSelector so the panel also renders outside a Redux provider.
+  const store = useContext(ReactReduxContext)?.store;
+  const recording = canRecord ?? Boolean(store?.getState()?.apiAuth?.user?.is_platform_admin);
+  const recorderRef = useRef(null);
+  if (recording && !recorderRef.current) recorderRef.current = createRecorder();
+  const [recordedSeconds, setRecordedSeconds] = useState(0);
   // The ref is the source of truth so "Done spelling" sees a word that was read a moment ago,
   // before React re-renders; state mirrors it for display.
   const [words, setWordsState] = useState([]); // { text, spelled, confidence, recognizeMs, options }
@@ -31,6 +42,7 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
   completeRef.current = completeWord;
 
   const onWord = useCallback((word) => {
+    recorderRef.current?.addWord(word);
     const entry = { text: word.text, spelled: word.text, confidence: word.confidence, recognizeMs: word.recognizeMs, modelVersion: word.modelVersion, options: [] };
     setWords((ws) => [...ws, entry]);
     const ask = completeRef.current?.(word.text);
@@ -46,7 +58,19 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
   }, [setWords]);
 
   const fs = recognizer({ model, onWord });
-  const lm = useLandmarker({ onFrame: fs.onFrame });
+  const { onFrame: recognize } = fs;
+  const onFrame = useCallback(
+    (frame, meta) => {
+      const rec = recorderRef.current;
+      if (rec) {
+        rec.addFrame(frame, meta);
+        if (rec.frameCount % 30 === 1) setRecordedSeconds(rec.seconds);
+      }
+      recognize(frame, meta);
+    },
+    [recognize]
+  );
+  const lm = useLandmarker({ onFrame });
   const { stop: stopCamera } = lm;
   const { reset } = fs;
   useEffect(
@@ -72,6 +96,16 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
       recognizeMs: ws[ws.length - 1].recognizeMs ?? null,
     });
     setWords([]);
+  };
+
+  const saveRecording = () => {
+    const rec = recorderRef.current;
+    if (!rec?.frameCount) return;
+    downloadJson(`fingerspell-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, rec.toJSON({
+      model: { id: model?.id, version: model?.version, sha256: model?.sha256, beam: model?.output?.beam ? { ...model.output.beam, lm: undefined } : null },
+      camera: { fps: lm.fps, delegate: lm.delegate ?? null },
+      userAgent: globalThis.navigator?.userAgent,
+    }));
   };
 
   const cameraOn = lm.isActive;
@@ -146,11 +180,18 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
           onClick={() => {
             setWords([]);
             fs.reset();
+            recorderRef.current?.clear();
+            setRecordedSeconds(0);
           }}
           disabled={!words.length && !fs.live}
         >
           {t("translator.clear", "Clear")}
         </Button>
+        {recording && (
+          <Button onClick={saveRecording} disabled={!recordedSeconds} icon={<DownloadOutlined aria-hidden />}>
+            {t("signInput.saveRecording", "Save recording")} ({recordedSeconds} s)
+          </Button>
+        )}
       </div>
 
       {fs.error && <Alert type="warning" showIcon closable onClose={fs.dismissError} message={fs.error} />}
@@ -168,4 +209,5 @@ FingerspellPanel.propTypes = {
   onDraft: PropTypes.func.isRequired,
   completeWord: PropTypes.func,
   recognizer: PropTypes.func,
+  canRecord: PropTypes.bool, // default: platform admins
 };
