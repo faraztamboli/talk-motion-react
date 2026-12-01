@@ -5,6 +5,7 @@
  * Server cue: { start_ms, end_ms, text }     (saveRecordingCaptions / getRecordingCaptions)
  *
  * parseCaptionFile() reads WebVTT and SubRip (.srt); cuesToVtt() / cuesToSrt() write them.
+ * parsePastedCaptions() also reads a transcript copied from YouTube's "Show transcript" panel.
  */
 import { newCueId } from "./cueOps";
 
@@ -111,6 +112,65 @@ export function detectCaptionFormat(text, filename = "") {
   if (/\d{2}:\d{2}:\d{2},\d{1,3}\s+-->/.test(head)) return "srt";
   if (/-->/.test(head)) return "vtt";
   return null;
+}
+
+/** How long a caption shows: about the time it takes to read it. */
+export function readingTimeMs(text) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(7000, Math.max(1500, 600 + words * 400));
+}
+
+// "0:04", "12:31", "1:02:03" on a line of their own, or at the start of a line before the words.
+const TRANSCRIPT_TIME = /^((?:\d{1,2}:)?\d{1,2}:\d{2})(?:\s+(.*))?$/;
+// YouTube's spoken label under each time when the panel is copied: "4 seconds", "1 minute, 2 seconds".
+const SPOKEN_TIME = /^(\d+\s+(hours?|minutes?|seconds?),?\s*)+$/i;
+// A pause longer than this before the next line ends the caption early, so text doesn't linger over music.
+const MAX_TRANSCRIPT_CUE_MS = 10000;
+
+/**
+ * Captions from a transcript copied out of YouTube's "Show transcript" panel: a time, then what
+ * was said, either on one line ("0:04 hello everyone") or on separate lines. Lines before the
+ * first time (the panel's heading) and YouTube's spoken time labels are skipped. Each caption
+ * lasts until the next one starts, or about as long as it takes to read when there is a long gap.
+ */
+export function parseTranscript(text) {
+  const lines = String(text || "")
+    .replace(/^﻿/, "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const raw = [];
+  lines.forEach((line) => {
+    const m = line.match(TRANSCRIPT_TIME);
+    if (m) {
+      raw.push({ startMs: parseTimestamp(m[1]), parts: m[2] ? [m[2]] : [] });
+    } else if (raw.length && !SPOKEN_TIME.test(line)) {
+      raw[raw.length - 1].parts.push(line);
+    }
+  });
+  const timed = raw
+    .map((r) => ({ startMs: r.startMs, text: cleanCueText(r.parts.join(" ")) }))
+    .filter((r) => Number.isFinite(r.startMs) && r.text)
+    .sort((a, b) => a.startMs - b.startMs);
+  const cues = timed.map((r, i) => {
+    const next = timed[i + 1]?.startMs;
+    const gap = next === undefined ? Infinity : next - r.startMs;
+    const endMs = gap > 0 && gap <= MAX_TRANSCRIPT_CUE_MS ? next : r.startMs + Math.min(readingTimeMs(r.text), gap > 0 ? gap : Infinity);
+    return { id: newCueId(), startMs: r.startMs, endMs, text: r.text };
+  });
+  return { cues, errors: [] };
+}
+
+/**
+ * { cues, errors, format } from pasted text: a WebVTT or SRT file's contents, or a YouTube
+ * transcript ("transcript"). format is null when no times were found.
+ */
+export function parsePastedCaptions(text) {
+  if (detectCaptionFormat(text)) return parseCaptionFile(text);
+  const parsed = parseTranscript(text);
+  if (!parsed.cues.length) return { cues: [], errors: ["No times were found in the pasted text."], format: null };
+  return { ...parsed, format: "transcript" };
 }
 
 /** { cues, errors, format } from caption file text. */

@@ -13,9 +13,10 @@ import {
   LoadingOutlined,
   MinusOutlined,
   PlusOutlined,
+  SnippetsOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { cuesToSrt, cuesToVtt, formatClock, parseCaptionFile } from "./cueFormats";
+import { cuesToSrt, cuesToVtt, formatClock, parseCaptionFile, parsePastedCaptions, readingTimeMs } from "./cueFormats";
 import { addCueAt, checkCues, cuesSignature, findCueIndexAt, mergeCues, nudgeCue, removeCue, setCueBoundary, sortCues, updateCue } from "./cueOps";
 import useAutoCaptions from "../../autoCaptions/useAutoCaptions";
 import { useDeleteCaptionsMutation, useSaveCaptionsMutation } from "../recordingsApi";
@@ -38,11 +39,7 @@ const NUDGE_MS = 100;
 export const AUTOSAVE_MS = 1200;
 const PAUSE_KEY = "tm_captions_pause_while_typing";
 
-/** How long a new caption shows: about the time it takes to read it. */
-export function readingTimeMs(text) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean).length;
-  return Math.min(7000, Math.max(1500, 600 + words * 400));
-}
+export { readingTimeMs };
 
 function download(text, filename, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -68,8 +65,8 @@ function loadPausePref() {
  * caption starts where you began typing (the video pauses while you type, if you like) and
  * lasts about as long as it takes to read. Everything saves by itself.
  *
- * Fine timing, other languages, caption files and automatic captions from an audio file are
- * under "More options".
+ * A YouTube video's own captions can be pasted in from its "Show transcript" panel. Fine timing,
+ * other languages, caption files and automatic captions from an audio file are under "More options".
  */
 export default function CaptionStudio({ recordingId, tracks, captionsAvailable, getTimeMs, playerTimeMs, playing, onSeek, onPlay, onPause, onDirtyChange, onSaveStateChange }) {
   const { t } = useTranslation();
@@ -85,6 +82,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
   const [timingOpen, setTimingOpen] = useState(null); // cue id
   const [shiftSeconds, setShiftSeconds] = useState(0);
   const [mergePrompt, setMergePrompt] = useState(null); // { incoming, source }
+  const [paste, setPaste] = useState(null); // { text, error } while the paste window is open
   const draftStart = useRef(null);
   const resumeAfter = useRef(false);
   const fileRef = useRef(null);
@@ -219,6 +217,23 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
     applyIncoming(parsed, file.name);
   };
 
+  const onPasteTranscript = () => {
+    const { cues: parsed, errors, format } = parsePastedCaptions(paste?.text || "");
+    if (!format) {
+      setPaste((p) => ({
+        ...p,
+        error: t(
+          "subtitles.captions.pasteNoTimes",
+          "No times were found. On YouTube, keep the times showing in the transcript, then copy it again."
+        ),
+      }));
+      return;
+    }
+    if (errors.length) messageApi.warning(t("subtitles.captions.skipped", "{{count}} part(s) of the file couldn't be read and were skipped.", { count: errors.length }));
+    setPaste(null);
+    applyIncoming(parsed, t("subtitles.captions.pasteSource", "the YouTube transcript"));
+  };
+
   const shiftAll = () => {
     const delta = Math.round((Number(shiftSeconds) || 0) * 1000);
     if (!delta) return;
@@ -291,6 +306,34 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
           })}
       </Modal>
 
+      <Modal
+        open={Boolean(paste)}
+        title={t("subtitles.captions.pasteTitle", "Paste the YouTube transcript")}
+        onCancel={() => setPaste(null)}
+        onOk={onPasteTranscript}
+        okText={t("subtitles.captions.pasteAdd", "Add captions")}
+        okButtonProps={{ disabled: !paste?.text?.trim() }}
+        cancelText={t("subtitles.captions.cancel", "Cancel")}
+        destroyOnClose
+      >
+        <ol className="tm-cc-paste-steps">
+          <li>{t("subtitles.captions.pasteStep1", "On YouTube, open the video and press \u201c…more\u201d under it.")}</li>
+          <li>{t("subtitles.captions.pasteStep2", "Press \u201cShow transcript\u201d. Keep the times showing.")}</li>
+          <li>{t("subtitles.captions.pasteStep3", "Select every line of the transcript, copy it, and paste it here.")}</li>
+        </ol>
+        <Input.TextArea
+          rows={10}
+          value={paste?.text || ""}
+          onChange={(e) => setPaste({ text: e.target.value, error: null })}
+          placeholder={"0:00\nHi everyone, welcome back!\n0:04\nToday we're looking at…"}
+          aria-label={t("subtitles.captions.pasteLabel", "YouTube transcript")}
+        />
+        <Typography.Paragraph type="secondary" className="tm-sub-gap">
+          {t("subtitles.captions.pasteCheck", "YouTube's automatic captions can have mistakes. Read them through afterwards.")}
+        </Typography.Paragraph>
+        {paste?.error && <Alert type="error" showIcon message={paste.error} />}
+      </Modal>
+
       <div className="tm-cc-head">
         <div>
           <Typography.Title level={4} className="tm-cc-title">
@@ -353,6 +396,9 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
         <div className="tm-takes-empty tm-cc-empty">
           <strong>{t("subtitles.captions.emptyTitle", "No captions yet")}</strong>
           <p>{t("subtitles.captions.emptyBody", "Captions help people who read rather than sign. You can skip this step.")}</p>
+          <Button icon={<SnippetsOutlined />} onClick={() => setPaste({ text: "", error: null })}>
+            {t("subtitles.captions.pasteButton", "Paste the YouTube transcript")}
+          </Button>
         </div>
       ) : (
         <ol className="tm-cc-list" aria-label={t("subtitles.captions.listLabel", "Your captions")}>
@@ -445,7 +491,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
         items={[
           {
             key: "more",
-            label: t("subtitles.captions.more", "More options: language, caption files, automatic captions"),
+            label: t("subtitles.captions.more", "More options: language, caption files, YouTube transcript, automatic captions"),
             children: (
               <div className="tm-cc-more-body">
                 <label className="tm-sub-inline">
@@ -462,6 +508,9 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                   />
                 </label>
                 <Space wrap>
+                  <Button icon={<SnippetsOutlined />} onClick={() => setPaste({ text: "", error: null })}>
+                    {t("subtitles.captions.pasteButton", "Paste the YouTube transcript")}
+                  </Button>
                   <Button icon={<ImportOutlined />} onClick={() => fileRef.current?.click()}>
                     {t("subtitles.captions.import", "Import a caption file (.vtt, .srt)")}
                   </Button>

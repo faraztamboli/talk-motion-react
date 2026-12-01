@@ -8,9 +8,12 @@ import {
   formatTimestamp,
   fromServerCues,
   parseCaptionFile,
+  parsePastedCaptions,
   parseSrt,
   parseTimestamp,
+  parseTranscript,
   parseVtt,
+  readingTimeMs,
   toServerCues,
 } from "./cueFormats";
 import {
@@ -87,6 +90,44 @@ describe("parseSrt", () => {
       { startMs: 1000, endMs: 2500, text: "Hi" },
       { startMs: 3000, endMs: 4000, text: "Top" },
     ]);
+  });
+});
+
+describe("parseTranscript (YouTube's Show transcript panel)", () => {
+  it("reads a time and its words on separate lines, skipping the heading and spoken time labels", () => {
+    const text = "Transcript\nSearch in video\n0:00\n0 seconds\nhi everyone\n0:04\n4 seconds\ntoday we're\nlooking at plants\n1:02:03\n1 hour, 2 minutes, 3 seconds\nbye";
+    const { cues, errors } = parseTranscript(text);
+    expect(errors).toEqual([]);
+    expect(strip(cues)).toEqual([
+      { startMs: 0, endMs: 4000, text: "hi everyone" },
+      { startMs: 4000, endMs: 4000 + readingTimeMs("today we're looking at plants"), text: "today we're looking at plants" },
+      { startMs: 3723000, endMs: 3723000 + readingTimeMs("bye"), text: "bye" },
+    ]);
+  });
+
+  it("reads a time and its words on one line, with Windows newlines", () => {
+    const { cues } = parseTranscript("0:01 [Music]\r\n0:03 so what is a\r\nfood chain\r\n0:06 &amp; why\r\n");
+    expect(strip(cues)).toEqual([
+      { startMs: 1000, endMs: 3000, text: "[Music]" },
+      { startMs: 3000, endMs: 6000, text: "so what is a food chain" },
+      { startMs: 6000, endMs: 6000 + readingTimeMs("& why"), text: "& why" },
+    ]);
+  });
+
+  it("ends a caption early when a long pause follows, and drops times with no words", () => {
+    const { cues } = parseTranscript("0:00\nhello\n0:30\n0:45\nagain");
+    expect(strip(cues)).toEqual([
+      { startMs: 0, endMs: readingTimeMs("hello"), text: "hello" },
+      { startMs: 45000, endMs: 45000 + readingTimeMs("again"), text: "again" },
+    ]);
+  });
+
+  it("parsePastedCaptions also takes pasted WebVTT and refuses text with no times", () => {
+    expect(parsePastedCaptions("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOne").format).toBe("vtt");
+    expect(parsePastedCaptions("0:00 hello").format).toBe("transcript");
+    const none = parsePastedCaptions("just some words");
+    expect(none.format).toBeNull();
+    expect(none.cues).toEqual([]);
   });
 });
 
