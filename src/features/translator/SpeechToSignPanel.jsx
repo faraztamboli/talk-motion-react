@@ -53,6 +53,26 @@ function StatusLine({ input, translating, playing }) {
 
 StatusLine.propTypes = { input: PropTypes.object, translating: PropTypes.bool, playing: PropTypes.bool };
 
+/** Shown when the page has been listening but has heard no voice: usually the wrong microphone. */
+export function MicWarning({ kind }) {
+  const { t } = useTranslation();
+  if (!kind) return null;
+  const message =
+    kind === "silent"
+      ? t("translator.micSilent", "We can't hear you. No sound is coming from your microphone.")
+      : t("translator.micQuiet", "We can't hear you. Your microphone is very quiet.");
+  const fix =
+    kind === "silent"
+      ? t(
+          "translator.micSilentFix",
+          "It may be the wrong microphone, such as a virtual or streaming one. Click the icon to the left of the web address to choose another, then press Speak again."
+        )
+      : t("translator.micQuietFix", "Speak closer to the microphone, or click the icon to the left of the web address to choose another one.");
+  return <Alert type="warning" showIcon className="tm-tr-alert" message={message} description={fix} />;
+}
+
+MicWarning.propTypes = { kind: PropTypes.oneOf(["silent", "quiet"]) };
+
 /**
  * Speech -> sign: the microphone, what was heard, and the signs (recorded videos or the avatar).
  * `suspended` pauses the microphone while the page's text-to-speech is talking.
@@ -232,6 +252,7 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
       </div>
 
       <StatusLine input={input} translating={translating > 0} playing={playing} />
+      <MicWarning kind={input.micWarning} />
 
       {!input.supported && (
         <Alert

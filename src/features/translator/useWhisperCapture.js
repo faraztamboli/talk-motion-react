@@ -8,6 +8,11 @@ const MAX_UTTERANCE_MS = 15000; // cut very long utterances
 const IDLE_RECYCLE_MS = 10000; // nothing said: restart the recorder, drop the audio
 const MONITOR_MS = 100;
 const MIN_BLOB_BYTES = 1000;
+// No voice this long after Speak (not counting pauses for text-to-speech): warn the user. Once a
+// voice has been heard the microphone works, so normal pauses never warn.
+export const NO_VOICE_WARN_MS = 8000;
+// Loudest level below this: no sound is arriving at all (a virtual or disconnected microphone).
+export const SILENT_RMS = 0.003;
 
 export function pickMimeType() {
   if (typeof MediaRecorder === "undefined") return null;
@@ -30,9 +35,13 @@ export const whisperSupported = () =>
  * While `suspended` (text-to-speech is talking) audio is thrown away so the translator doesn't
  * transcribe itself. start() rejects with an Error whose .code is mic-denied | mic-missing |
  * mic-failed | unsupported.
+ *
+ * `hearing` says whether the microphone seems to work: "ok", or after NO_VOICE_WARN_MS without a
+ * voice, "silent" (no sound arrives at all) or "quiet" (sound, but never loud enough for speech).
  */
 export default function useWhisperCapture({ onUtterance, suspended = false }) {
   const [active, setActive] = useState(false);
+  const [hearing, setHearingState] = useState("ok");
   const onUtteranceRef = useRef(onUtterance);
   onUtteranceRef.current = onUtterance;
   const suspendedRef = useRef(suspended);
@@ -52,7 +61,18 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
     active: false,
     mime: null,
     noise: 0.01,
+    heardVoice: false, // a voice since start(): the microphone works
+    waitedMs: 0, // time listened without a voice (pauses for text-to-speech don't count)
+    lastTickAt: 0,
+    loudest: 0,
+    hearing: "ok",
   }).current;
+
+  const setHearing = (value) => {
+    if (s.hearing === value) return;
+    s.hearing = value;
+    setHearingState(value);
+  };
 
   const rms = () => {
     if (!s.analyser) return 0;
@@ -94,6 +114,9 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
 
   const tick = () => {
     const recorder = s.recorder;
+    const tickAt = Date.now();
+    const sinceLastTick = tickAt - (s.lastTickAt || tickAt);
+    s.lastTickAt = tickAt;
     if (suspendedRef.current) {
       // TTS is speaking: drop what the mic hears; begin() waits until it's quiet again.
       if (recorder && recorder.state === "recording") {
@@ -113,8 +136,15 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
     if (level > threshold) {
       s.hadSpeech = true;
       s.lastVoiceAt = now;
+      s.heardVoice = true;
+      setHearing("ok");
     } else {
       s.noise = s.noise * 0.98 + level * 0.02; // follow the room's background level
+    }
+    if (s.analyser && !s.heardVoice) {
+      s.loudest = Math.max(s.loudest, level);
+      s.waitedMs += sinceLastTick;
+      if (s.waitedMs >= NO_VOICE_WARN_MS) setHearing(s.loudest < SILENT_RMS ? "silent" : "quiet");
     }
     const age = now - s.startedAt;
     if (s.hadSpeech) {
@@ -143,6 +173,8 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
     s.ctx = null;
     s.analyser = null;
     setActive(false);
+    s.hearing = "ok";
+    setHearingState("ok");
   }, [s]);
 
   const start = useCallback(async () => {
@@ -171,6 +203,10 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
       s.analyser = analyser;
     }
     s.noise = 0.01;
+    s.heardVoice = false;
+    s.waitedMs = 0;
+    s.lastTickAt = 0;
+    s.loudest = 0;
     s.active = true;
     setActive(true);
     begin();
@@ -179,5 +215,5 @@ export default function useWhisperCapture({ onUtterance, suspended = false }) {
 
   useEffect(() => () => release(), [release]);
 
-  return { start, stop: release, active };
+  return { start, stop: release, active, hearing };
 }

@@ -13,11 +13,11 @@ vi.mock("../signInput/useBrowserModel", () => ({
   default: () => ({ status: "server", ready: false, predict: vi.fn(), legacyInput: browserMock.legacyInput }),
 }));
 
-const whisperMock = vi.hoisted(() => ({ supported: false, onUtterance: null, start: null, stop: null }));
+const whisperMock = vi.hoisted(() => ({ supported: false, onUtterance: null, start: null, stop: null, hearing: "ok" }));
 vi.mock("./useWhisperCapture", () => ({
   default: ({ onUtterance }) => {
     whisperMock.onUtterance = onUtterance;
-    return { start: whisperMock.start, stop: whisperMock.stop, active: false };
+    return { start: whisperMock.start, stop: whisperMock.stop, active: false, hearing: whisperMock.hearing };
   },
   whisperSupported: () => whisperMock.supported,
 }));
@@ -231,6 +231,7 @@ describe("useSpeechInput", () => {
     whisperMock.supported = false;
     whisperMock.start = vi.fn(async () => {});
     whisperMock.stop = vi.fn();
+    whisperMock.hearing = "ok";
     rpcMock.hasRpc.mockReturnValue(true);
   });
   afterEach(() => {
@@ -318,6 +319,19 @@ describe("useSpeechInput", () => {
     await act(async () => result.current.start());
     await act(async () => whisperMock.onUtterance(new Blob(["y".repeat(2000)], { type: "audio/webm" })));
     await waitFor(() => expect(onFinal).toHaveBeenCalledWith("Good morning"));
+  });
+
+  it("warns when server listening hears no voice, and only then", async () => {
+    whisperMock.supported = true;
+    rpcMock.rpc.mockImplementation(async (name) => (name === "getSpeechCapabilities" ? { whisper: true } : null));
+    const { result, rerender } = renderHook(() => useSpeechInput({ onFinal: vi.fn() }));
+    await act(async () => result.current.start());
+    expect(result.current.micWarning).toBeNull();
+    whisperMock.hearing = "silent";
+    rerender();
+    expect(result.current.micWarning).toBe("silent");
+    act(() => result.current.stop());
+    expect(result.current.micWarning).toBeNull();
   });
 });
 
