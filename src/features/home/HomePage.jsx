@@ -18,7 +18,7 @@ import ErrorBoundary from "../../components/ErrorBoundary";
 import NotificationsPanel from "../../components/ui/NotificationsPanel";
 import GettingStarted, { markTried } from "./GettingStarted";
 import { WaitingBanner } from "../teach/ClassroomsPage";
-import { ContinueBanner, YourClassrooms, YourCourses, YourVideos } from "./HomePictures";
+import { ContinueBanner, OpenClassesForNewcomers, YourClassrooms, YourCourses, YourVideos } from "./HomePictures";
 import MetaDecorator from "../../components/MetaDecorator";
 import { visibleTasks } from "./tasks";
 import "./home.css";
@@ -127,6 +127,9 @@ export default function HomePage({ sm }) {
           </ErrorBoundary>
           <ErrorBoundary compact>
             <YourVideos />
+          </ErrorBoundary>
+          <ErrorBoundary compact>
+            <OpenClassesForNewcomers />
           </ErrorBoundary>
         </div>
       </div>

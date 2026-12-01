@@ -144,3 +144,20 @@
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   margin-bottom: 8px;
 }
+
+/* Someone in no classroom: the learn/teach picture cards at the top (teach/EmptyStates.jsx) */
+.tm-home-start {
+  margin-bottom: 8px;
+}
+.tm-home-start .tm-empty-lead {
+  margin-top: 0;
+}
+.tm-home-start .tm-paths {
+  margin-bottom: 24px;
+}
+.tm-home .tm-paths > .tm-path {
+  margin-top: 0; /* not ".tm-home section + section": the two cards sit side by side */
+}
+.tm-home .tm-open {
+  margin-top: 32px;
+}

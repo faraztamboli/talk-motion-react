@@ -98,14 +98,18 @@ export function OpenClasses({ title }) {
   );
 }
 
-/** My classrooms, for someone in no classroom yet. */
-export function ClassroomsEmpty() {
+/**
+ * The two ways in, side by side: "I want to learn" (a cover made from real classes' videos) and
+ * "I want to teach" (the signer-and-captions picture), each with three steps and one button.
+ * Used by the empty My classrooms page and by Home for someone in no classroom.
+ */
+export function StartPaths({ lead }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const covers = showcaseCovers(useOpenClasses());
   return (
     <>
-      <p className="tm-empty-lead">{t("teach.classrooms.emptyLead2", "You're not in any classrooms yet. Which one sounds like you?")}</p>
+      {lead && <p className="tm-empty-lead">{lead}</p>}
       <div className="tm-paths">
         <PathCard
           id="tm-path-learn"
@@ -156,6 +160,16 @@ export function ClassroomsEmpty() {
           }
         />
       </div>
+    </>
+  );
+}
+
+/** My classrooms, for someone in no classroom yet. */
+export function ClassroomsEmpty() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <StartPaths lead={t("teach.classrooms.emptyLead2", "You're not in any classrooms yet. Which one sounds like you?")} />
       <OpenClasses title={t("teach.empty.openTitle", "Classes open to join")} />
     </>
   );
