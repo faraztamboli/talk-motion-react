@@ -114,6 +114,30 @@ describe("parseTranscript (YouTube's Show transcript panel)", () => {
     ]);
   });
 
+  it("reads a transcript copied from youtube.com, where the time, its spoken label and the words are glued together", () => {
+    const text = [
+      "0:022 seconds[Intro]",
+      "0:1212 secondsYou know, Squeaks and I spend a lot of time underground.",
+      "1:051 minute, 5 secondsSnakes have a skeleton, and earthworms don’t.",
+      "4:154 minutes, 15 secondsIf there’s anything that you’d like to learn more about",
+      "1:02:031 hour, 2 minutes, 3 secondsLong video",
+    ].join("\n");
+    const { cues } = parseTranscript(text);
+    expect(cues.map((c) => [c.startMs, c.text])).toEqual([
+      [2000, "[Intro]"],
+      [12000, "You know, Squeaks and I spend a lot of time underground."],
+      [65000, "Snakes have a skeleton, and earthworms don’t."],
+      [255000, "If there’s anything that you’d like to learn more about"],
+      [3723000, "Long video"],
+    ]);
+    expect(cues[1].endMs).toBe(12000 + readingTimeMs(cues[1].text)); // the next line is 53 s later
+  });
+
+  it("keeps words that only look like a spoken time", () => {
+    const { cues } = parseTranscript("0:105 seconds later, it hatched\n0:20 3 minutes of fun");
+    expect(cues.map((c) => c.text)).toEqual(["5 seconds later, it hatched", "3 minutes of fun"]);
+  });
+
   it("ends a caption early when a long pause follows, and drops times with no words", () => {
     const { cues } = parseTranscript("0:00\nhello\n0:30\n0:45\nagain");
     expect(strip(cues)).toEqual([
