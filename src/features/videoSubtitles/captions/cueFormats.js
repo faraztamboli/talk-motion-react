@@ -120,10 +120,25 @@ export function readingTimeMs(text) {
   return Math.min(7000, Math.max(1500, 600 + words * 400));
 }
 
-// "0:04", "12:31", "1:02:03" on a line of their own, or at the start of a line before the words.
-const TRANSCRIPT_TIME = /^((?:\d{1,2}:)?\d{1,2}:\d{2})(?:\s+(.*))?$/;
-// YouTube's spoken label under each time when the panel is copied: "4 seconds", "1 minute, 2 seconds".
+// "0:04", "12:31", "1:02:03" at the start of a line: alone, before the words, or glued to them.
+const TRANSCRIPT_TIME = /^((?:\d{1,2}:)?\d{1,2}:\d{2})(.*)$/;
+// YouTube's spoken label for each time ("4 seconds", "1 minute, 2 seconds"): on a line of its own,
+// or (copied from youtube.com) glued between the time and the words: "0:022 seconds[Intro]".
 const SPOKEN_TIME = /^(\d+\s+(hours?|minutes?|seconds?),?\s*)+$/i;
+const SPOKEN_PREFIX = /^\s*((?:\d+\s*(?:hours?|minutes?|seconds?)\s*,?\s*)+)/i;
+const SPOKEN_UNIT_MS = { hour: 3600000, minute: 60000, second: 1000 };
+
+/** The words after a time, without YouTube's spoken label for that same time. */
+function wordsAfterTime(rest, startMs) {
+  const m = rest.match(SPOKEN_PREFIX);
+  if (m) {
+    let ms = 0;
+    for (const [, n, unit] of m[1].matchAll(/(\d+)\s*(hour|minute|second)s?/gi)) ms += Number(n) * SPOKEN_UNIT_MS[unit.toLowerCase()];
+    // Only the label that says this very time is dropped: "0:105 seconds later" keeps its words.
+    if (ms === startMs) return rest.slice(m[0].length).trim();
+  }
+  return rest.trim();
+}
 // A pause longer than this before the next line ends the caption early, so text doesn't linger over music.
 const MAX_TRANSCRIPT_CUE_MS = 10000;
 
@@ -144,7 +159,9 @@ export function parseTranscript(text) {
   lines.forEach((line) => {
     const m = line.match(TRANSCRIPT_TIME);
     if (m) {
-      raw.push({ startMs: parseTimestamp(m[1]), parts: m[2] ? [m[2]] : [] });
+      const startMs = parseTimestamp(m[1]);
+      const words = wordsAfterTime(m[2], startMs);
+      raw.push({ startMs, parts: words ? [words] : [] });
     } else if (raw.length && !SPOKEN_TIME.test(line)) {
       raw[raw.length - 1].parts.push(line);
     }
