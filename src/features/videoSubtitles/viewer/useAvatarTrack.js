@@ -22,10 +22,17 @@ const OVERRIDE_AFTER_MS = 1000;
 
 const keyOf = (gloss) => gloss.join(" ");
 
-/** The avatar's movements for one caption's gloss (getConceptPoses); [] when there are none. */
+/**
+ * The avatar's movements for one caption's gloss; [] when there are none. getAvatarPoses serves
+ * any signed-in viewer; older servers only have getConceptPoses, which needs a model the viewer
+ * may use. Throws when the server refuses, so the page can say so.
+ */
 export async function fetchMoves(gloss) {
-  if (!gloss?.length || !hasRpc("getConceptPoses")) return [];
-  const res = await rpc("getConceptPoses", [sessionToken(), AVATAR_MODEL_ID, gloss]);
+  if (!gloss?.length) return [];
+  let res;
+  if (hasRpc("getAvatarPoses")) res = await rpc("getAvatarPoses", [sessionToken(), gloss]);
+  else if (hasRpc("getConceptPoses")) res = await rpc("getConceptPoses", [sessionToken(), AVATAR_MODEL_ID, gloss]);
+  else throw new Error("This server can't show the avatar yet.");
   return Array.isArray(res?.items) ? res.items : [];
 }
 
@@ -50,6 +57,7 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
   const movesRef = useRef(new Map()); // gloss key -> movements
   const [, setLoaded] = useState(0); // re-renders as movements arrive
   const [waiting, setWaiting] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const waitingRef = useRef({ reason: null, since: 0 });
   const lastCueRef = useRef(-1);
   const lastMsRef = useRef(null);
@@ -94,8 +102,9 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
         let items = [];
         try {
           items = await loadMoves(gloss);
-        } catch {
-          items = []; // signed as nothing rather than holding the video
+        } catch (err) {
+          items = []; // signed as nothing rather than holding the video, but say so
+          if (!cancelled) setLoadError(err?.message || "The avatar's signs couldn't be loaded.");
         }
         if (cancelled) return;
         movesRef.current.set(keyOf(gloss), items);
@@ -179,5 +188,5 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
 
   const loaded = [...glossKeys.keys()].filter((k) => movesRef.current.has(k)).length;
 
-  return { avatar, waiting, speed, loaded, toLoad: glossKeys.size, aheadReady };
+  return { avatar, waiting, speed, loaded, toLoad: glossKeys.size, aheadReady, loadError };
 }

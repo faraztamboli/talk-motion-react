@@ -171,6 +171,16 @@ describe("useAvatarTrack", () => {
     expect(queue.stopped).toBe(2);
   });
 
+  it("reports when the server refuses the avatar's signs, and still lets the video play", async () => {
+    loadMoves = vi.fn(async () => {
+      throw new Error("Sorry, you can't use this model!");
+    });
+    const { result } = start({ loadMoves });
+    await act(async () => {});
+    expect(result.current.loadError).toMatch(/can't use this model/);
+    expect(result.current.aheadReady).toBe(true); // nothing to wait for
+  });
+
   it("does nothing while the avatar isn't chosen", async () => {
     const { rerender } = start({ enabled: false });
     await act(async () => {});

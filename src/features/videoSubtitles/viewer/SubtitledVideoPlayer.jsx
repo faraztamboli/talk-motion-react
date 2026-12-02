@@ -337,6 +337,15 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
           >
             {t("subtitles.viewer.keepUp", "Pause the video when the avatar needs to catch up")}
           </Checkbox>
+          {avatarRun.loadError && (
+            <Alert
+              className="tm-sub-gap"
+              type="warning"
+              showIcon
+              message={t("subtitles.viewer.avatarLoadFailed", "The avatar couldn't load some of its signs, so it may skip parts of the video.")}
+              description={avatarRun.loadError}
+            />
+          )}
           <Alert
             className="tm-sub-gap"
             type="info"
