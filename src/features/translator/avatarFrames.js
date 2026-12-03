@@ -225,14 +225,15 @@ export function prepareFrames(item, { trimStart = false } = {}) {
 
 /**
  * The frames to play for one item, in viewer orientation, blended in from `fromFrame` (where
- * the avatar is now) so consecutive signs flow instead of jumping.
+ * the avatar is now) so consecutive signs flow instead of jumping. `transitionFrames` is how many
+ * blended frames lead in (fewer between the letters of a fingerspelled word).
  */
-export function framesForItem(item, fromFrame) {
+export function framesForItem(item, fromFrame, { transitionFrames = TRANSITION_FRAMES } = {}) {
   const frames = prepareFrames(item, { trimStart: Boolean(fromFrame) });
   if (!frames.length || !fromFrame) return frames;
   const transition = [];
-  for (let i = 1; i <= TRANSITION_FRAMES; i++) {
-    transition.push(lerpFrame(fromFrame, frames[0], i / (TRANSITION_FRAMES + 1)));
+  for (let i = 1; i <= transitionFrames; i++) {
+    transition.push(lerpFrame(fromFrame, frames[0], i / (transitionFrames + 1)));
   }
   return [...transition, ...frames];
 }

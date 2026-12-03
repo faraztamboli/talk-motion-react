@@ -5,6 +5,17 @@ import { framesForItem, lerpFrame } from "./avatarFrames";
 export const HOLD_MS = 800;
 
 /**
+ * Fingerspelling runs at a fluent signer's pace, about 3.5 letters a second: a letter's frames play
+ * at LETTER_FPS, and the letters of one word blend into each other in LETTER_TRANSITION_FRAMES
+ * (about 0.27 s a letter; it was 0.8 s). The rig settles a handshape in ~80 ms, well inside that.
+ */
+export const LETTER_FPS = 30;
+export const LETTER_TRANSITION_FRAMES = 2;
+
+/** Frames per second an item plays at (before the speed setting). */
+export const itemFps = (item) => (item?.fingerspelled ? LETTER_FPS : Math.max(5, Math.min(30, Number(item?.fps) || 15)));
+
+/**
  * Plays avatar pose items one after another, with short blends between signs.
  * Items: { label, frames, fps, mirrored } (getConceptPoses). `frame` is the frame to draw, in
  * viewer orientation; `label` is the word being signed.
@@ -31,6 +42,7 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
   const clockRef = useRef({ current: null, next: null, at: 0, ms: 1, endedAt: 0 });
   // Frames of the current sign still to show, and its frame rate (for backlogMs)
   const leftRef = useRef({ frames: 0, fps: 15 });
+  const lastItemRef = useRef(null); // the item played last, to blend letters of one word quickly
 
   const playNext = useCallback(() => {
     const item = queueRef.current.shift();
@@ -48,8 +60,11 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
     // Once the avatar has relaxed, the next sentence starts from rest, not from the last sign
     const { endedAt } = clockRef.current;
     if (endedAt && performance.now() - endedAt > HOLD_MS) lastFrameRef.current = null;
-    const frames = framesForItem(item, lastFrameRef.current);
-    const fps = Math.max(5, Math.min(30, Number(item.fps) || 15));
+    const prev = lastItemRef.current;
+    const nextLetter = item.fingerspelled && prev?.fingerspelled && prev.word === item.word;
+    lastItemRef.current = item;
+    const frames = framesForItem(item, lastFrameRef.current, nextLetter ? { transitionFrames: LETTER_TRANSITION_FRAMES } : undefined);
+    const fps = itemFps(item);
     let index = 0;
     const step = () => {
       if (index >= frames.length) {
@@ -83,6 +98,7 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
     timerRef.current = null;
     playingRef.current = false;
     lastFrameRef.current = null;
+    lastItemRef.current = null;
     leftRef.current = { frames: 0, fps: 15 };
     clockRef.current = { current: null, next: null, at: 0, ms: 1, endedAt: 0 };
     setPlaying(false);
@@ -101,9 +117,8 @@ export default function useAvatarQueue({ speed = 1 } = {}) {
 
   const backlogMs = useCallback(() => {
     const speed = speedRef.current || 1;
-    const clipFps = (i) => Math.max(5, Math.min(30, Number(i.fps) || 15));
     const current = (leftRef.current.frames * 1000) / (leftRef.current.fps * speed);
-    return queueRef.current.reduce((ms, i) => ms + (i.frames.length * 1000) / (clipFps(i) * speed), current);
+    return queueRef.current.reduce((ms, i) => ms + (i.frames.length * 1000) / (itemFps(i) * speed), current);
   }, []);
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
