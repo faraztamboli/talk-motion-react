@@ -5,11 +5,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { normalizeRecording } from "../normalizeRecording";
 
-const api = vi.hoisted(() => ({ result: null, lastArgs: null, setPrivacy: null, del: null, byScope: null }));
+const api = vi.hoisted(() => ({ result: null, lastArgs: null, setPrivacy: null, del: null, byScope: null, picks: null }));
 vi.mock("../recordingsApi", () => ({
   useListRecordingsQuery: (args) => {
     // The empty My videos page also lists 4 public videos to watch.
-    if (args?.pageSize === 4) return api.byScope?.public || { data: { rows: [], total: 0 } };
+    if (args?.pageSize === 4) return api.byScope?.public || api.picks || { data: { rows: [], total: 0 } };
     api.lastArgs = args;
     return api.byScope ? api.byScope[args.scope] : api.result;
   },
@@ -108,6 +108,43 @@ describe("RecordingLibrary", () => {
     fireEvent.change(screen.getByLabelText(/search by title/i), { target: { value: "story" } });
     fireEvent.click(screen.getByRole("button", { name: /search/i }));
     expect(api.lastArgs).toMatchObject({ search: "story", page: 1 });
+  });
+
+  it("helps when a search in Find videos finds nothing", () => {
+    api.byScope = null;
+    api.picks = { data: { rows: [rec(7, { is_public: 1 })], total: 1 }, isLoading: false, isFetching: false };
+    api.result = { data: { rows: [], total: 0 }, isLoading: false, isFetching: false };
+    renderLib("public");
+    fireEvent.change(screen.getByLabelText(/search by title/i), { target: { value: "zebra" } });
+    fireEvent.click(screen.getByRole("button", { name: /search/i }));
+    expect(screen.getByRole("heading", { name: "Nothing matches “zebra”." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /make a video about it/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Or try one of these" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Recording 7" })).toHaveAttribute("href", "/video-subtitles/library/7");
+    fireEvent.click(screen.getByRole("button", { name: "Show all videos" }));
+    expect(api.lastArgs).toMatchObject({ search: "", page: 1 });
+    expect(screen.getByLabelText(/search by title/i)).toHaveValue("");
+    api.picks = null;
+  });
+
+  it("invites the first public video when the library is empty", () => {
+    api.result = { data: { rows: [], total: 0 }, isLoading: false, isFetching: false };
+    renderLib("public");
+    expect(screen.getByRole("heading", { name: "No public videos yet." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /make a video/i })).toBeInTheDocument();
+  });
+
+  it("offers the way back when a search in My videos finds nothing", () => {
+    api.result = { data: { rows: [rec(1)], total: 1 }, isLoading: false, isFetching: false };
+    const view = renderLib("personal");
+    fireEvent.change(screen.getByLabelText(/search by title/i), { target: { value: "zebra" } });
+    api.result = { data: { rows: [], total: 0 }, isLoading: false, isFetching: false }; // what the search returns
+    fireEvent.click(screen.getByRole("button", { name: /search/i }));
+    expect(screen.getByRole("heading", { name: "Nothing matches “zebra”." })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /make a video about it/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all my videos" }));
+    expect(api.lastArgs).toMatchObject({ scope: "mine", search: "" });
+    view.unmount();
   });
 
   it("falls back to a placeholder when a thumbnail fails, and never crashes on odd rows", () => {

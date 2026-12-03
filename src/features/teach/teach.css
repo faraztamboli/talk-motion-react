@@ -1867,3 +1867,44 @@ a.tm-card--pictured:hover {
   font-weight: 600;
   padding: 8px 0;
 }
+
+/* A search with no results, or an empty public library (library/MyVideosEmpty.jsx) */
+.tm-nomatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 24px 36px;
+  margin: 8px 0 28px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 24px;
+}
+.tm-nomatch__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 28px;
+}
+.tm-nomatch__title {
+  margin: 6px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+.tm-nomatch__text {
+  margin: 0;
+  max-width: 460px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+.tm-nomatch .tm-hero__actions {
+  justify-content: center;
+}
