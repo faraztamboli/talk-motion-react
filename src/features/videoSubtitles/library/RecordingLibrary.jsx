@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
-import { Button, Empty, Input, Pagination, Result, Segmented, Skeleton, Typography, message } from "antd";
+import { Button, Input, Pagination, Result, Segmented, Skeleton, Typography, message } from "antd";
 import { PlayCircleOutlined, PlusOutlined, SearchOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import RecordingCard from "./RecordingCard";
-import MyVideosEmpty, { SharedEmpty } from "./MyVideosEmpty";
+import MyVideosEmpty, { NoMatch, PublicEmpty, SharedEmpty } from "./MyVideosEmpty";
 import { useDeleteRecordingMutation, useListRecordingsQuery, useSetRecordingPrivacyMutation } from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
@@ -64,6 +64,7 @@ export default function RecordingLibrary({ mode }) {
   const [messageApi, contextHolder] = message.useMessage();
   const [scope, setScope] = useState(mode === "public" ? "public" : "mine");
   const [search, setSearch] = useState("");
+  const [searchText, setSearchText] = useState(""); // what is typed in the box; `search` is what was searched
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState({}); // id -> "privacy" | "delete"
   const { data, error, isFetching, isLoading, refetch } = useListRecordingsQuery({ scope, search, page, pageSize: PAGE_SIZE });
@@ -117,6 +118,12 @@ export default function RecordingLibrary({ mode }) {
   const emptyPersonal = mode !== "public" && !isLoading && !error && !rows.length && !search;
   const emptyMine = emptyPersonal && scope === "mine";
 
+  const clearSearch = () => {
+    setSearchText("");
+    setSearch("");
+    setPage(1);
+  };
+
   let body;
   if (isLoading) {
     body = (
@@ -142,27 +149,9 @@ export default function RecordingLibrary({ mode }) {
   } else if (emptyPersonal) {
     body = scope === "mine" ? <MyVideosEmpty /> : <SharedEmpty />;
   } else if (!rows.length) {
-    body = (
-      <Empty
-        description={
-          search
-            ? t("subtitles.library.noMatch", "Nothing matches “{{search}}”.", { search })
-            : scope === "mine"
-            ? t("subtitles.library.emptyMine", "You haven't made a recording yet.")
-            : scope === "shared"
-            ? t("subtitles.library.emptyShared", "Nothing has been shared with you yet.")
-            : t("subtitles.library.emptyPublic", "No public recordings yet.")
-        }
-      >
-        {scope === "mine" && !search && (
-          <Link to="/video-subtitles/designer">
-            <Button type="primary" icon={<PlusOutlined />}>
-              {t("subtitles.library.createFirst", "Make your first recording")}
-            </Button>
-          </Link>
-        )}
-      </Empty>
-    );
+    // An empty My videos without a search is handled above, so this is a search with no results,
+    // or a public library with no videos at all.
+    body = search ? <NoMatch search={search} onClear={clearSearch} mine={mode !== "public"} /> : <PublicEmpty />;
   } else {
     body = (
       <>
@@ -226,6 +215,11 @@ export default function RecordingLibrary({ mode }) {
             placeholder={t("subtitles.library.search", "Search by title")}
             allowClear
             enterButton
+            value={searchText}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              if (!e.target.value) clearSearch(); // the clear (x) button
+            }}
             loading={isFetching && Boolean(search)}
             onSearch={(value) => {
               setSearch(value.trim());
