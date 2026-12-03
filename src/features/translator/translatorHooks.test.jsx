@@ -26,7 +26,7 @@ import useSignRecognizer from "../signInput/useSignRecognizer";
 import useSpeechInput from "./useSpeechInput";
 import useSignVideoQueue from "./useSignVideoQueue";
 import useSpeechOutput from "./useSpeechOutput";
-import useAvatarQueue, { HOLD_MS } from "./useAvatarQueue";
+import useAvatarQueue, { HOLD_MS, LETTER_FPS, itemFps } from "./useAvatarQueue";
 import { fetchPoses } from "./avatarPoses";
 
 const hand = (x, y = 0.5) => ({ rightHandLandmarks: [{ x, y, z: 0 }] });
@@ -480,6 +480,28 @@ describe("useAvatarQueue", () => {
     expect(result.current.sample(now + HOLD_MS + 1)).toBeNull();
     act(() => result.current.stop());
     expect(result.current.sample(now)).toBeNull();
+  });
+
+  it("fingerspells at a fluent pace: letters of one word take about a quarter of a second each", () => {
+    vi.useFakeTimers();
+    const clip = (word, fingerspelled) => ({ word, label: word, fps: 15, fingerspelled, frames: Array.from({ length: 6 }, (_, i) => frame(0.1 + i / 20)) });
+    const timeToFinish = (items) => {
+      const { result, unmount } = renderHook(() => useAvatarQueue());
+      act(() => result.current.enqueue(items));
+      let ms = 0;
+      while (result.current.playing && ms < 20000) {
+        act(() => vi.advanceTimersByTime(10));
+        ms += 10;
+      }
+      unmount();
+      return ms;
+    };
+    const spelled = timeToFinish(["c", "a", "t"].map(() => clip("cat", true)));
+    const asWords = timeToFinish(["c", "a", "t"].map((w) => clip(w, false)));
+    expect(spelled).toBeLessThan(900); // ~0.2 s + 2 x ~0.27 s
+    expect(asWords).toBeGreaterThan(spelled * 2); // signs at their own 15 fps with full blends
+    expect(itemFps({ fingerspelled: true, fps: 15 })).toBe(LETTER_FPS);
+    expect(itemFps({ fps: 50 })).toBe(30);
   });
 
   it("says how long it still has to sign, at the current speed", () => {
