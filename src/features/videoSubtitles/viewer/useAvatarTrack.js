@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useAvatarQueue from "../../translator/useAvatarQueue";
+import { movesForGloss } from "./avatarPoseBook";
 import { hasRpc, rpc, sessionToken } from "../../../api/rpc";
 import {
   AVATAR_MODEL_ID,
@@ -23,7 +24,13 @@ const OVERRIDE_AFTER_MS = 1000;
 const keyOf = (gloss) => gloss.join(" ");
 
 /**
- * The avatar's movements for one caption's gloss; [] when there are none. getAvatarPoses serves
+ * The avatar's movements for one caption's gloss, from the pose file the page downloads once
+ * (avatarPoseBook.js); asks the server only if that file can't be loaded.
+ */
+export const loadMovesDefault = (gloss) => movesForGloss(gloss, { askServer: fetchMoves });
+
+/**
+ * Asking the server for the movements of one caption's gloss; [] when there are none. getAvatarPoses serves
  * any signed-in viewer; older servers only have getConceptPoses, which needs a model the viewer
  * may use. Throws when the server refuses, so the page can say so.
  */
@@ -49,7 +56,7 @@ export async function fetchMoves(gloss) {
  *
  * waiting: null, "loading" or "catching-up" while the page holds the video for the avatar.
  */
-export default function useAvatarTrack({ cues, enabled, time, playing, playerRef, keepUp, loadMoves = fetchMoves }) {
+export default function useAvatarTrack({ cues, enabled, time, playing, playerRef, keepUp, loadMoves = loadMovesDefault }) {
   const [speed, setSpeed] = useState(1);
   const speedRef = useRef(1);
   speedRef.current = speed;
