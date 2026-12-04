@@ -1,18 +1,18 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import "../videoSubtitles/testI18n";
 
-const server = vi.hoisted(() => ({ replies: {}, calls: [] }));
+const server = vi.hoisted(() => ({ replies: {}, calls: [], ready: true }));
 vi.mock("../../api/rpc", async () => {
   const actual = await vi.importActual("../../api/rpc");
   return {
     ...actual,
     sessionToken: () => "tok",
-    hasRpc: () => true,
+    hasRpc: () => server.ready,
     rpc: vi.fn(async (name, args) => {
       server.calls.push({ name, args });
       const reply = server.replies[name];
@@ -32,6 +32,7 @@ vi.mock("./BoardAvatar", () => ({ default: () => <div data-testid="board-avatar"
 
 import { classicApi } from "../../app/classicApi";
 import SignBoardPage from "./SignBoardPage";
+import useSignBoardRole from "./useSignBoardRole";
 import {
   excerpt,
   filterRows,
@@ -142,6 +143,41 @@ const BOARD = (role = "expert", rows = null) => ({
 beforeEach(() => {
   server.replies = { getSignBoard: BOARD() };
   server.calls = [];
+  server.ready = true;
+});
+
+describe("the menu entry", () => {
+  const storeWith = (isLoggedIn) =>
+    configureStore({
+      reducer: { [classicApi.reducerPath]: classicApi.reducer, login: () => ({ isLoggedIn }) },
+      middleware: (gdm) => gdm({ serializableCheck: false, immutableCheck: false }).concat(classicApi.middleware),
+    });
+  const hook = (store) => renderHook(() => useSignBoardRole(), { wrapper: ({ children }) => <Provider store={store}>{children}</Provider> });
+
+  it("asks nothing while signed out", async () => {
+    const { result } = hook(storeWith(false));
+    await act(async () => {});
+    expect(result.current).toBeNull();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("asks again when the server wasn't connected yet, instead of deciding 'not a member'", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.ready = false;
+      server.replies.getSignBoardAccess = { ok: true, role: "expert" };
+      const { result } = hook(storeWith(true));
+      await act(async () => {});
+      expect(result.current).toBeNull();
+      server.ready = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(16000);
+      });
+      await waitFor(() => expect(result.current).toBe("expert"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("Signs to record", () => {
