@@ -13,6 +13,7 @@ export const PREF_KEYS = {
   avatarCharacter: "tm_translator_avatar_character",
   avatarLooks: "tm_translator_avatar_looks",
   avatarSkeleton: "tm_translator_avatar_skeleton",
+  signSet: "tm_avatar_sign_set",
 };
 
 export function readPref(name, fallback) {

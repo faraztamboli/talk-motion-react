@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import useSignerSync from "./useSignerSync";
 import useAvatarTrack from "./useAvatarTrack";
 import AvatarOverlay from "./AvatarOverlay";
+import SignSetPicker from "../../translator/avatar/SignSetPicker";
+import { isExperimentalSet, useSignSet } from "../../translator/avatar/signSets";
 import { avatarTrackUsable, signingSources } from "./avatarTrack";
 import { findCueIndexAt } from "../captions/cueOps";
 
@@ -92,6 +94,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     writePref(SOURCE_KEY, next);
   };
   const [keepUp, setKeepUp] = useState(() => readPref(KEEP_UP_KEY, "1") !== "0");
+  const [signSet, setSignSet] = useSignSet();
   const signerOn = source === "signer";
   const avatarOn = source === "avatar";
   const sync = useSignerSync({ videoId, shots: signerOn ? shots : NO_SHOTS });
@@ -102,6 +105,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     playing: sync.playing,
     playerRef: sync.player,
     keepUp,
+    signSet,
   });
   const [layout, setLayout] = useState(loadLayout);
   const [fullscreen, setFullscreen] = useState(false);
@@ -207,7 +211,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
             role="group"
             aria-label={t("subtitles.viewer.avatarGroup", "Signing avatar, made by computer from the captions (drag to move)")}
           >
-            <AvatarOverlay avatar={avatarRun.avatar} waiting={avatarRun.waiting} />
+            <AvatarOverlay avatar={avatarRun.avatar} waiting={avatarRun.waiting} experimental={isExperimentalSet(signSet)} />
           </div>
         )}
         <video ref={sync.prefetchRef} muted preload="auto" className="tm-viewer-prefetch" aria-hidden />
@@ -328,6 +332,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
 
       {avatarOn && (
         <div className="tm-viewer-avatar-notes">
+          <SignSetPicker value={signSet} onChange={setSignSet} />
           <Checkbox
             checked={keepUp}
             onChange={(e) => {

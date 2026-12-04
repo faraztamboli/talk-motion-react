@@ -14,7 +14,7 @@ const CharacterStage = lazy(() => import("../../translator/avatar/CharacterStage
  * "Avatar": computer-made signing is never presented as a person. Uses the character the viewer
  * chose on the Translate page.
  */
-export default function AvatarOverlay({ avatar, waiting }) {
+export default function AvatarOverlay({ avatar, waiting, experimental = false }) {
   const { t } = useTranslation();
   const { character, look } = useAvatarLook();
   const wireframe = character.kind === "wireframe";
@@ -35,7 +35,9 @@ export default function AvatarOverlay({ avatar, waiting }) {
           )}
         </Suspense>
       </ErrorBoundary>
-      <span className="tm-viewer-avatar-tag">{t("subtitles.viewer.avatarTag", "Avatar")}</span>
+      <span className="tm-viewer-avatar-tag">
+        {experimental ? t("subtitles.viewer.avatarTagExperimental", "Avatar · experimental signs") : t("subtitles.viewer.avatarTag", "Avatar")}
+      </span>
       {avatar.label && (
         <span className="tm-viewer-avatar-word" aria-hidden>
           {avatar.label}
@@ -55,4 +57,5 @@ export default function AvatarOverlay({ avatar, waiting }) {
 AvatarOverlay.propTypes = {
   avatar: PropTypes.shape({ frame: PropTypes.object, sample: PropTypes.func, label: PropTypes.string }).isRequired,
   waiting: PropTypes.oneOf([null, "loading", "catching-up"]),
+  experimental: PropTypes.bool,
 };

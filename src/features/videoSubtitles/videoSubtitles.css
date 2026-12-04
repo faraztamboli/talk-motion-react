@@ -758,6 +758,8 @@
 }
 .tm-viewer-avatar-notes {
   margin-top: 8px;
+  display: grid;
+  gap: 8px;
 }
 .tm-viewer-switch {
   display: inline-flex;

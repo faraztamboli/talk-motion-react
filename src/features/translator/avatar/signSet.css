@@ -1,0 +1,16 @@
+/* Which signs the avatar uses (TalkMotion, or an experimental set) */
+.tm-sign-set {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tm-sign-set-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tm-sign-set-label {
+  font-weight: 600;
+  margin-right: 2px;
+}

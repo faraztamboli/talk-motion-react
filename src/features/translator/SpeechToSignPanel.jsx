@@ -11,6 +11,7 @@ import { buildPlaylist } from "./playlist";
 import { fetchPoses } from "./avatarPoses";
 import SignVideoPlayer from "./SignVideoPlayer";
 import AvatarPlayer from "./AvatarPlayer";
+import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "./avatar/signSets";
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
 import { readPref, writePref } from "./prefs";
 
@@ -90,6 +91,9 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
 
   const queue = useSignVideoQueue();
   const avatar = useAvatarQueue();
+  const [signSet, setSignSet] = useSignSet();
+  const signSetRef = useRef(signSet);
+  signSetRef.current = signSet;
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const modelIdRef = useRef(modelId);
@@ -122,10 +126,15 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
       if (modeRef.current === "avatar") {
         const collected = [];
         setMissing([]);
+        // An experimental sign set: its signs for this sentence are loaded first, then swapped in.
+        const set = signSetRef.current;
+        if (isExperimentalSet(set)) await prepareSignSet(set, gloss);
+        if (cancelled()) return;
         await fetchPoses(
           model,
           gloss,
-          (items, miss) => {
+          (serverItems, miss) => {
+            const items = applySignSet(serverItems, set);
             collected.push(...items);
             avatar.enqueue(items);
             if (miss.length) setMissing((m) => [...m, ...miss]);
@@ -211,7 +220,14 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
       </header>
 
       {mode === "avatar" ? (
-        <AvatarPlayer avatar={avatar} onReplay={replayAvatar} canReplay={lastPosesRef.current.length > 0} placeholder={placeholder} />
+        <AvatarPlayer
+          avatar={avatar}
+          onReplay={replayAvatar}
+          canReplay={lastPosesRef.current.length > 0}
+          placeholder={placeholder}
+          signSet={signSet}
+          onSignSet={setSignSet}
+        />
       ) : (
         <SignVideoPlayer queue={queue} placeholder={placeholder} />
       )}

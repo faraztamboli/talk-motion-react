@@ -284,6 +284,21 @@ describe("SubtitledVideoPlayer with the avatar", () => {
     expect(localStorage.getItem("tm_avatar_keep_up")).toBe("0");
   });
 
+  it("lets the viewer pick experimental signs, with a warning and the credit", () => {
+    localStorage.setItem("tm_avatar_sign_set", "phone");
+    render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={[]} avatarTrack={TRACK} />);
+    expect(screen.getByRole("combobox", { name: /which signs the avatar uses/i })).toBeInTheDocument();
+    expect(screen.getByText(/not yet checked by a Deaf signer/i)).toBeInTheDocument();
+    expect(screen.getByText(/PopSign ASL v1.0 .* CC BY 4.0/i)).toBeInTheDocument();
+    localStorage.removeItem("tm_avatar_sign_set");
+  });
+
+  it("uses TalkMotion signs by default, without a warning", () => {
+    render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={[]} avatarTrack={TRACK} />);
+    expect(screen.getByText("TalkMotion signs")).toBeInTheDocument();
+    expect(screen.queryByText(/not yet checked by a Deaf signer/i)).not.toBeInTheDocument();
+  });
+
   it("leaves everything as before when the avatar can't sign the captions", () => {
     localStorage.setItem("tm_signing_source", "off");
     const { container } = render(

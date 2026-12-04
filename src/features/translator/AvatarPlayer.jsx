@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import { useFullscreen } from "./SignVideoPlayer";
 import CharacterPicker from "./avatar/CharacterPicker";
+import SignSetPicker from "./avatar/SignSetPicker";
 import useAvatarLook from "./avatar/useAvatarLook";
 
 // three.js lives in this chunk; it loads only when someone picks the avatar.
@@ -13,7 +14,7 @@ const AvatarStage = lazy(() => import("./AvatarStage"));
 const CharacterStage = lazy(() => import("./avatar/CharacterStage"));
 
 /** The signing avatar (useAvatarQueue) with stop, replay and full screen. */
-export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder }) {
+export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder, signSet, onSignSet }) {
   const { t } = useTranslation();
   const stageRef = useRef(null);
   const fs = useFullscreen(stageRef);
@@ -73,6 +74,7 @@ export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder 
         onReset={resetLook}
         onSkeleton={setSkeleton}
       />
+      {onSignSet && <SignSetPicker value={signSet} onChange={onSignSet} />}
       {avatar.label && (
         <p className="tm-tr-muted" aria-live="polite">
           {t("translator.nowSigning", "Signing")}: <strong>{avatar.label}</strong>
@@ -87,4 +89,6 @@ AvatarPlayer.propTypes = {
   onReplay: PropTypes.func,
   canReplay: PropTypes.bool,
   placeholder: PropTypes.node,
+  signSet: PropTypes.string,
+  onSignSet: PropTypes.func,
 };
