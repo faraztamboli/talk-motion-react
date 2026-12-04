@@ -25,10 +25,11 @@ async function boardCall(fn, args = [], { timeoutMs } = {}) {
 export const signBoardApi = classicApi.enhanceEndpoints({ addTagTypes: [BOARD, MEMBERS] }).injectEndpoints({
   endpoints: (build) => ({
     getSignBoardAccess: build.query({
+      // Not connected yet is "ask again", not "not a member" (see useSignBoardRole).
       queryFn: async () => {
-        if (!hasRpc("getSignBoardAccess")) return { data: { role: null } };
+        if (!hasRpc("getSignBoardAccess")) return { error: { code: "not_ready", message: "Not connected yet" } };
         const res = await boardCall("getSignBoardAccess");
-        return res.error ? { data: { role: null } } : { data: { role: res.data.role || null } };
+        return res.error ? res : { data: { role: res.data.role || null } };
       },
       providesTags: [BOARD],
     }),

@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { buildSidebarItems, accountFlags, collapsedSidebarItems, selectedSidebarKey, withCounts } from "../../data/sidebarNav";
 import useWaitingRequests from "../../features/teach/useWaitingRequests";
-import { useGetSignBoardAccessQuery } from "../../features/signBoard/signBoardApi";
+import useSignBoardRole from "../../features/signBoard/useSignBoardRole";
 import { useFlags } from "../../hooks/useFlag";
 import logoImg from "../../media/images/logo.png";
 import logoSmall from "../../media/images/logo-small.png";
@@ -18,7 +18,7 @@ const Sidebar = (props) => {
   const location = useLocation();
   const apiUser = useSelector((state) => state.apiAuth?.user);
   const waiting = useWaitingRequests().length;
-  const signBoard = Boolean(useGetSignBoardAccessQuery().data?.role);
+  const signBoard = Boolean(useSignBoardRole());
   const items = useMemo(
     () => withCounts(buildSidebarItems({ ...flags, ...accountFlags(apiUser), sign_board: signBoard }), { "/classrooms": waiting }),
     [flags, apiUser, waiting, signBoard]
