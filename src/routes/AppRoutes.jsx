@@ -91,6 +91,7 @@ const GuestConversationPage = React.lazy(() =>
   import("../features/conversation/pages/GuestConversationPage")
 );
 const HomePage = React.lazy(() => import("../features/home/HomePage"));
+const SignBoardPage = React.lazy(() => import("../features/signBoard/SignBoardPage"));
 
 function AppRoutes(props) {
   const { sm, md, collapsedWidth } = props;
@@ -422,6 +423,18 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <LearnPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* "Signs to record": sign experts record the words the avatar spells (classic session). */}
+      <Route path="/signs-to-record" element={<PrivateRoute />}>
+        <Route
+          path="/signs-to-record"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <SignBoardPage />
             </React.Suspense>
           }
         />

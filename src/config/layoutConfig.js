@@ -28,6 +28,8 @@ const noAuthLayoutPages = [
   "learn",
   "locations",
   "admin",
+  // Sign experts record the words the avatar spells.
+  "signs-to-record",
 ];
 
 // First path segments of pages that work without the RemotePy socket (they use the

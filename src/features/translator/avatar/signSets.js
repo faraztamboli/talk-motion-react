@@ -70,13 +70,13 @@ export function loadSetIndex(setId, { fetchImpl = (...a) => fetch(...a) } = {}) 
 export const setSign = (setId, key) => signs.get(`${setId}|${key}`);
 
 /** The keys a gloss may need from a set: each word, and every letter or digit it could be spelled with. */
-export function neededKeys(gloss) {
+export function neededKeys(gloss, { letters = true } = {}) {
   const keys = new Set();
   for (const word of gloss || []) {
     const concept = sanitizeConcept(word);
     if (!concept) continue;
     keys.add(conceptKey(concept));
-    for (const c of concept) if (/[a-z0-9]/.test(c)) keys.add(c);
+    if (letters) for (const c of concept) if (/[a-z0-9]/.test(c)) keys.add(c);
   }
   return [...keys];
 }
@@ -85,11 +85,11 @@ export function neededKeys(gloss) {
  * Load the signs of `setId` that a gloss can use, a few at a time. A sign another caption is already
  * downloading is waited for, not fetched twice.
  */
-export async function prepareSignSet(setId, gloss, { fetchImpl = (...a) => fetch(...a), gunzip } = {}) {
+export async function prepareSignSet(setId, gloss, { fetchImpl = (...a) => fetch(...a), gunzip, letters = true } = {}) {
   const set = setById(setId);
   if (!set?.experimental) return;
   const index = await loadSetIndex(setId, { fetchImpl });
-  const ids = neededKeys(gloss)
+  const ids = neededKeys(gloss, { letters })
     .filter((k) => index.has(k))
     .map((k) => [k, `${setId}|${k}`]);
   const elsewhere = ids.filter(([, id]) => loading.has(id)).map(([, id]) => loading.get(id));
