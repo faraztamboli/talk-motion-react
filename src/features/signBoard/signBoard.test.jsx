@@ -29,6 +29,19 @@ vi.mock("../landmarks/useLandmarker", () => ({
   default: () => ({ status: "idle", start: vi.fn(), stop: vi.fn(), devices: [], selectDevice: vi.fn() }),
 }));
 vi.mock("./BoardAvatar", () => ({ default: () => <div data-testid="board-avatar" /> }));
+vi.mock("../models/SampleReplay", () => ({ default: () => <div data-testid="replay" /> }));
+const tracked = vi.hoisted(() => ({ calls: [] }));
+vi.mock("./videoTake", async () => {
+  const actual = await vi.importActual("./videoTake");
+  return {
+    ...actual,
+    takeFromVideo: vi.fn(async (video, start, end) => {
+      tracked.calls.push([start, end]);
+      const pt = { x: 0.5, y: 0.5, z: 0 };
+      return Array.from({ length: 12 }, (_, i) => ({ t: 1000 + i * 40, data: { rightHandLandmarks: Array(21).fill(pt) } }));
+    }),
+  };
+});
 
 import { classicApi } from "../../app/classicApi";
 import SignBoardPage from "./SignBoardPage";
@@ -42,6 +55,7 @@ import {
   rowTab,
   tabCounts,
   takeToAvatarItem,
+  toRecordedLayout,
 } from "./boardLogic";
 import { buildSidebarItems } from "../../data/sidebarNav";
 import { noAuthLayoutPages } from "../../config/layoutConfig";
@@ -104,6 +118,18 @@ describe("board helpers", () => {
     expect(item.frames[0].pose).toHaveLength(33);
   });
 
+  it("puts takes from any picture shape into the avatar's 4:3 layout", () => {
+    const take = [{ t: 0, data: { rightHandLandmarks: [{ x: 0.75, y: 0.4, z: 0.1 }, null], poseLandmarks: [{ x: 0.5, y: 0.2, z: 0 }] } }];
+    const wide = toRecordedLayout(take, 16 / 9);
+    expect(wide[0].data.rightHandLandmarks[0].x).toBeCloseTo(0.5 + 0.25 * (16 / 9) / (4 / 3), 6);
+    expect(wide[0].data.rightHandLandmarks[0].y).toBe(0.4);
+    expect(wide[0].data.rightHandLandmarks[0].z).toBeCloseTo(0.1 * (16 / 9) / (4 / 3), 6);
+    expect(wide[0].data.rightHandLandmarks[1]).toBeNull();
+    expect(wide[0].data.poseLandmarks[0].x).toBe(0.5);
+    expect(toRecordedLayout(take, 4 / 3)).toBe(take);
+    expect(toRecordedLayout(take, null)).toBe(take);
+  });
+
   it("shows the board in the menu only for its members, on a page with the app layout", () => {
     const labels = (flags) => JSON.stringify(buildSidebarItems(flags));
     expect(labels({})).not.toContain("/signs-to-record");
@@ -131,7 +157,7 @@ const BOARD = (role = "expert", rows = null) => ({
   me: { username: "neelo", role },
   rows: rows || [
     row("planet", { rank: 1, seconds: 69.7, uses: 43, videos: 3 }),
-    row("water_cycle", { rank: 2, seconds: 30 }),
+    row("water_cycle", { rank: 2, seconds: 30, clips: 2 }),
     row("soil", { rank: 3, status: "claimed", by: "pat", seconds: 12 }),
     row("earthworm", { rank: 4, status: "done", by: "pat", detail: "approved:phone", seconds: 40 }),
     row("squeaks", { rank: 5, status: "skipped", by: "neelo", detail: "A name (person, place, show)", mine: true, can_undo: true }),
@@ -181,6 +207,40 @@ describe("the menu entry", () => {
 });
 
 describe("Signs to record", () => {
+  it("takes a sign from one of our signed videos: mark the part, check it, save it", async () => {
+    tracked.calls = [];
+    server.replies.claimBoardSign = { ok: true };
+    server.replies.saveBoardSign = { ok: true, key: "water_cycle" };
+    server.replies.findBoardSignClips = {
+      ok: true,
+      clips: [
+        { recording_id: 9, title: "Rain", shot_id: 4, video_url: "https://video.example/4.mp4", content_type: "video/mp4", text: "The water cycle goes round.", start: 2, end: 6.5 },
+        { recording_id: 12, title: "Clouds", shot_id: 7, video_url: "https://video.example/7.mp4", content_type: "video/mp4", text: "A water cycle again", start: 0, end: 4 },
+      ],
+    };
+    renderPage();
+    await screen.findByText("planet");
+    expect(screen.getByText("Signed in our videos")).toBeInTheDocument();
+    const cycle = screen.getByText("water cycle").closest(".tm-board-row");
+    fireEvent.click(within(cycle).getByRole("button", { name: /take it from a video \(2\)/i }));
+    expect(await screen.findByText("Where it's said (2)")).toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(document.querySelector(".tm-board-clips video").getAttribute("crossorigin")).toBe("anonymous");
+    expect(screen.getByText(/your part: 0:02.0 to 0:06.5 \(4.5 s\)/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    expect(await screen.findByText(/your part: 0:00.0 to 0:04.0/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /use this part/i }));
+    expect(await screen.findByText("The signer's hands, as tracked", { selector: "span" })).toBeInTheDocument();
+    expect(tracked.calls).toEqual([[0, 4]]);
+    fireEvent.click(screen.getByRole("button", { name: /save this sign/i }));
+    expect(await screen.findByText("Added. Thank you!")).toBeInTheDocument();
+    const saved = server.calls.find((c) => c.name === "saveBoardSign").args;
+    expect(saved[1]).toBe("water_cycle");
+    expect(saved[2]).toHaveLength(12);
+    expect(saved[3]).toBe(12);
+  }, 20000);
+
   it("shows the progress and the words, most spelling first, with how each is used", async () => {
     const { container } = renderPage();
     expect(await screen.findByText("planet")).toBeInTheDocument();

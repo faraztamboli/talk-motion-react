@@ -1,4 +1,5 @@
 /** Pure helpers for the "Signs to record" board. */
+import { RECORDED_ASPECT } from "../translator/avatarFrames";
 
 /** Quick reasons for "Keep it spelled", in plain words. */
 export const SKIP_REASONS = [
@@ -117,6 +118,27 @@ export function takeToAvatarItem(frames, label) {
       pose: block(data?.poseLandmarks, 33),
     })),
   };
+}
+
+/**
+ * A take tracked in a picture of any shape -> the layout of recorded samples, which the avatar reads
+ * as a 4:3 picture (avatarFrames RECORDED_ASPECT). Tracked x is a share of the picture's width, so a
+ * 16:9 webcam or a portrait phone video would otherwise sign too wide or too narrow.
+ * aspect: the picture's width / height.
+ */
+export function toRecordedLayout(frames, aspect) {
+  const k = Number(aspect) > 0 ? aspect / RECORDED_ASPECT : 1;
+  if (!frames?.length || Math.abs(k - 1) < 0.01) return frames || [];
+  const fix = (list) =>
+    Array.isArray(list) ? list.map((p) => (p ? { ...p, x: 0.5 - (0.5 - p.x) * k, z: (p.z || 0) * k } : p)) : list;
+  return frames.map((f) => {
+    const d = f.data || {};
+    const data = { ...d };
+    for (const key of ["leftHandLandmarks", "rightHandLandmarks", "poseLandmarks", "faceLandmarks"]) {
+      if (d[key]) data[key] = fix(d[key]);
+    }
+    return { ...f, data };
+  });
 }
 
 /** Initials for someone without a photo. */

@@ -1,15 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Alert, Badge, Button, Drawer, Progress, Result, Space, Steps } from "antd";
-import { CheckOutlined, ReloadOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useLandmarker from "../landmarks/useLandmarker";
 import LandmarkerView from "../landmarks/LandmarkerView";
 import useCaptureSession from "../models/collect/useCaptureSession";
-import SampleReplay from "../models/SampleReplay";
-import BoardAvatar from "./BoardAvatar";
+import TakeCheck from "./TakeCheck";
+import { toRecordedLayout } from "./boardLogic";
 import Example from "./Example";
-import { takeToAvatarItem } from "./boardLogic";
 import { useSaveBoardSignMutation } from "./signBoardApi";
 import "../models/models.css";
 
@@ -49,10 +48,12 @@ export default function RecordDrawer({ row, open, onClose, onNext, nextLabel }) 
   const { t } = useTranslation();
   const [saveSign, saveState] = useSaveBoardSignMutation();
   const [saved, setSaved] = useState(false);
+  // The camera picture's shape (width / height): takes are saved in the 4:3 layout the avatar reads.
+  const aspectRef = useRef(null);
 
   const save = useCallback(
     async (frames) => {
-      const res = await saveSign({ key: row.key, frames });
+      const res = await saveSign({ key: row.key, frames: toRecordedLayout(frames, aspectRef.current) });
       if (res.error) throw Object.assign(new Error(res.error.message), { userMessage: res.error.message });
       setSaved(true);
       return { sampleCount: 1, captureId: null };
@@ -60,7 +61,16 @@ export default function RecordDrawer({ row, open, onClose, onNext, nextLabel }) 
     [row?.key, saveSign]
   );
   const session = useCaptureSession({ save, undo: async () => {}, maxSeconds: MAX_SECONDS });
-  const lm = useLandmarker({ onFrame: session.onFrame });
+  const { onFrame: sessionFrame } = session;
+  const onFrame = useCallback(
+    (frame, meta) => {
+      if (meta?.aspect) aspectRef.current = 1 / meta.aspect; // meta.aspect is height / width
+      sessionFrame(frame, meta);
+    },
+    [sessionFrame]
+  );
+  const lm = useLandmarker({ onFrame });
+  const checkFrames = useMemo(() => toRecordedLayout(session.take?.frames || [], aspectRef.current), [session.take]);
   const { stop: stopCamera, start: startCamera, status: cameraStatus } = lm;
 
   // A new word: start over. Closing: camera off.
@@ -73,16 +83,10 @@ export default function RecordDrawer({ row, open, onClose, onNext, nextLabel }) 
     else if (cameraStatus === "idle") startCamera?.();
   }, [open]);
 
-  const avatarItem = useMemo(
-    () => (session.take?.frames?.length ? takeToAvatarItem(session.take.frames, row?.label) : null),
-    [session.take, row?.label]
-  );
-
   if (!row) return null;
   const phase = saved ? "done" : session.phase;
   const step = { idle: 0, countdown: 1, recording: 1, review: 2, saving: 2, done: 3 }[phase] ?? 0;
   const cameraReady = cameraStatus === "running";
-  const problems = session.take?.review.problems || [];
 
   const keep = () => session.keep();
 
@@ -134,38 +138,16 @@ export default function RecordDrawer({ row, open, onClose, onNext, nextLabel }) 
           }
         />
       ) : phase === "review" || phase === "saving" ? (
-        <div className="tm-board-check">
-          <p className="tm-board-lead">{t("signBoard.record.checkLead", "Does this look right? The avatar will sign it like this.")}</p>
-          <div className="tm-board-check-grid">
-            <BoardAvatar item={avatarItem} caption={t("signBoard.record.avatarCaption", "How the avatar will sign it")} />
-            <div className="tm-board-replay">
-              <SampleReplay frames={session.take?.frames || []} label={t("signBoard.record.yourTake", "Your hands, as the camera saw them")} />
-              <span className="tm-board-replay-caption">{t("signBoard.record.yourTake", "Your hands, as the camera saw them")}</span>
-            </div>
-          </div>
-          {problems.map((p) => (
-            <Alert key={p} type="warning" showIcon message={p} className="tm-block-sm" />
-          ))}
-          {session.take?.review.tips.map((p) => (
-            <Alert key={p} type="info" showIcon message={p} className="tm-block-sm" />
-          ))}
-          {session.notice?.type === "error" && <Alert type="error" showIcon message={session.notice.text} className="tm-block-sm" />}
-          <Space className="tm-board-actions" wrap>
-            <Button
-              type="primary"
-              size="large"
-              icon={<CheckOutlined />}
-              onClick={keep}
-              loading={phase === "saving" || saveState.isLoading}
-              disabled={problems.length > 0}
-            >
-              {t("signBoard.record.save", "Save this sign")}
-            </Button>
-            <Button size="large" icon={<ReloadOutlined />} onClick={session.discard} disabled={phase === "saving"}>
-              {t("signBoard.record.again", "Try again")}
-            </Button>
-          </Space>
-        </div>
+        <TakeCheck
+          frames={checkFrames}
+          label={row.label}
+          review={session.take?.review}
+          saving={phase === "saving" || saveState.isLoading}
+          error={session.notice?.type === "error" ? session.notice.text : null}
+          onSave={keep}
+          onRetry={session.discard}
+          handsCaption={t("signBoard.record.yourTake", "Your hands, as the camera saw them")}
+        />
       ) : (
         <div className="tm-board-capture">
           <div className="tm-board-capture-side">

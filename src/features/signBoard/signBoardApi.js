@@ -50,8 +50,12 @@ export const signBoardApi = classicApi.enhanceEndpoints({ addTagTypes: [BOARD, M
       invalidatesTags: [BOARD],
     }),
     saveBoardSign: build.mutation({
-      queryFn: ({ key, frames }) => boardCall("saveBoardSign", [key, frames], { timeoutMs: 45000 }),
+      queryFn: ({ key, frames, fromRecording = null }) =>
+        boardCall("saveBoardSign", [key, frames, fromRecording], { timeoutMs: 45000 }),
       invalidatesTags: [BOARD],
+    }),
+    findBoardSignClips: build.query({
+      queryFn: (key) => boardCall("findBoardSignClips", [key]),
     }),
     approveBoardSign: build.mutation({
       queryFn: ({ key, source, frames, fps }) => boardCall("approveBoardSign", [key, source, frames, fps], { timeoutMs: 45000 }),
@@ -78,6 +82,7 @@ export const {
   useReleaseBoardSignMutation,
   useSkipBoardSignMutation,
   useSaveBoardSignMutation,
+  useFindBoardSignClipsQuery,
   useApproveBoardSignMutation,
   useListBoardMembersQuery,
   useLazyFindBoardPeopleQuery,
