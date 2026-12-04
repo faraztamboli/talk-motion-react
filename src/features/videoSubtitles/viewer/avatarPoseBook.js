@@ -86,15 +86,40 @@ const item = (word, label, key, pose, fingerspelled) => ({
   fingerspelled,
 });
 
+/** Most words a phrase sign may have ("solar system", "thank you very much"). */
+export const MAX_PHRASE_WORDS = 3;
+
+/** The phrases of a gloss, longest first at each place: [{ at, size, key, words }]. */
+function phrasesAt(words, at) {
+  const out = [];
+  for (let size = MAX_PHRASE_WORDS; size >= 2; size -= 1) {
+    if (at + size > words.length) continue;
+    const part = words.slice(at, at + size);
+    const concepts = part.map(sanitizeConcept);
+    if (concepts.every(Boolean)) out.push({ at, size, key: conceptKey(concepts.join(" ")), words: part });
+  }
+  return out;
+}
+
 /**
  * Movements for a gloss, as the server's getConceptPoses would give them: { items, missing }.
+ * Two or three words in a row that the avatar has as one sign ("solar system") are signed as one.
  * A word without a movement of its own is fingerspelled from the letters (keys "x", "_x_", "_x");
  * a word with any letter missing is listed as missing (the letters found are still signed).
  */
 export function movesFromBook(book, gloss) {
   const items = [];
   const missing = [];
-  for (const word of (gloss || []).filter((w) => typeof w === "string" && w.trim())) {
+  const words = (gloss || []).filter((w) => typeof w === "string" && w.trim());
+  for (let i = 0; i < words.length; i += 1) {
+    const phrase = phrasesAt(words, i).find((p) => poseOf(book, p.key));
+    if (phrase) {
+      const label = phrase.words.join(" ");
+      items.push(item(label, label, phrase.key, poseOf(book, phrase.key), false));
+      i += phrase.size - 1;
+      continue;
+    }
+    const word = words[i];
     const concept = sanitizeConcept(word);
     if (!concept) {
       missing.push(word);
@@ -146,10 +171,14 @@ const fetchingNew = new Map();
  */
 export async function fetchNewSigns(book, gloss) {
   const wanted = [];
-  for (const word of gloss || []) {
-    const key = conceptKey(sanitizeConcept(word));
+  const want = (key, word) => {
     if (key && !poseOf(book, key) && !fetchingNew.has(key) && !wanted.some((w) => w.key === key)) wanted.push({ key, word });
-  }
+  };
+  const words = (gloss || []).filter((w) => typeof w === "string" && w.trim());
+  words.forEach((word, i) => {
+    want(conceptKey(sanitizeConcept(word)), word);
+    for (const p of phrasesAt(words, i)) want(p.key, p.words.join(" "));
+  });
   if (!wanted.length) return;
   const known = await serverConcepts();
   await Promise.all(
@@ -159,7 +188,7 @@ export async function fetchNewSigns(book, gloss) {
         const job = (async () => {
           try {
             const res = await rpc("getAvatarPoses", [sessionToken(), [w.word]]);
-            const found = (res?.items || []).find((i) => !i.fingerspelled && i.concept === w.key);
+            const found = (res?.items || []).find((i) => !i.fingerspelled && conceptKey(sanitizeConcept(i.concept)) === w.key);
             if (found) book.extras[w.key] = { fps: found.fps, mirrored: found.mirrored, frames: found.frames };
           } catch {
             // the word is signed by its letters instead

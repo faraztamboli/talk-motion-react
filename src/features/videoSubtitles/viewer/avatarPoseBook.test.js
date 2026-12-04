@@ -82,6 +82,15 @@ describe("the pose file", () => {
   const gz = (obj) => zlib.gzipSync(Buffer.from(JSON.stringify(obj)));
   const gunzip = async (bytes) => zlib.gunzipSync(Buffer.from(bytes)).toString("utf8");
 
+  it("signs two or three words the avatar has as one phrase sign as one", () => {
+    const book = makeBook();
+    book.poses.solar_system = pose(20);
+    const { items, missing } = movesFromBook(book, ["hi", "Solar", "system", "to"]);
+    expect(items.map((i) => i.label)).toEqual(["hi", "Solar system", "t (to)", "o (to)"]);
+    expect(items[1]).toMatchObject({ concept: "solar_system", fingerspelled: false, fps: 20 });
+    expect(missing).toEqual([]);
+  });
+
   it("reads gzip, and plain JSON when the server already unpacked it", async () => {
     const data = { version: 1, poses: { hi: pose() } };
     expect(Object.keys((await parsePoseFile(gz(data), gunzip)).poses)).toEqual(["hi"]);
@@ -123,9 +132,21 @@ describe("signs added after the file was made", () => {
     expect(server.calls).toEqual([]); // already in hand
   });
 
-  it("asks nothing when the file has everything, and survives a server without the index", async () => {
-    await fetchNewSigns(makeBook(), ["hi", "good morning"]);
+  it("fetches a new phrase sign the server has", async () => {
+    server.index = ["solar_system"];
+    const book = makeBook();
+    await fetchNewSigns(book, ["the", "solar", "system"]);
+    expect(Object.keys(book.extras)).toEqual(["solar_system"]);
+    expect(movesFromBook(book, ["solar", "system"]).items.map((i) => i.label)).toEqual(["solar system"]);
+  });
+
+  it("downloads no sign when the file has every word, and survives a server without the index", async () => {
+    await fetchNewSigns(makeBook(), ["good morning"]);
     expect(server.calls).toEqual([]);
+    // words in a row might be a new phrase sign: only the (once-a-page) index is asked
+    await fetchNewSigns(makeBook(), ["hi", "good morning"]);
+    await fetchNewSigns(makeBook(), ["hi", "play"]);
+    expect(server.calls).toEqual(["getAvatarPoseIndex"]);
     server.supported = false;
     await expect(fetchNewSigns(makeBook(), ["brand new"])).resolves.toBeUndefined();
   });

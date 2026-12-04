@@ -14,3 +14,11 @@
   font-weight: 600;
   margin-right: 2px;
 }
+.tm-sign-set-credits {
+  margin: 0;
+  padding-left: 18px;
+  max-width: 340px;
+}
+.tm-sign-set-credits-link.ant-btn {
+  padding: 0 4px;
+}

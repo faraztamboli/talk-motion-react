@@ -2,6 +2,7 @@ import React from "react";
 import { Badge } from "antd";
 import {
   BookOutlined,
+  CameraOutlined,
   CompassOutlined,
   HeartOutlined,
   HistoryOutlined,
@@ -53,6 +54,7 @@ const items = [
     item("My courses", "/courses", <BookOutlined />),
     item("Join a classroom", "/classrooms/find", <UsergroupAddOutlined />),
     item("Learn signs at home", "/learn", <HeartOutlined />, "conversation_v2"),
+    item("Signs to record", "/signs-to-record", <CameraOutlined />, "sign_board"),
   ]),
 
   group(

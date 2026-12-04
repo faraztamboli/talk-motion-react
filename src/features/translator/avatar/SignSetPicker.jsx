@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { Alert, Select } from "antd";
+import { Alert, Button, Popover, Select } from "antd";
 import { useTranslation } from "react-i18next";
 import { SIGN_SETS, isExperimentalSet } from "./signSets";
 import "./signSet.css";
@@ -38,6 +38,21 @@ export default function SignSetPicker({ value, onChange, compact = false }) {
           aria-label={t("avatar.signSet.aria", "Which signs the avatar uses")}
           popupMatchSelectWidth={false}
         />
+        <Popover
+          trigger="click"
+          title={t("avatar.signSet.creditsTitle", "Where the avatar's signs come from")}
+          content={
+            <ul className="tm-sign-set-credits">
+              <li>{t("avatar.signSet.creditTm", "TalkMotion's own signers.")}</li>
+              <li>{credit["motion-capture"]}</li>
+              <li>{credit.phone}</li>
+            </ul>
+          }
+        >
+          <Button type="link" size="small" className="tm-sign-set-credits-link">
+            {t("avatar.signSet.credits", "Sign credits")}
+          </Button>
+        </Popover>
       </label>
       {isExperimentalSet(value) && (
         <Alert
