@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useAvatarQueue from "../../translator/useAvatarQueue";
 import { movesForGloss } from "./avatarPoseBook";
+import { DEFAULT_SIGN_SET, applySignSet, isExperimentalSet, prepareSignSet } from "../../translator/avatar/signSets";
 import { hasRpc, rpc, sessionToken } from "../../../api/rpc";
 import {
   AVATAR_MODEL_ID,
@@ -27,7 +28,12 @@ const keyOf = (gloss) => gloss.join(" ");
  * The avatar's movements for one caption's gloss, from the pose file the page downloads once
  * (avatarPoseBook.js); asks the server only if that file can't be loaded.
  */
-export const loadMovesDefault = (gloss) => movesForGloss(gloss, { askServer: fetchMoves });
+export async function loadMovesDefault(gloss, signSet = DEFAULT_SIGN_SET) {
+  const items = await movesForGloss(gloss, { askServer: fetchMoves });
+  if (!isExperimentalSet(signSet)) return items;
+  await prepareSignSet(signSet, gloss);
+  return applySignSet(items, signSet);
+}
 
 /**
  * Asking the server for the movements of one caption's gloss; [] when there are none. getAvatarPoses serves
@@ -56,7 +62,7 @@ export async function fetchMoves(gloss) {
  *
  * waiting: null, "loading" or "catching-up" while the page holds the video for the avatar.
  */
-export default function useAvatarTrack({ cues, enabled, time, playing, playerRef, keepUp, loadMoves = loadMovesDefault }) {
+export default function useAvatarTrack({ cues, enabled, time, playing, playerRef, keepUp, signSet = DEFAULT_SIGN_SET, loadMoves = loadMovesDefault }) {
   const [speed, setSpeed] = useState(1);
   const speedRef = useRef(1);
   speedRef.current = speed;
@@ -86,6 +92,13 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
     setWaiting(reason);
   };
 
+  // Another sign set: the movements are fetched again for it.
+  const setRef = useRef(signSet);
+  if (setRef.current !== signSet) {
+    setRef.current = signSet;
+    movesRef.current = new Map();
+  }
+
   // Fetch movements ahead of time, from the current caption on.
   useEffect(() => {
     if (!enabled) return undefined;
@@ -108,7 +121,7 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
         const gloss = todo[next++];
         let items = [];
         try {
-          items = await loadMoves(gloss);
+          items = await loadMoves(gloss, signSet);
         } catch (err) {
           items = []; // signed as nothing rather than holding the video, but say so
           if (!cancelled) setLoadError(err?.message || "The avatar's signs couldn't be loaded.");
@@ -122,7 +135,7 @@ export default function useAvatarTrack({ cues, enabled, time, playing, playerRef
     return () => {
       cancelled = true;
     };
-  }, [enabled, signature, loadMoves]);
+  }, [enabled, signature, loadMoves, signSet]);
 
   // Follow the video: queue each caption's signs as it starts; hold the video if asked to.
   useEffect(() => {

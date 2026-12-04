@@ -181,6 +181,15 @@ describe("useAvatarTrack", () => {
     expect(result.current.aheadReady).toBe(true); // nothing to wait for
   });
 
+  it("fetches the movements again, from the chosen sign set, when the viewer changes it", async () => {
+    const { rerender } = start();
+    await act(async () => {});
+    expect(loadMoves.mock.calls.map((c) => c[1])).toEqual(["talkmotion", "talkmotion"]);
+    rerender({ cues: CUES, enabled: true, time: 0, playing: false, playerRef: player, keepUp: true, loadMoves, signSet: "phone" });
+    await act(async () => {});
+    expect(loadMoves.mock.calls.slice(2).map((c) => [c[0].join(" "), c[1]])).toEqual([["hi", "phone"], ["food chain", "phone"]]);
+  });
+
   it("does nothing while the avatar isn't chosen", async () => {
     const { rerender } = start({ enabled: false });
     await act(async () => {});

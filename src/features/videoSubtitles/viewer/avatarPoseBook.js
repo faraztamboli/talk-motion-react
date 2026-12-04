@@ -32,11 +32,16 @@ export const conceptKey = (concept) => concept.replace(/ /g, "_");
 
 const isGzip = (bytes) => bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 
-/** Bytes of the pose file -> parsed JSON. Reads gzip, or plain JSON when the server already decoded it. */
-export async function parsePoseFile(buffer, gunzip = browserGunzip) {
+/** Bytes of a .json.gz file -> parsed JSON. Reads gzip, or plain JSON when the server already decoded it. */
+export async function readGzipJson(buffer, gunzip = browserGunzip) {
   const bytes = new Uint8Array(buffer);
   const text = isGzip(bytes) ? await gunzip(bytes) : new TextDecoder().decode(bytes);
-  const book = JSON.parse(text);
+  return JSON.parse(text);
+}
+
+/** Bytes of the pose file -> the pose book. */
+export async function parsePoseFile(buffer, gunzip = browserGunzip) {
+  const book = await readGzipJson(buffer, gunzip);
   if (!book || typeof book.poses !== "object") throw new Error("The avatar's pose file is not valid.");
   return book;
 }
