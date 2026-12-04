@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { Alert, Avatar, Button, Card, Empty, Input, Popover, Progress, Result, Segmented, Skeleton, Space, Tag, Tooltip, message } from "antd";
 import {
   CheckCircleFilled,
+  ScissorOutlined,
   EyeOutlined,
   SearchOutlined,
   TeamOutlined,
@@ -13,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import Example from "./Example";
 import PeopleModal from "./PeopleModal";
 import RecordDrawer from "./RecordDrawer";
+import ClipDrawer from "./ClipDrawer";
 import ReviewDrawer, { SET_NAMES } from "./ReviewDrawer";
 import { SKIP_REASONS, filterRows, formatSpelling, initials, nextToRecord, tabCounts } from "./boardLogic";
 import {
@@ -103,7 +105,7 @@ function Who({ person, fallback }) {
 
 Who.propTypes = { person: PropTypes.object, fallback: PropTypes.string };
 
-function BoardRow({ row, people, top, ready, onRecord, onReview, onSkip, onUndo }) {
+function BoardRow({ row, people, top, ready, onRecord, onReview, onClips, onSkip, onUndo }) {
   const { t } = useTranslation();
   const by = row.by ? people[row.by] || { name: row.by } : null;
   const versions = ready[row.key] || [];
@@ -121,6 +123,11 @@ function BoardRow({ row, people, top, ready, onRecord, onReview, onSkip, onUndo 
           {versions.length > 0 && row.status !== "done" && (
             <Tag color="green" icon={<EyeOutlined />}>
               {t("signBoard.row.ready", "Ready-made version to check")}
+            </Tag>
+          )}
+          {row.clips > 0 && row.status !== "done" && (
+            <Tag color="blue" icon={<ScissorOutlined />}>
+              {t("signBoard.row.inSigned", "Signed in our videos")}
             </Tag>
           )}
         </div>
@@ -159,7 +166,9 @@ function BoardRow({ row, people, top, ready, onRecord, onReview, onSkip, onUndo 
                     name: by.name,
                     set: SET_NAMES[row.detail.split(":")[1]]?.name?.toLowerCase() || row.detail.split(":")[1],
                   })
-                : t("signBoard.row.recorded", "Recorded by {{name}}", { name: by.name }))}
+                : String(row.detail || "").startsWith("video:")
+                  ? t("signBoard.row.fromVideoBy", "{{name}} took it from one of our signed videos", { name: by.name })
+                  : t("signBoard.row.recorded", "Recorded by {{name}}", { name: by.name }))}
           </div>
         )}
       </div>
@@ -169,6 +178,11 @@ function BoardRow({ row, people, top, ready, onRecord, onReview, onSkip, onUndo 
             <Button type="primary" size="large" icon={<VideoCameraOutlined />} onClick={() => onRecord(row)}>
               {t("signBoard.row.record", "Record")}
             </Button>
+            {row.clips > 0 && (
+              <Button size="large" icon={<ScissorOutlined />} onClick={() => onClips(row)}>
+                {t("signBoard.row.fromVideo", "Take it from a video ({{n}})", { n: row.clips })}
+              </Button>
+            )}
             {versions.length > 0 && (
               <Button size="large" icon={<EyeOutlined />} onClick={() => onReview(row, versions)}>
                 {t("signBoard.row.check", "Check ready-made")}
@@ -205,6 +219,7 @@ BoardRow.propTypes = {
   ready: PropTypes.object.isRequired,
   onRecord: PropTypes.func.isRequired,
   onReview: PropTypes.func.isRequired,
+  onClips: PropTypes.func.isRequired,
   onSkip: PropTypes.func.isRequired,
   onUndo: PropTypes.func.isRequired,
 };
@@ -237,6 +252,7 @@ export default function SignBoardPage() {
   const [shown, setShown] = useState(PAGE);
   const [recording, setRecording] = useState(null);
   const [reviewing, setReviewing] = useState(null); // { row, sets }
+  const [cutting, setCutting] = useState(null); // a row, while taking its sign from a video
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [messageApi, holder] = message.useMessage();
   const ready = useReadyVersions();
@@ -248,8 +264,25 @@ export default function SignBoardPage() {
   const top = useMemo(() => Math.max(0, ...rows.filter((r) => r.status !== "done").map((r) => r.seconds)), [rows]);
   useEffect(() => setShown(PAGE), [tab, query]);
 
+  /** Claims a word for this person; false (with a message) when someone else has it. */
+  const claimFor = async (row) => {
+    if (row.status === "claimed" && row.mine) return true;
+    const res = await claim(row.key);
+    if (!res.error) return true;
+    const name = res.error.by ? people[res.error.by]?.name || res.error.by : null;
+    messageApi.warning(
+      res.error.code === "taken" && name
+        ? t("signBoard.claim.taken", "{{name}} is already recording “{{word}}”. Pick another word.", { name, word: row.label })
+        : res.error.message
+    );
+    return false;
+  };
+  const startCutting = async (row) => {
+    if (await claimFor(row)) setCutting(row);
+  };
   const startRecording = async (row) => {
     setReviewing(null);
+    setCutting(null);
     if (!(row.status === "claimed" && row.mine)) {
       const res = await claim(row.key);
       if (res.error) {
@@ -391,6 +424,7 @@ export default function SignBoardPage() {
               ready={ready}
               onRecord={startRecording}
               onReview={(r, sets) => setReviewing({ row: r, sets })}
+              onClips={startCutting}
               onSkip={onSkip}
               onUndo={onUndo}
             />
@@ -409,6 +443,13 @@ export default function SignBoardPage() {
         onClose={() => setRecording(null)}
         onNext={next ? () => startRecording(next) : undefined}
         nextLabel={next ? t("signBoard.record.nextWord", "Next: “{{word}}”", { word: next.label }) : undefined}
+      />
+      <ClipDrawer
+        row={cutting}
+        open={Boolean(cutting)}
+        onClose={() => setCutting(null)}
+        onNext={cutting && nextToRecord(rows, cutting.key) ? () => startRecording(nextToRecord(rows, cutting.key)) : undefined}
+        nextLabel={cutting && nextToRecord(rows, cutting.key) ? t("signBoard.record.nextWord", "Next: “{{word}}”", { word: nextToRecord(rows, cutting.key).label }) : undefined}
       />
       <ReviewDrawer
         row={reviewing?.row || null}
