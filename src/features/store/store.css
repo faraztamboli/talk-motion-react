@@ -29,3 +29,12 @@
   border-top: 1px solid rgba(0, 0, 0, 0.06);
   font-size: 1.05rem;
 }
+
+/* Purchases: title with the "Card and receipts" button beside it */
+.tm-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}

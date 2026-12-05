@@ -11,6 +11,11 @@ const api = vi.hoisted(() => ({
   config: { data: { enabled: true, mode: "test", publishable_key: "pk_test_x", currencies: ["usd"] } },
   setCartItem: vi.fn(),
   getFree: vi.fn(),
+  purchases: { data: [], isLoading: false },
+  cancel: vi.fn(),
+  resume: vi.fn(),
+  portal: vi.fn(),
+  checkout: vi.fn(),
 }));
 
 vi.mock("./storeApi", () => ({
@@ -19,13 +24,18 @@ vi.mock("./storeApi", () => ({
   useGetPaymentConfigQuery: () => api.config,
   useSetCartItemMutation: () => [(arg) => ({ unwrap: () => api.setCartItem(arg) }), { isLoading: false }],
   useGetFreeMutation: () => [(arg) => ({ unwrap: () => api.getFree(arg) }), { isLoading: false }],
-  useCheckoutCartMutation: () => [vi.fn()],
+  useCheckoutCartMutation: () => [() => ({ unwrap: () => api.checkout() })],
+  useListMyPurchasesQuery: () => api.purchases,
+  useCancelPurchaseMutation: () => [(id) => ({ unwrap: () => api.cancel(id) })],
+  useResumePurchaseMutation: () => [(id) => ({ unwrap: () => api.resume(id) })],
+  useGetBillingPortalUrlMutation: () => [(url) => ({ unwrap: () => api.portal(url) }), { isLoading: false }],
 }));
 vi.mock("../models/modelsApi", async (orig) => ({ ...(await orig()), useListModelsQuery: () => api.list }));
 
 import CheckoutCompletePage from "./CheckoutCompletePage";
-import { cartKeyOf, readPendingCheckout, savePendingCheckout } from "./CheckoutPage";
+import CheckoutPage, { cartKeyOf, readPendingCheckout, savePendingCheckout } from "./CheckoutPage";
 import StorePage from "./StorePage";
+import PurchasesPage, { displayStatus } from "./PurchasesPage";
 import { normalizeModel } from "../models/normalizeModel";
 
 describe("money", () => {
@@ -136,5 +146,76 @@ describe("StorePage", () => {
     api.setCartItem.mockResolvedValue({});
     await act(async () => remove.click());
     expect(api.setCartItem).toHaveBeenCalledWith({ productId: 13, quantity: 0 });
+  });
+});
+
+describe("PurchasesPage", () => {
+  const paid = {
+    product_id: 1, name: "Greetings", model_id: 5, price: 500, currency: "usd", interval: "month", status: "active",
+    stripe_subscription_id: "sub_1", can_cancel: true, renews_at: "2027-01-05T00:00:00+00:00", ends_at: null, can_resume: false,
+    payment_problem: false,
+  };
+  const renderPage = () =>
+    render(
+      <MemoryRouter>
+        <PurchasesPage />
+      </MemoryRouter>
+    );
+
+  it("names the state of each purchase", () => {
+    expect(displayStatus(paid)).toBe("active");
+    expect(displayStatus({ ...paid, ends_at: "2027-01-05", renews_at: null })).toBe("ending");
+    expect(displayStatus({ ...paid, payment_problem: true })).toBe("problem");
+    expect(displayStatus({ ...paid, status: "pending" })).toBe("pending");
+  });
+
+  it("shows when a paid item renews and opens Stripe for the card and receipts", async () => {
+    api.purchases = { data: [paid, { ...paid, product_id: 2, name: "Free one", price: 0, stripe_subscription_id: null, renews_at: null, can_cancel: false }] };
+    api.portal.mockResolvedValue({ url: "https://billing.stripe.com/p/session/x" });
+    const assign = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, href: "http://localhost/store/purchases", assign } });
+    try {
+      renderPage();
+      expect(screen.getByText(/Renews/)).toBeInTheDocument();
+      expect(screen.getByText(/Test mode/)).toBeInTheDocument();
+      await act(async () => screen.getByRole("button", { name: /card and receipts/i }).click());
+      expect(api.portal).toHaveBeenCalledWith("http://localhost/store/purchases");
+      expect(assign).toHaveBeenCalledWith("https://billing.stripe.com/p/session/x");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    }
+  });
+
+  it("offers to keep a cancelled item that is still usable", async () => {
+    api.purchases = { data: [{ ...paid, renews_at: null, ends_at: "2027-01-05T00:00:00+00:00", can_cancel: false, can_resume: true }] };
+    api.resume.mockResolvedValue({ status: "active" });
+    renderPage();
+    expect(screen.getByText(/Yours until/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^cancel$/i })).toBeNull();
+    await act(async () => screen.getByRole("button", { name: /keep it/i }).click());
+    expect(api.resume).toHaveBeenCalledWith(1);
+  });
+
+  it("points an unpaid checkout back to the cart and flags a failed renewal", () => {
+    api.purchases = { data: [{ ...paid, status: "pending", renews_at: null }, { ...paid, product_id: 3, name: "Late", payment_problem: true }] };
+    renderPage();
+    expect(screen.getByRole("link", { name: /finish paying/i })).toHaveAttribute("href", "/store/cart");
+    expect(screen.getByText(/last payment failed/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /update card/i })).toBeInTheDocument();
+  });
+});
+
+describe("CheckoutPage", () => {
+  it("never asks to pay again for items a previous checkout already paid", async () => {
+    api.cart = { data: { items: [{ product_id: 13, owned: false }], totals: { month: { usd: 500 } }, count: 1 }, isLoading: false };
+    api.checkout.mockResolvedValue({ free_granted: [], already_paid: [13], client_secret: null, stripe_subscription_id: null });
+    render(
+      <MemoryRouter>
+        <CheckoutPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/already paid for these/i)).toBeInTheDocument();
+    expect(api.checkout).toHaveBeenCalledTimes(1);
   });
 });
