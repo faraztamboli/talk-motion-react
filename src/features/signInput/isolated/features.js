@@ -12,12 +12,19 @@
  * shoulders (2), wrist, thumb tip and index tip relative to the nose (6) and a found flag (1); the
  * body gives the two elbows ordered by x and the middle of the mouth relative to the shoulders (6)
  * and a shoulders-found flag (1).
+ *
+ * Spec is2 (FEATURES_IS2 = 177) adds, after those, for each hand (dominant first, 16 values): the
+ * thumb tip and index tip relative to the middle of the mouth, the middle of the eyes and each ear
+ * (ordered by x), in shoulder widths.
  */
 
 export const SPEC = "is1";
 export const HAND_FEATURES = 69;
 export const BODY_FEATURES = 7;
 export const FEATURES = 2 * HAND_FEATURES + BODY_FEATURES;
+export const FACE_FEATURES = 16;
+export const FEATURES_IS2 = FEATURES + 2 * FACE_FEATURES;
+export const featureCount = (spec = SPEC) => (spec === "is2" ? FEATURES_IS2 : FEATURES);
 export const MAX_GAP = 4;
 export const MAX_FRAMES = 128;
 const CLIP = 10;
@@ -30,6 +37,11 @@ const LEFT_SHOULDER = 11;
 const RIGHT_SHOULDER = 12;
 const LEFT_ELBOW = 13;
 const RIGHT_ELBOW = 14;
+const LEFT_EYE = 2;
+const RIGHT_EYE = 5;
+const LEFT_EAR = 7;
+const RIGHT_EAR = 8;
+const FACE_TIPS = [4, 8];
 
 function handPoints(list) {
   if (!list || list.length < 21) return null;
@@ -90,7 +102,30 @@ function writeHand(out, base, hand, body) {
   out[base + 68] = 1;
 }
 
-export function sequenceFeatures(frames, aspect) {
+/** Two points ordered by x, larger first; a missing point counts as -infinity (a tie keeps a first). */
+function byX(a, b) {
+  const xa = a ? a[0] : -Infinity;
+  const xb = b ? b[0] : -Infinity;
+  return xb > xa ? [b, a] : [a, b];
+}
+
+const midpoint = (a, b) => (a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null);
+
+function writeFace(out, base, hand, refs, width) {
+  let k = 0;
+  for (const tip of FACE_TIPS) {
+    for (const ref of refs) {
+      if (ref) {
+        out[base + k] = clip((hand[tip][0] - ref[0]) / width);
+        out[base + k + 1] = clip((hand[tip][1] - ref[1]) / width);
+      }
+      k += 2;
+    }
+  }
+}
+
+export function sequenceFeatures(frames, aspect, spec = SPEC) {
+  const n = featureCount(spec);
   const left = fillGaps(frames.map((f) => handPoints(f?.leftHandLandmarks)));
   const right = fillGaps(frames.map((f) => handPoints(f?.rightHandLandmarks)));
   // dominance is decided before gaps are filled, as in Python
@@ -104,7 +139,7 @@ export function sequenceFeatures(frames, aspect) {
 
   const kept = [];
   frames.forEach((_, i) => (dom[i] || other[i]) && kept.push(i));
-  const out = new Float32Array(kept.length * FEATURES);
+  const out = new Float32Array(kept.length * n);
 
   kept.forEach((frameIndex, row) => {
     const pose = frames[frameIndex]?.poseLandmarks;
@@ -117,9 +152,22 @@ export function sequenceFeatures(frames, aspect) {
       body.width = Math.max(Math.hypot(ls[0] - rs[0], ls[1] - rs[1]), 1e-6);
       body.nose = posePoint(pose, NOSE, sx, aspect);
     }
-    const base = row * FEATURES;
-    if (dom[frameIndex]) writeHand(out, base, place(dom[frameIndex]), body);
-    if (other[frameIndex]) writeHand(out, base + HAND_FEATURES, place(other[frameIndex]), body);
+    const base = row * n;
+    const domHand = dom[frameIndex] && place(dom[frameIndex]);
+    const otherHand = other[frameIndex] && place(other[frameIndex]);
+    if (domHand) writeHand(out, base, domHand, body);
+    if (otherHand) writeHand(out, base + HAND_FEATURES, otherHand, body);
+    if (spec === "is2" && hasPose) {
+      const ears = byX(posePoint(pose, LEFT_EAR, sx, aspect), posePoint(pose, RIGHT_EAR, sx, aspect));
+      const refs = [
+        midpoint(posePoint(pose, MOUTH_L, sx, aspect), posePoint(pose, MOUTH_R, sx, aspect)),
+        midpoint(posePoint(pose, LEFT_EYE, sx, aspect), posePoint(pose, RIGHT_EYE, sx, aspect)),
+        ears[0],
+        ears[1],
+      ];
+      if (domHand) writeFace(out, base + FEATURES, domHand, refs, body.width);
+      if (otherHand) writeFace(out, base + FEATURES + FACE_FEATURES, otherHand, refs, body.width);
+    }
 
     const b = base + 2 * HAND_FEATURES;
     if (hasPose) {
