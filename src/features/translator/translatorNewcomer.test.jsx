@@ -109,12 +109,13 @@ describe("Translator for an account without the model catalogue", () => {
 
   it("with a shared sign model published for the person, signing works with no account model", async () => {
     const labels = Array.from({ length: 30 }, (_, i) => `sign${String(i).padStart(2, "0")}`);
-    env.signModels = [{ id: "fingerspelling-fs1-b", kind: "fingerspelling" }, { id: "signs-is1-a", kind: "signs", version: "is1-a", labels }];
+    env.signModels = [{ id: "fingerspelling-fs1-b", kind: "fingerspelling" }, { id: "signs-is1-a", kind: "signs", version: "is1-a", labels, attribution: "Trained on PopSign ASL v1.0 (CC BY 4.0)." }];
     renderPage();
     expect(screen.queryByText(/isn't ready for your account/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start camera/i })).toBeEnabled();
     expect(screen.getByText(/Turn the camera on, then sign/)).toBeInTheDocument();
     expect(env.calls.find(([name]) => name === "getModelDetails")).toBeUndefined();
+    expect(screen.getByText("Trained on PopSign ASL v1.0 (CC BY 4.0).")).toBeInTheDocument();
   });
 
   it("replaces a remembered model the account can no longer use", async () => {

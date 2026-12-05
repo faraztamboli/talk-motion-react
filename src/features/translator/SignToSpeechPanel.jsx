@@ -274,6 +274,7 @@ function SignToSpeechWorking({
           ? t("translator.autoHint", "Lower your hands for {{seconds}} s to send, or tap Send.", { seconds })
           : t("translator.manualHint", "Tap Send when your sentence is complete.")}
       </p>
+      {sharedEntry?.attribution && <p className="tm-tr-attribution">{sharedEntry.attribution}</p>}
 
       {rec.error && (
         <Alert
