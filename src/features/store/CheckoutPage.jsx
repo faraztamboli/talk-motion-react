@@ -21,7 +21,7 @@ const stripeFor = (key) => {
 const PENDING_KEY = "tm_pending_checkout";
 const PENDING_MAX_AGE_MS = 30 * 60 * 1000;
 
-/** Reuse a checkout started in the last 30 minutes for the same cart, instead of opening another. */
+/** A checkout started in the last 30 minutes for the same cart (kept for callers; the server now reuses unpaid checkouts itself). */
 export function readPendingCheckout(cartKey, now = Date.now()) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) || "null");
@@ -87,7 +87,7 @@ export default function CheckoutPage() {
   const { data: config, isLoading: loadingConfig } = useGetPaymentConfigQuery();
   const { data: cart, isLoading: loadingCart } = useGetMyCartQuery();
   const [checkout] = useCheckoutCartMutation();
-  const [state, setState] = useState({ status: "starting" }); // starting | pay | free-done | error
+  const [state, setState] = useState({ status: "starting" }); // starting | pay | free-done | already-paid | error
   const started = useRef(false);
   const totals = useMemo(() => formatTotals(cart?.totals), [cart]);
 
@@ -99,17 +99,18 @@ export default function CheckoutPage() {
       setState({ status: "empty" });
       return;
     }
-    const pending = readPendingCheckout(key);
-    if (pending) {
-      setState({ status: "pay", clientSecret: pending.clientSecret, subscriptionId: pending.subscriptionId });
-      return;
-    }
+    // Always ask the server: it reuses an unpaid checkout for the same items, and notices one that
+    // was paid after all (so a reload after paying never charges twice).
     checkout()
       .unwrap()
       .then((res) => {
         if (res.client_secret) {
           savePendingCheckout({ cartKey: key, clientSecret: res.client_secret, subscriptionId: res.stripe_subscription_id, at: Date.now() });
           setState({ status: "pay", clientSecret: res.client_secret, subscriptionId: res.stripe_subscription_id, freeCount: res.free_granted?.length || 0 });
+        } else if (res.already_paid?.length && !res.free_granted?.length) {
+          // A checkout paid earlier (the tab closed before Stripe sent the buyer back): nothing to pay.
+          savePendingCheckout(null);
+          setState({ status: "already-paid" });
         } else {
           setState({ status: "free-done", freeCount: res.free_granted?.length || 0 });
         }
@@ -144,6 +145,17 @@ export default function CheckoutPage() {
             extra={
               <Link to="/store/cart">
                 <Button type="primary">{t("store.backToCart", "Back to cart")}</Button>
+              </Link>
+            }
+          />
+        ) : state.status === "already-paid" ? (
+          <Result
+            status="success"
+            title={t("store.alreadyPaid", "You already paid for these")}
+            subTitle={t("store.alreadyPaidBody", "Your earlier payment went through, so you weren't charged again. They're ready to use.")}
+            extra={
+              <Link to="/models">
+                <Button type="primary">{t("store.goModels", "Go to my models")}</Button>
               </Link>
             }
           />

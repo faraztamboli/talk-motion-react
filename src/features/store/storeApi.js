@@ -52,7 +52,15 @@ export const storeApi = classicApi.injectEndpoints({
     }),
     cancelPurchase: build.mutation({
       query: (productId) => ({ fn: "cancelPurchase", args: [productId], timeoutMs: 45000 }),
-      invalidatesTags: [PURCHASES, { type: "ModelList", id: "LIST" }],
+      invalidatesTags: [PURCHASES, CART, { type: "ModelList", id: "LIST" }],
+    }),
+    resumePurchase: build.mutation({
+      query: (productId) => ({ fn: "resumePurchase", args: [productId], timeoutMs: 45000 }),
+      invalidatesTags: [PURCHASES],
+    }),
+    /** A Stripe page to update the card and download receipts; resolves to { url }. */
+    getBillingPortalUrl: build.mutation({
+      query: (returnUrl) => ({ fn: "getBillingPortalUrl", args: [returnUrl], timeoutMs: 45000 }),
     }),
     setModelSale: build.mutation({
       query: ({ modelId, priceCents, currency }) => ({ fn: "setModelSale", args: [modelId, priceCents, currency], timeoutMs: 45000 }),
@@ -75,6 +83,8 @@ export const {
   useGetFreeMutation,
   useListMyPurchasesQuery,
   useCancelPurchaseMutation,
+  useResumePurchaseMutation,
+  useGetBillingPortalUrlMutation,
   useSetModelSaleMutation,
   useStopModelSaleMutation,
 } = storeApi;
