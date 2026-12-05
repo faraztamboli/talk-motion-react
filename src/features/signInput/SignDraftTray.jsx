@@ -40,7 +40,11 @@ export default function SignDraftTray({
 }) {
   const { t } = useTranslation();
   const spellFlag = useFlag("fingerspelling");
-  const spellModel = fingerspellingModel(useSignModels(spellFlag));
+  const signFlag = useFlag("sign_input");
+  // The API lists each published model only when its flag is on for this person.
+  const signModels = useSignModels(spellFlag || signFlag);
+  const spellModel = fingerspellingModel(signModels);
+  const signsModel = signModels.find((m) => m.kind === "signs") || null;
   const [chosenMode, setMode] = useState(null);
   const mode = chosenMode || (signedIn || !spellModel ? "signs" : "spell");
   const [draft, setDraft] = useState(null); // { text, alt, modality, meta, shownAt }
@@ -94,7 +98,7 @@ export default function SignDraftTray({
   if (mode === "spell" && spellModel) {
     body = <FingerspellPanel model={spellModel} onDraft={onSpelled} completeWord={completeWord} />;
   } else if (signedIn) {
-    body = <SignWordsPanel toEnglish={toEnglish} onSentence={onSentence} />;
+    body = <SignWordsPanel toEnglish={toEnglish} onSentence={onSentence} sharedEntry={signsModel} />;
   } else {
     body = (
       <Typography.Text type="secondary">
