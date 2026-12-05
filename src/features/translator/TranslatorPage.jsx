@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Button, ConfigProvider, Popover, Spin, Typography } from "antd";
+import { Button, ConfigProvider, Popover } from "antd";
 import { QuestionCircleOutlined } from "@ant-design/icons";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import ErrorBoundary from "../../components/ErrorBoundary";
 import ModelPicker from "../models/ModelPicker";
 import { useListModelsQuery } from "../models/modelsApi";
 import { useFlag } from "../../hooks/useFlag";
-import { hasRpc, rpc } from "../../api/rpc";
+import { hasRpc, rpc, sessionToken } from "../../api/rpc";
 import { addConversationEntry } from "../../app/features/conversationSlice";
 import useConfirmToSpeak from "../../hooks/useConfirmToSpeak";
 import useSpeechOutput from "./useSpeechOutput";
@@ -42,45 +42,75 @@ function useServerLanguages() {
   return languages;
 }
 
-/** With the model catalogue hidden (legacy_models_visible off): pick the first usable model. */
-function AutoVocabulary({ value, onChange, onResolve }) {
-  const { t } = useTranslation();
-  const { data, isLoading } = useListModelsQuery({ scope: "usable", search: "", offset: 0, limit: 50, sort: "recent" });
-  const rows = data?.rows || [];
-  const selected = rows.find((m) => m.id === value);
+/**
+ * With the model catalogue hidden (legacy_models_visible off) nobody picks a model: the first usable
+ * trained one is used, out of sight. Renders nothing; tells the page while it is still looking.
+ */
+function AutoVocabulary({ value, onChange, onResolve, onLoading }) {
+  const { data, isLoading, isError } = useListModelsQuery({ scope: "usable", search: "", offset: 0, limit: 50, sort: "recent" });
+  const rows = useMemo(() => data?.rows || [], [data]);
+  const selected = rows.find((m) => String(m.id) === String(value));
   useEffect(() => {
     onResolve?.(selected || null);
   }, [onResolve, selected]);
   useEffect(() => {
     if (isLoading || selected) return;
     const first = rows.find((m) => m.trained !== false) || rows[0];
-    if (first) onChange(first.id);
+    onChange(first ? first.id : null);
   }, [isLoading, onChange, rows, selected]);
-  if (isLoading) return <Spin size="small" />;
-  if (!selected) {
-    return <Typography.Text type="secondary">{t("translator.noVocabulary", "No sign vocabulary is available for your account yet.")}</Typography.Text>;
-  }
-  return (
-    <Typography.Text>
-      {t("translator.vocabulary", "Vocabulary")}: <strong>{selected.title}</strong>
-    </Typography.Text>
-  );
+  const looking = isLoading || (!isError && !selected && rows.length > 0);
+  useEffect(() => {
+    onLoading?.(looking);
+  }, [onLoading, looking]);
+  return null;
 }
 
-AutoVocabulary.propTypes = { value: PropTypes.string, onChange: PropTypes.func.isRequired, onResolve: PropTypes.func };
+AutoVocabulary.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  onResolve: PropTypes.func,
+  onLoading: PropTypes.func,
+};
 
-function HowItWorks() {
+/** The signs a model recognizes ("hello", "how are you"…), so people know what to try; [] when unknown. */
+export function knownSignsOf(details) {
+  const labels = Array.isArray(details?.labels) ? details.labels : [];
+  return labels.filter((l) => typeof l === "string" && l.trim() && !/^<.*>$/.test(l.trim()));
+}
+
+function useKnownSigns(modelId, enabled) {
+  const [signs, setSigns] = useState([]);
+  useEffect(() => {
+    setSigns([]);
+    if (!enabled || !modelId || !hasRpc("getModelDetails")) return undefined;
+    let cancelled = false;
+    rpc("getModelDetails", [sessionToken(), modelId], { raw: true })
+      .then((res) => {
+        if (!cancelled) setSigns(knownSignsOf(res));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [modelId, enabled]);
+  return signs;
+}
+
+function HowItWorks({ withModels }) {
   const { t } = useTranslation();
   return (
     <ol className="tm-tr-help">
-      <li>{t("translator.help1", "Choose the model (the vocabulary of signs) to translate with.")}</li>
+      {withModels && <li>{t("translator.help1", "Choose the model (the vocabulary of signs) to translate with.")}</li>}
       <li>{t("translator.help2", "Sign to speech: start the camera and sign. Each sign appears as a word; tap a word to change or remove it.")}</li>
       <li>{t("translator.help3", "Lower your hands, or tap Send, and the sentence is ready to speak. Tap Speak, or turn on Speak automatically.")}</li>
       <li>{t("translator.help4", "Speech to sign: press Speak and talk. Your words are shown as sign videos or by the avatar.")}</li>
       <li>{t("translator.help5", "While a sentence is spoken aloud the microphone pauses, so the translator doesn't hear itself.")}</li>
+      {!withModels && <li>{t("translator.help6", "The avatar fingerspells words it has no sign for yet.")}</li>}
     </ol>
   );
 }
+
+HowItWorks.propTypes = { withModels: PropTypes.bool };
 
 /** The Translator (/converter): sign to speech and speech to sign, side by side. */
 export default function TranslatorPage() {
@@ -98,6 +128,8 @@ export default function TranslatorPage() {
   // The chosen model's row, once the picker has loaded it. An untrained model can still show signs
   // (speech to sign) but cannot recognize them (sign to speech).
   const [modelInfo, setModelInfo] = useState(null);
+  const [lookingForModel, setLookingForModel] = useState(!catalogueVisible);
+  const knownSigns = useKnownSigns(modelId, !catalogueVisible && modelInfo?.trained !== false);
   const languages = useServerLanguages();
   const speech = useSpeechOutput({ lang: languages[0] || "en-US" });
   const speakDraft = useConfirmToSpeak(speech.speak);
@@ -126,15 +158,15 @@ export default function TranslatorPage() {
             <p className="tm-tr-muted">{t("translator.subtitle", "Sign to speech and speech to sign, in real time.")}</p>
           </div>
           <div className="tm-tr-header-tools">
-            <label className="tm-tr-field" htmlFor="tm-tr-model">
-              <span>{t("translator.model", "Model")}</span>
-              {catalogueVisible ? (
+            {catalogueVisible ? (
+              <label className="tm-tr-field" htmlFor="tm-tr-model">
+                <span>{t("translator.model", "Model")}</span>
                 <ModelPicker id="tm-tr-model" scope="usable" allowUntrained value={modelId} onChange={setModelId} onResolve={setModelInfo} />
-              ) : (
-                <AutoVocabulary value={modelId} onChange={setModelId} onResolve={setModelInfo} />
-              )}
-            </label>
-            <Popover content={<HowItWorks />} title={t("translator.howTitle", "How the Translator works")} trigger="click" placement="bottomRight">
+              </label>
+            ) : (
+              <AutoVocabulary value={modelId} onChange={setModelId} onResolve={setModelInfo} onLoading={setLookingForModel} />
+            )}
+            <Popover content={<HowItWorks withModels={catalogueVisible} />} title={t("translator.howTitle", "How the Translator works")} trigger="click" placement="bottomRight">
               <Button icon={<QuestionCircleOutlined aria-hidden />}>{t("translator.help", "How it works")}</Button>
             </Popover>
           </div>
@@ -142,10 +174,25 @@ export default function TranslatorPage() {
 
         <div className="tm-tr-grid">
           <ErrorBoundary compact title={t("translator.panelFailed", "This panel stopped working.")}>
-            <SignToSpeechPanel modelId={modelId} untrained={modelInfo?.trained === false} speech={speech} speakDraft={speakDraft} onSentence={onSentence} />
+            <SignToSpeechPanel
+              modelId={modelId}
+              untrained={modelInfo?.trained === false}
+              simple={!catalogueVisible}
+              preparing={!catalogueVisible && lookingForModel}
+              knownSigns={knownSigns}
+              speech={speech}
+              speakDraft={speakDraft}
+              onSentence={onSentence}
+            />
           </ErrorBoundary>
           <ErrorBoundary compact title={t("translator.panelFailed", "This panel stopped working.")}>
-            <SpeechToSignPanel modelId={modelId} languages={languages} onTranscript={onTranscript} suspended={speech.speaking} />
+            <SpeechToSignPanel
+              modelId={modelId}
+              sharedAvatar={!catalogueVisible}
+              languages={languages}
+              onTranscript={onTranscript}
+              suspended={speech.speaking}
+            />
           </ErrorBoundary>
         </div>
 

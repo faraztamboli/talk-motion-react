@@ -26,12 +26,49 @@ function RecognitionTag({ mode }) {
 
 RecognitionTag.propTypes = { mode: PropTypes.string };
 
+/** '"hello", "how are you" or "play"'; a long list is cut short ("… and 12 more"). */
+export function signList(signs, t, max = 8) {
+  const shown = signs.slice(0, max).map((s) => `"${s}"`);
+  if (signs.length > max) {
+    return t("translator.signListMore", "{{list}} and {{count}} more", { list: shown.join(", "), count: signs.length - max });
+  }
+  if (shown.length < 2) return shown.join("");
+  return t("translator.signListOr", "{{list}} or {{last}}", { list: shown.slice(0, -1).join(", "), last: shown[shown.length - 1] });
+}
+
+/**
+ * Sign -> speech. `simple` is the page without the model catalogue: the model is chosen out of
+ * sight, `preparing` while that happens, and `knownSigns` are the signs it recognizes, so people know
+ * what to try. When no model is available the panel says so plainly instead of showing dead controls.
+ */
+export default function SignToSpeechPanel(props) {
+  const { t } = useTranslation();
+  const { modelId, simple = false, preparing = false } = props;
+  if (simple && !modelId && !preparing) {
+    return (
+      <section className="tm-tr-panel" aria-labelledby="tm-tr-sign-title">
+        <header className="tm-tr-panel-head">
+          <div>
+            <h2 id="tm-tr-sign-title">{t("translator.signTitle", "Sign to speech")}</h2>
+            <p className="tm-tr-muted">{t("translator.signSubtitle", "Sign to the camera; your sentence is spoken aloud.")}</p>
+          </div>
+        </header>
+        <div className="tm-tr-notready" role="status">
+          <strong>{t("translator.signNotReadyTitle", "Signing to the camera isn't ready for your account yet.")}</strong>
+          <span>{t("translator.signNotReadyText", "You can still talk: press Speak, and your words are signed.")}</span>
+        </div>
+      </section>
+    );
+  }
+  return <SignToSpeechWorking {...props} />;
+}
+
 /**
  * Sign -> speech: camera, live sentence with Send / Undo / Clear, and the spoken result.
  * `speech` is the page's useSpeechOutput, `speakDraft` its useConfirmToSpeak (nothing is spoken
  * for the signer until they tap Speak, unless they turned on "Speak automatically").
  */
-export default function SignToSpeechPanel({ modelId, untrained = false, speech, speakDraft, onSentence }) {
+function SignToSpeechWorking({ modelId, untrained = false, preparing = false, knownSigns = [], speech, speakDraft, onSentence }) {
   const { t } = useTranslation();
   const [autoSend, setAutoSendState] = useState(() => readPref("autoSend", true));
   const [idleMs, setIdleMsState] = useState(() => readPref("idleMs", 1500));
@@ -118,8 +155,12 @@ export default function SignToSpeechPanel({ modelId, untrained = false, speech, 
         idleHint={
           untrained
             ? t("translator.untrainedHint", "This model hasn't been trained yet, so it can't recognize signs. Speech to sign still works, or choose a trained model.")
+            : modelId && knownSigns.length
+            ? t("translator.cameraOffKnown", "Turn the camera on, then sign {{signs}}.", { signs: signList(knownSigns, t) })
             : modelId
             ? t("translator.cameraOffHint", "Turn the camera on and start signing.")
+            : preparing
+            ? t("translator.preparing", "Getting your signs ready…")
             : t("translator.chooseModelFirst", "Choose a model above first.")
         }
         showStartButton={Boolean(modelId) && !untrained}
@@ -159,6 +200,9 @@ export default function SignToSpeechPanel({ modelId, untrained = false, speech, 
           cameraOn ? t("translator.sentenceEmpty", "Recognized signs appear here.") : t("translator.sentenceOff", "Start the camera to sign.")
         }
       />
+      {cameraOn && knownSigns.length > 0 && (
+        <p className="tm-tr-hint">{t("translator.knownSigns", "Signs it knows: {{signs}}", { signs: knownSigns.join(", ") })}</p>
+      )}
       {showMiss && (
         <p className="tm-tr-muted" role="status">
           {t("translator.miss", "That sign wasn't clear. Try it again.")}
@@ -222,7 +266,15 @@ export default function SignToSpeechPanel({ modelId, untrained = false, speech, 
 
 SignToSpeechPanel.propTypes = {
   modelId: PropTypes.string,
+  simple: PropTypes.bool,
+  preparing: PropTypes.bool,
+};
+
+SignToSpeechWorking.propTypes = {
+  modelId: PropTypes.string,
   untrained: PropTypes.bool,
+  preparing: PropTypes.bool,
+  knownSigns: PropTypes.arrayOf(PropTypes.string),
   speech: PropTypes.object.isRequired,
   speakDraft: PropTypes.object.isRequired,
   onSentence: PropTypes.func,
