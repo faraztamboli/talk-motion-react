@@ -2,12 +2,10 @@ import React from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import PrivateRoute from "../components/PrivateRoute";
 import FlagRoute from "../components/flags/FlagRoute";
-import Login from "../pages/Login";
+import LoginPage from "../features/account/LoginPage";
 import Error from "../pages/Errors/404Error";
 import { Skeleton } from "antd";
-import ResetPassword from "../pages/ResetPassword";
 import AuthPagesLoader from "../components/ui/AuthPagesLoader";
-import Setting from "../pages/Setting";
 // import Payment from "../components/ui/Payment";
 // import Payment from "../components/ui/TestCheckoutForm";
 
@@ -59,14 +57,17 @@ const RequestsPage = React.lazy(() => import("../features/teach/RequestsPage"));
 const ClassroomPage = React.lazy(() => import("../features/teach/ClassroomPage"));
 const CoursesPage = React.lazy(() => import("../features/teach/CoursesPage"));
 const CoursePage = React.lazy(() => import("../features/teach/CoursePage"));
-const Profile = React.lazy(() => import("../pages/Profile"));
+const AccountPage = React.lazy(() => import("../features/account/AccountPage"));
 const PublicUserProfile = React.lazy(() =>
   import("../pages/PublicUserProfile")
 );
-const Signup = React.lazy(() => import("../pages/Signup"));
+const SignupPage = React.lazy(() => import("../features/account/SignupPage"));
 // // const Payment = React.lazy(() => import("../components/ui/Payment"));
-const ForgotPassword = React.lazy(() =>
-  import("../pages/ForgotPassword")
+const ForgotPasswordPage = React.lazy(() =>
+  import("../features/account/PasswordPages").then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = React.lazy(() =>
+  import("../features/account/PasswordPages").then((m) => ({ default: m.ResetPasswordPage }))
 );
 const ContactUs = React.lazy(() => import("../pages/ContactUs"));
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
@@ -296,25 +297,14 @@ function AppRoutes(props) {
             <React.Suspense
               fallback={<Skeleton active style={skeletonStyle} />}
             >
-              <Profile collapsedWidth={collapsedWidth} />
+              <AccountPage />
             </React.Suspense>
           }
         />
       </Route>
 
-      <Route path="/setting" element={<PrivateRoute />}>
-        <Route
-          path="/setting"
-          exact
-          element={
-            <React.Suspense
-              fallback={<Skeleton active style={skeletonStyle} />}
-            >
-              <Setting collapsedWidth={collapsedWidth} />
-            </React.Suspense>
-          }
-        />
-      </Route>
+      {/* Settings and profile are one "My account" page now. */}
+      <Route path="/setting" element={<Navigate to="/profile" replace />} />
 
 
 
@@ -325,7 +315,7 @@ function AppRoutes(props) {
         exact
         element={
           <React.Suspense fallback={<AuthPagesLoader />}>
-            <Signup md={md} />
+            <SignupPage />
           </React.Suspense>
         }
       />
@@ -335,19 +325,19 @@ function AppRoutes(props) {
         exact
         element={
           <React.Suspense fallback={<AuthPagesLoader />}>
-            <ResetPassword md={md} />
+            <ResetPasswordPage />
           </React.Suspense>
         }
       />
 
-      <Route path="/login" exact element={<Login md={md} />} />
+      <Route path="/login" exact element={<LoginPage />} />
 
       <Route
         path="/forgetpassword"
         exact
         element={
           <React.Suspense fallback={<AuthPagesLoader />}>
-            <ForgotPassword md={md} />
+            <ForgotPasswordPage />
           </React.Suspense>
         }
       />

@@ -46,33 +46,6 @@ const LanguageSelector = ({
   };
 
   /**
-   * Get flag emoji for language code
-   * @param {string} code - Language code
-   * @returns {string} Flag emoji or language code
-   */
-  const getLanguageFlag = (code) => {
-    const flagMap = {
-      en: "🇺🇸",
-      es: "🇪🇸",
-      fr: "🇫🇷",
-      de: "🇩🇪",
-      it: "🇮🇹",
-      pt: "🇵🇹",
-      zh: "🇨🇳",
-      ja: "🇯🇵",
-      ko: "🇰🇷",
-      ar: "🇸🇦",
-      ru: "🇷🇺",
-      hi: "🇮🇳",
-      nl: "🇳🇱",
-      sv: "🇸🇪",
-      pl: "🇵🇱",
-      tr: "🇹🇷",
-    };
-    return flagMap[code] || "🌐";
-  };
-
-  /**
    * Format language display text
    * @param {Object} lang - Language object
    * @returns {string} Formatted display text
@@ -135,11 +108,7 @@ const LanguageSelector = ({
                   padding: "4px 0"
                 }}
               >
-                <span style={{ fontSize: "18px" }}>{getLanguageFlag(lang.code)}</span>
                 <span style={{ flex: 1 }}>{formatLanguageDisplay(lang)}</span>
-                {selectedLanguage === lang.code && (
-                  <span style={{ color: "var(--color-primary)", fontSize: "12px" }}>✓</span>
-                )}
               </div>
             </Option>
           ))}

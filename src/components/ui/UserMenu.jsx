@@ -6,10 +6,11 @@ import { useSelector, useDispatch } from "react-redux";
 import userIcon from "../../media/images/user-icon.jpg";
 import useProfile from "../../hooks/useProfile";
 import { setProfileImg } from "../../app/features/userSlice";
+import { pictureUrl } from "../../features/account/picture";
 
 export const UserMenu = () => {
   const [open, setOpen] = useState(false);
-  const { profileImg } = useSelector((state) => state.user);
+  const { profileImg, name, username } = useSelector((state) => state.user);
   const { getUserProfile } = useProfile();
   const dispatch = useDispatch();
   const flags = useFlags();
@@ -32,19 +33,22 @@ export const UserMenu = () => {
       .catch((err) => console.log(err));
   }, []);
 
-  // check if the profile img is empty
-  let pattern = /^null/;
-  let isProfileImg = !pattern.test(profileImg);
+  const photo = pictureUrl(profileImg) || userIcon;
 
   return (
     <>
-      <div
+      <button
+        type="button"
+        aria-label="My account menu"
         style={{
           cursor: "pointer",
           display: "inline-block",
           borderRadius: "50%",
           transition: "all var(--transition-base)",
-          padding: "2px"
+          padding: "2px",
+          border: "none",
+          background: "transparent",
+          lineHeight: 0,
         }}
         onClick={showUserMenu}
         onMouseEnter={(e) => {
@@ -57,11 +61,11 @@ export const UserMenu = () => {
         }}
       >
         <Avatar
-          src={isProfileImg ? profileImg : userIcon}
-          alt="user image"
+          src={photo}
+          alt=""
           size={32}
         />
-      </div>
+      </button>
       <Drawer
         title={
           <div style={{ 
@@ -71,7 +75,7 @@ export const UserMenu = () => {
             paddingBottom: "8px"
           }}>
             <Avatar
-              src={isProfileImg ? profileImg : userIcon}
+              src={photo}
               size={48}
             />
             <div>
@@ -80,14 +84,16 @@ export const UserMenu = () => {
                 fontSize: "16px",
                 color: "var(--color-neutral-900)"
               }}>
-                Account
+                {name || username || "My account"}
               </div>
-              <div style={{ 
-                fontSize: "14px",
-                color: "var(--color-neutral-600)"
-              }}>
-                Manage your account
-              </div>
+              {username && (
+                <div style={{
+                  fontSize: "14px",
+                  color: "var(--color-neutral-600)"
+                }}>
+                  {username}
+                </div>
+              )}
             </div>
           </div>
         }

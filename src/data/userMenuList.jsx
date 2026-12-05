@@ -10,7 +10,7 @@ import UserMenuProfileItem from "../components/ui/UserMenuProfileItem";
 import { rpc, sessionToken } from "../api/rpc";
 import { clearTokens } from "../api/http";
 
-const handleLogout = () => {
+export const handleLogout = () => {
   const token = sessionToken();
   // The TalkMotion 2.0 API session is client-side JWTs: drop them right away.
   clearTokens();
@@ -68,8 +68,8 @@ const userMenu = [
   {
     key: "setting",
     label: (
-      <Link to="/setting" key={4}>
-        <div className="user-menu-items">Settings</div>
+      <Link to="/profile" key={4}>
+        <div className="user-menu-items">My account</div>
       </Link>
     ),
     icon: <SettingOutlined />,
@@ -106,9 +106,9 @@ const userMenu = [
           fontWeight: 600,
           borderRadius: "5px",
         }}
-        aria-label="Logout from account"
+        aria-label="Log out"
       >
-        Logout
+        Log out
       </button>
     ),
     icon: <LogoutOutlined />,

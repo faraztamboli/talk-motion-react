@@ -6,6 +6,7 @@ import Upload from "antd/es/upload/Upload";
 import useProfile from "../../hooks/useProfile";
 import userIcon from "../../media/images/user-icon.jpg";
 import { setProfileImg } from "../../app/features/userSlice";
+import { pictureUrl } from "../../features/account/picture";
 
 export default function UserMenuProfileItem(props) {
   const { uploadProfilePic, getUserProfile } = useProfile();
@@ -53,7 +54,7 @@ export default function UserMenuProfileItem(props) {
           style={{ marginRight: "1rem" }}
         >
           <Avatar
-            src={<Image src={profileImg ? profileImg : userIcon} />}
+            src={<Image src={pictureUrl(profileImg) || userIcon} fallback={userIcon} preview={false} />}
             size={
               props.size === "small"
                 ? { xs: 32, sm: 42, md: 45, lg: 48, xl: 50, xxl: 55 }
@@ -74,34 +75,19 @@ export default function UserMenuProfileItem(props) {
           <div
             className="fw-border d-flex align-items-center fs-5"
             style={{
-              fontWeight: "bolder",
-              fontSize: "larger",
-              color: "#a1a5b7",
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "#111827",
             }}
           >
-            {name ? name?.toUpperCase() : "Talk Motion User"}
-            <span
-              className="badge badge-light-success fw-border fs-8 px-2 py-1 ms-2"
-              style={{
-                backgroundColor: "#e8fff3",
-                color: "#50cd89",
-                fontWeight: "bold",
-                fontSize: "small",
-                marginLeft: ".4rem ",
-                padding: "3px 4px",
-                verticalAlign: "top",
-                borderRadius: "10px",
-              }}
-            >
-              pro
-            </span>
+            {name || username || "TalkMotion user"}
           </div>
           <p
             href="/"
             className="fw-bold text-muted text-hover-primary fs-7"
-            style={{ color: "#a1a5b7", margin: 0 }}
+            style={{ color: "#4b5563", margin: 0 }}
           >
-            {username ? username : "talkmotionuser"}
+            {username || ""}
           </p>
         </div>
       </div>

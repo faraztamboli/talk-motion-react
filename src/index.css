@@ -1140,7 +1140,7 @@ header.ant-layout-header.site-layout-background
 
 .user-menu-items,
 .user-menu-items a {
-  color: rgb(161, 165, 183);
+  color: #1f2937;
 }
 
 @keyframes spin {
