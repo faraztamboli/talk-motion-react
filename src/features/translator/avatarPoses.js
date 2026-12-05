@@ -1,6 +1,30 @@
 import { hasRpc, rpc, sessionToken } from "../../api/rpc";
+import { fetchNewSigns, loadPoseBook, movesFromBook } from "../videoSubtitles/viewer/avatarPoseBook";
 
 const MAX_WORDS_PER_CALL = 30;
+
+/**
+ * The avatar's own signs, the same ones that sign videos' captions, for everyone: no model needed.
+ * Looked up in the pose file the browser downloads once (see avatarPoseBook.js); if that file can't
+ * be loaded, the server's getAvatarPoses answers instead. Same onItems(items, missing) as fetchPoses.
+ */
+export async function fetchSharedPoses(words, onItems, isCancelled = () => false, { loadBook = loadPoseBook } = {}) {
+  const clean = (words || []).filter((w) => typeof w === "string" && w.trim());
+  if (!clean.length) return;
+  const book = await loadBook();
+  if (isCancelled()) return;
+  if (book) {
+    await fetchNewSigns(book, clean);
+    if (isCancelled()) return;
+    const { items, missing } = movesFromBook(book, clean);
+    onItems(items, missing);
+    return;
+  }
+  if (!hasRpc("getAvatarPoses")) throw new Error("The avatar's signs couldn't be loaded. Try again in a moment.");
+  const res = await rpc("getAvatarPoses", [sessionToken(), clean]);
+  if (isCancelled()) return;
+  onItems(Array.isArray(res?.items) ? res.items : [], Array.isArray(res?.missing) ? res.missing : []);
+}
 
 /**
  * Fetch avatar poses for a gloss and hand them over as they arrive: the first word on its own

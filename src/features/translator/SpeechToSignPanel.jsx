@@ -8,7 +8,8 @@ import useSpeechInput from "./useSpeechInput";
 import useSignVideoQueue from "./useSignVideoQueue";
 import useAvatarQueue from "./useAvatarQueue";
 import { buildPlaylist } from "./playlist";
-import { fetchPoses } from "./avatarPoses";
+import { fetchPoses, fetchSharedPoses } from "./avatarPoses";
+import { loadPoseBook } from "../videoSubtitles/viewer/avatarPoseBook";
 import SignVideoPlayer from "./SignVideoPlayer";
 import AvatarPlayer from "./AvatarPlayer";
 import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "./avatar/signSets";
@@ -77,11 +78,17 @@ MicWarning.propTypes = { kind: PropTypes.oneOf(["silent", "quiet"]) };
 /**
  * Speech -> sign: the microphone, what was heard, and the signs (recorded videos or the avatar).
  * `suspended` pauses the microphone while the page's text-to-speech is talking.
+ * `sharedAvatar` (the page without the model catalogue): the avatar uses its own signs, the ones that
+ * sign videos' captions, so it works with no model at all; recorded videos still need the model.
  */
-export default function SpeechToSignPanel({ modelId, languages, onTranscript, suspended }) {
+export default function SpeechToSignPanel({ modelId, sharedAvatar = false, languages, onTranscript, suspended }) {
   const { t } = useTranslation();
   const [language, setLanguageState] = useState(() => readPref("language", "en-US"));
-  const [mode, setModeState] = useState(() => (readPref("playback", "video") === "avatar" ? "avatar" : "video"));
+  const [chosenMode, setModeState] = useState(() => (readPref("playback", "video") === "avatar" ? "avatar" : "video"));
+  // Without a model there are no recorded videos to show, but the shared avatar can still sign.
+  const videoPossible = Boolean(modelId) || !sharedAvatar;
+  const mode = videoPossible ? chosenMode : "avatar";
+  const canPlay = Boolean(modelId) || sharedAvatar;
   const [heard, setHeard] = useState(null); // { text, gloss }
   const [translating, setTranslating] = useState(0);
   const [missing, setMissing] = useState([]);
@@ -98,6 +105,11 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
   modeRef.current = mode;
   const modelIdRef = useRef(modelId);
   modelIdRef.current = modelId;
+
+  // The avatar's signs are one download (a few MB, kept by the browser): start it before the first sentence.
+  useEffect(() => {
+    if (sharedAvatar && mode === "avatar") loadPoseBook();
+  }, [sharedAvatar, mode]);
 
   // Keep the language valid for this server.
   useEffect(() => {
@@ -119,31 +131,30 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
   const playGloss = useCallback(
     async (gloss) => {
       const model = modelIdRef.current;
-      if (!model || !gloss.length) return;
+      if (!gloss.length) return;
       const generation = playGenerationRef.current;
       const cancelled = () => generation !== playGenerationRef.current;
       setPlaybackError(null);
       if (modeRef.current === "avatar") {
+        if (!model && !sharedAvatar) return;
         const collected = [];
         setMissing([]);
         // An experimental sign set: its signs for this sentence are loaded first, then swapped in.
         const set = signSetRef.current;
         if (isExperimentalSet(set)) await prepareSignSet(set, gloss);
         if (cancelled()) return;
-        await fetchPoses(
-          model,
-          gloss,
-          (serverItems, miss) => {
-            const items = applySignSet(serverItems, set);
-            collected.push(...items);
-            avatar.enqueue(items);
-            if (miss.length) setMissing((m) => [...m, ...miss]);
-          },
-          cancelled
-        );
+        const deliver = (serverItems, miss) => {
+          const items = applySignSet(serverItems, set);
+          collected.push(...items);
+          avatar.enqueue(items);
+          if (miss.length) setMissing((m) => [...m, ...miss]);
+        };
+        if (sharedAvatar) await fetchSharedPoses(gloss, deliver, cancelled);
+        else await fetchPoses(model, gloss, deliver, cancelled);
         if (!cancelled()) lastPosesRef.current = collected;
         return;
       }
+      if (!model) return;
       const res = await rpc("translateWordsToGestures", [model, gloss, language]);
       if (cancelled()) return;
       const [dictionary, playlist] = Array.isArray(res) ? res : [{}, []];
@@ -151,7 +162,7 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
       setMissing(built.missing);
       queue.enqueue(built.items);
     },
-    [avatar, language, queue]
+    [avatar, language, queue, sharedAvatar]
   );
 
   const handleFinal = useCallback(
@@ -196,7 +207,7 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
   };
 
   const playing = mode === "avatar" ? avatar.playing : queue.playing;
-  const placeholder = modelId
+  const placeholder = canPlay
     ? t("translator.signsPlaceholder", "Signs for what you say play here.")
     : t("translator.chooseModelFirst", "Choose a model above first.");
 
@@ -207,16 +218,18 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
           <h2 id="tm-tr-voice-title">{t("translator.voiceTitle", "Speech to sign")}</h2>
           <p className="tm-tr-muted">{t("translator.voiceSubtitle", "Talk; what you say is shown in sign.")}</p>
         </div>
-        <Segmented
-          size="small"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { label: t("translator.modeVideo", "Video"), value: "video", icon: <MdVideocam aria-hidden /> },
-            { label: t("translator.modeAvatar", "Avatar"), value: "avatar", icon: <MdPerson aria-hidden /> },
-          ]}
-          aria-label={t("translator.modeAria", "Show signs as recorded videos or as the avatar")}
-        />
+        {videoPossible && (
+          <Segmented
+            size="small"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { label: t("translator.modeVideo", "Video"), value: "video", icon: <MdVideocam aria-hidden /> },
+              { label: t("translator.modeAvatar", "Avatar"), value: "avatar", icon: <MdPerson aria-hidden /> },
+            ]}
+            aria-label={t("translator.modeAria", "Show signs as recorded videos or as the avatar")}
+          />
+        )}
       </header>
 
       {mode === "avatar" ? (
@@ -244,7 +257,7 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
             {t("translator.stopListening", "Stop")}
           </Button>
         ) : (
-          <Button type="primary" onClick={input.start} disabled={!modelId || !input.supported} icon={<MdMic aria-hidden />} aria-pressed={false}>
+          <Button type="primary" onClick={input.start} disabled={!canPlay || !input.supported} icon={<MdMic aria-hidden />} aria-pressed={false}>
             {t("translator.speak", "Speak")}
           </Button>
         )}
@@ -319,6 +332,7 @@ export default function SpeechToSignPanel({ modelId, languages, onTranscript, su
 
 SpeechToSignPanel.propTypes = {
   modelId: PropTypes.string,
+  sharedAvatar: PropTypes.bool,
   languages: PropTypes.arrayOf(PropTypes.string),
   onTranscript: PropTypes.func,
   suspended: PropTypes.bool,
