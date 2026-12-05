@@ -42,25 +42,29 @@ function useLogin() {
   // cannot take the token, login behaves exactly as before.
   const { loginApi } = useApiAuth();
 
-  const success = () => {
+  const success = (text) => {
     messageApi.open({
       type: "success",
-      content: "Login Successfull!",
+      content: text || "Welcome back!",
     });
   };
 
   const failure = () => {
     messageApi.open({
       type: "error",
-      content: "Invalid username or password",
+      content: "That username and password don't match. Check them and try again.",
     });
   };
 
-  function handleLogin(loginInfo, sessionId, api) {
+  /**
+   * `opts.welcome` replaces the welcome message (sign-up says hello differently), and
+   * `opts.onFailed` runs instead of the "don't match" message when the sign-in is refused.
+   */
+  function handleLogin(loginInfo, sessionId, api, opts = {}) {
     const destination = loginDestination(loginInfo, wantsConversation(api));
     if (destination === "dashboard") {
       disptach(login({ token: sessionId }));
-      success();
+      success(opts.welcome);
       // Same 1 s pause and dashboard as before. Conversation Mode, when enabled, is one tap
       // away in the sidebar and quick actions; existing users are never pushed into it.
       setTimeout(() => {
@@ -69,15 +73,16 @@ function useLogin() {
     } else if (destination === "conversation") {
       // RemotePy did not accept the login. An account that exists only in the new API can
       // still use Conversation Mode.
-      success();
+      success(opts.welcome);
       navigate("/conversation");
     } else {
-      failure();
       setLoading(false);
+      if (opts.onFailed) opts.onFailed();
+      else failure();
     }
   }
 
-  const onFinish = (values) => {
+  const onFinish = (values, opts = {}) => {
     setLoading(true);
     // API login first; a RemotePy session id is fetched meanwhile.
     const apiLogin = loginApi(values.username, values.password);
@@ -108,7 +113,7 @@ function useLogin() {
         }
       }
       // Conversation Mode for API-only accounts needs the API's real answer, however slow.
-      handleLogin(loginInfo, sessionId, isRemotePyLoginOk(loginInfo) ? api : await apiLogin);
+      handleLogin(loginInfo, sessionId, isRemotePyLoginOk(loginInfo) ? api : await apiLogin, opts);
     });
   };
 
