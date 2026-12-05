@@ -25,6 +25,7 @@ vi.mock("../models/modelsApi", () => ({ useListModelsQuery: () => env.usable }))
 vi.mock("../signInput/useBrowserModel", () => ({ default: () => ({ status: "server", ready: false, predict: vi.fn() }) }));
 vi.mock("../signInput/fingerspell/useSignModels", () => ({ default: () => env.signModels }));
 vi.mock("../signInput/isolated/useSharedSignModel", () => ({
+  everydayFirst: (labels = []) => labels,
   default: (entry) => ({ status: entry ? "ready" : "off", ready: Boolean(entry), predict: vi.fn(async () => []), labels: entry?.labels || [], version: entry?.version || null, thresholds: {} }),
 }));
 

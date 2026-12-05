@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import useSharedSignModel, { predictSign, topPredictions } from "./useSharedSignModel";
+import useSharedSignModel, { everydayFirst, predictSign, topPredictions } from "./useSharedSignModel";
 import useSignRecognizer from "../useSignRecognizer";
 import { FEATURES } from "./features";
 
@@ -39,6 +39,11 @@ function fakeModel(probs) {
 }
 
 describe("shared isolated-sign model", () => {
+  it("names everyday signs first in hints", () => {
+    expect(everydayFirst(["TV", "after", "water", "hello", "zebra", "thank you"])).toEqual(["hello", "thank you", "water", "TV", "after", "zebra"]);
+    expect(everydayFirst(undefined)).toEqual([]);
+  });
+
   it("ranks the most likely signs", () => {
     const top = topPredictions(Float32Array.from([0.1, 0.7, 0.2]), ["a", "b", "c"], 2);
     expect(top.map((p) => p.word)).toEqual(["b", "c"]);

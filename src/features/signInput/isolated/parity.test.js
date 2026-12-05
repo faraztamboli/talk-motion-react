@@ -4,24 +4,26 @@
  */
 import { describe, expect, it } from "vitest";
 import fixture from "./is1_parity.json";
-import { FEATURES, SPEC, resampleRows, sequenceFeatures } from "./features";
+import { FEATURES, SPEC, featureCount, resampleRows, sequenceFeatures } from "./features";
 
 describe("is1 parity with the training code", () => {
   it("is the same spec and size", () => {
     expect(fixture.spec).toBe(SPEC);
     expect(FEATURES).toBe(145);
+    expect(featureCount("is2")).toBe(177);
   });
 
   fixture.cases.forEach((c, n) => {
-    it(`keeps the same frames and computes the same features (case ${n + 1})`, () => {
-      const { features, frames, kept } = sequenceFeatures(c.frames, c.aspect);
+    it(`keeps the same frames and computes the same features (case ${n + 1}, ${c.spec})`, () => {
+      const width = featureCount(c.spec);
+      const { features, frames, kept } = sequenceFeatures(c.frames, c.aspect, c.spec);
       expect(kept).toEqual(c.kept);
       expect(frames).toBe(c.features.length);
       let worst = 0;
       c.features.forEach((row, t) => {
-        expect(row.length).toBe(FEATURES);
+        expect(row.length).toBe(width);
         row.forEach((value, k) => {
-          worst = Math.max(worst, Math.abs(features[t * FEATURES + k] - value));
+          worst = Math.max(worst, Math.abs(features[t * width + k] - value));
         });
       });
       expect(worst).toBeLessThan(1e-5);
