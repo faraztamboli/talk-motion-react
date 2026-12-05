@@ -17,6 +17,8 @@ const recognizer = vi.hoisted(() => ({ props: null, api: null }));
 const speller = vi.hoisted(() => ({ props: null, api: null }));
 const SPELL_MODEL = { id: "fingerspelling-fs1-a", kind: "fingerspelling", attribution: "Trained on FSboard (Google LLC, CC BY 4.0)." };
 const landmarker = vi.hoisted(() => ({ api: null }));
+// What GET /sign/models answers: each model only when its kind's flag is on (set by renderView).
+const registry = vi.hoisted(() => ({ fingerspelling: false }));
 
 vi.mock("./hooks/useMicStream", () => ({
   default: () => ({ supported: true, active: false, level: 0, error: null }),
@@ -51,7 +53,7 @@ vi.mock("../signInput/fingerspell/useFingerspellRecognizer", () => ({
   },
 }));
 vi.mock("../signInput/fingerspell/useSignModels", () => ({
-  default: (enabled) => (enabled ? [SPELL_MODEL] : []),
+  default: (enabled) => (enabled && registry.fingerspelling ? [SPELL_MODEL] : []),
   fingerspellingModel: (models) => models.find((m) => m.kind === "fingerspelling") || null,
 }));
 vi.mock("../landmarks/LandmarkerView", () => ({ default: () => null }));
@@ -73,6 +75,7 @@ const helloAck = env("hello.ack", {
 });
 
 function renderView({ signInput = true, fingerspelling = false, classic = true } = {}) {
+  registry.fingerspelling = fingerspelling;
   const store = configureStore({
     reducer: {
       conversationV2: reducer,

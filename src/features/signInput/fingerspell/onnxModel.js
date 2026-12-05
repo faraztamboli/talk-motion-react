@@ -11,6 +11,7 @@
  * and words are decoded greedily.
  */
 import { FEATURES, MAX_FRAMES, resample } from "./features";
+import { resampleRows } from "../isolated/features";
 import { CharNgram } from "./lm";
 
 const ORT_VERSION = "1.31.1";
@@ -54,23 +55,26 @@ async function create(entry, { importOrt, fetchImpl, digest }) {
   const inputName = entry.input?.name || "features";
   const outputName = entry.output?.name || "log_probs";
   const maxFrames = entry.input?.max_frames || MAX_FRAMES;
+  // fs1 has 63 values a frame; other specs (is1, isolated signs) say how many in the entry.
+  const dim = entry.input?.features || FEATURES;
 
   return {
     entry,
     /** Beam settings and language model for finished words, or null (greedy only). */
     beam: lm ? entry.output.beam : null,
     lm,
-    /** features: Float32Array frames x FEATURES. Resolves { logProbs, frames }. */
+    /** features: Float32Array frames x dim. Resolves { logProbs, output, frames } (output: the raw output). */
     async run(features, frames) {
       let feats = features;
       let n = frames;
       if (n > maxFrames) {
-        feats = resample(features, frames, maxFrames);
+        feats = dim === FEATURES ? resample(features, frames, maxFrames) : resampleRows(features, frames, maxFrames, dim);
         n = maxFrames;
       }
-      const input = new ort.Tensor("float32", feats, [1, n, FEATURES]);
+      const input = new ort.Tensor("float32", feats, [1, n, dim]);
       const out = await session.run({ [inputName]: input });
-      return { logProbs: out[outputName].data, frames: n };
+      const data = out[outputName].data;
+      return { logProbs: data, output: data, frames: n };
     },
   };
 }

@@ -8,7 +8,7 @@ import conversationReducer from "../../app/features/conversationSlice";
 
 // The page as people without the model catalogue see it (legacy_models_visible off): nobody picks a
 // model, a new account may have none, and the avatar still signs.
-const env = vi.hoisted(() => ({ rpcs: [], usable: { isLoading: false, data: { rows: [] } }, calls: [] }));
+const env = vi.hoisted(() => ({ rpcs: [], usable: { isLoading: false, data: { rows: [] } }, calls: [], signModels: [] }));
 vi.mock("../../api/rpc", () => ({
   rpc: vi.fn(async (name, args) => {
     env.calls.push([name, args]);
@@ -23,6 +23,10 @@ vi.mock("../../api/rpc", () => ({
 vi.mock("../../hooks/useFlag", () => ({ useFlag: () => false }));
 vi.mock("../models/modelsApi", () => ({ useListModelsQuery: () => env.usable }));
 vi.mock("../signInput/useBrowserModel", () => ({ default: () => ({ status: "server", ready: false, predict: vi.fn() }) }));
+vi.mock("../signInput/fingerspell/useSignModels", () => ({ default: () => env.signModels }));
+vi.mock("../signInput/isolated/useSharedSignModel", () => ({
+  default: (entry) => ({ status: entry ? "ready" : "off", ready: Boolean(entry), predict: vi.fn(async () => []), labels: entry?.labels || [], version: entry?.version || null, thresholds: {} }),
+}));
 
 import TranslatorPage, { knownSignsOf } from "./TranslatorPage";
 import { signList } from "./SignToSpeechPanel";
@@ -52,6 +56,7 @@ describe("Translator for an account without the model catalogue", () => {
     env.rpcs = [];
     env.calls = [];
     env.usable = { isLoading: false, data: { rows: [] } };
+    env.signModels = [];
   });
   afterEach(() => {
     delete window.webkitSpeechRecognition;
@@ -100,6 +105,17 @@ describe("Translator for an account without the model catalogue", () => {
     expect(screen.queryByText("Most common words used")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^speak$/i })).toBeEnabled();
     expect(screen.getByText("Video")).toBeInTheDocument();
+  });
+
+  it("with a shared sign model published for the person, signing works with no account model", async () => {
+    const labels = Array.from({ length: 30 }, (_, i) => `sign${String(i).padStart(2, "0")}`);
+    env.signModels = [{ id: "fingerspelling-fs1-b", kind: "fingerspelling" }, { id: "signs-is1-a", kind: "signs", version: "is1-a", labels, attribution: "Trained on PopSign ASL v1.0 (CC BY 4.0)." }];
+    renderPage();
+    expect(screen.queryByText(/isn't ready for your account/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /start camera/i })).toBeEnabled();
+    expect(screen.getByText(/Turn the camera on, then sign/)).toBeInTheDocument();
+    expect(env.calls.find(([name]) => name === "getModelDetails")).toBeUndefined();
+    expect(screen.getByText("Trained on PopSign ASL v1.0 (CC BY 4.0).")).toBeInTheDocument();
   });
 
   it("replaces a remembered model the account can no longer use", async () => {

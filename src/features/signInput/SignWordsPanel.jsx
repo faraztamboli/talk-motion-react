@@ -9,6 +9,7 @@ import useLandmarker from "../landmarks/useLandmarker";
 import ModelPicker from "../models/ModelPicker";
 import SentenceChips from "./SentenceChips";
 import useSignRecognizer from "./useSignRecognizer";
+import useSharedSignModel from "./isolated/useSharedSignModel";
 
 const MODEL_KEY = "tm_conv_sign_model";
 
@@ -29,10 +30,12 @@ function writeModel(id) {
 }
 
 /**
- * Whole signs with the signer's own trained model. When they finish, onSentence(text, gloss, meta)
- * gets the English draft (from toEnglish) and the recognized signs; see useSignRecognizer.
+ * Whole signs, with the shared sign model when one is published for this person (sharedEntry, kind
+ * "signs"), otherwise with the signer's own trained model. When they finish,
+ * onSentence(text, gloss, meta) gets the English draft (from toEnglish) and the recognized signs;
+ * see useSignRecognizer.
  */
-export default function SignWordsPanel({ toEnglish, onSentence }) {
+export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = null }) {
   const { t } = useTranslation();
   const [modelId, setModelIdState] = useState(readModel);
   const [modelInfo, setModelInfo] = useState(null);
@@ -42,7 +45,8 @@ export default function SignWordsPanel({ toEnglish, onSentence }) {
     writeModel(id);
   }, []);
 
-  const rec = useSignRecognizer({ modelId, autoSend: true, onSentence, toEnglish });
+  const shared = useSharedSignModel(sharedEntry);
+  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend: true, onSentence, toEnglish });
   const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace });
   const { stop: stopCamera } = lm;
   const { reset: resetSentence } = rec;
@@ -56,14 +60,21 @@ export default function SignWordsPanel({ toEnglish, onSentence }) {
     [stopCamera, resetSentence]
   );
 
-  const untrained = modelInfo?.trained === false;
+  const untrained = !sharedEntry && modelInfo?.trained === false;
+  const canStart = sharedEntry ? shared.status !== "failed" : Boolean(modelId) && !untrained;
   const cameraOn = lm.isActive;
   const canSend = rec.words.length > 0 || rec.pendingCount > 0 || rec.signing;
 
   return (
     <>
       <div className="tm-si-row">
-        <ModelPicker scope="usable" value={modelId} onChange={setModelId} onResolve={setModelInfo} size="middle" />
+        {sharedEntry ? (
+          <span className="tm-si-shared">
+            {t("signInput.sharedSigns", "Knows {{count}} signs", { count: shared.labels.length })}
+          </span>
+        ) : (
+          <ModelPicker scope="usable" value={modelId} onChange={setModelId} onResolve={setModelInfo} size="middle" />
+        )}
         {cameraOn ? (
           <Button
             onClick={() => {
@@ -75,7 +86,7 @@ export default function SignWordsPanel({ toEnglish, onSentence }) {
             {t("signInput.stopCamera", "Stop camera")}
           </Button>
         ) : (
-          <Button type="primary" onClick={() => lm.start()} disabled={!modelId || untrained} icon={<MdVideocam aria-hidden />}>
+          <Button type="primary" onClick={() => lm.start()} disabled={!canStart} icon={<MdVideocam aria-hidden />}>
             {t("signInput.startCamera", "Start camera")}
           </Button>
         )}
@@ -125,6 +136,10 @@ export default function SignWordsPanel({ toEnglish, onSentence }) {
       </div>
 
       {rec.error && <Alert type="warning" showIcon closable onClose={rec.dismissError} message={rec.error} />}
+      {sharedEntry && shared.status === "failed" && (
+        <Alert type="warning" showIcon message={t("signInput.sharedFailed", "Sign recognition couldn't load. Reload the page to try again.")} />
+      )}
+      {sharedEntry?.attribution && <p className="tm-si-attribution">{sharedEntry.attribution}</p>}
     </>
   );
 }
@@ -132,4 +147,5 @@ export default function SignWordsPanel({ toEnglish, onSentence }) {
 SignWordsPanel.propTypes = {
   toEnglish: PropTypes.func,
   onSentence: PropTypes.func.isRequired,
+  sharedEntry: PropTypes.object,
 };
