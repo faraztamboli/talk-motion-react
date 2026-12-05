@@ -19,6 +19,7 @@ import SpeechToSignPanel from "./SpeechToSignPanel";
 import TranscriptPanel from "./TranscriptPanel";
 import { readPref, writePref } from "./prefs";
 import useSignModels from "../signInput/fingerspell/useSignModels";
+import { everydayFirst } from "../signInput/isolated/useSharedSignModel";
 import "./translator.css";
 
 // Darker primary and danger colours so white button text meets WCAG AA (4.5:1).
@@ -135,7 +136,8 @@ export default function TranslatorPage() {
   const signModels = useSignModels(useFlag("sign_input"));
   const signsEntry = useMemo(() => signModels.find((m) => m.kind === "signs") || null, [signModels]);
   const modelSigns = useKnownSigns(modelId, !signsEntry && !catalogueVisible && modelInfo?.trained !== false);
-  const knownSigns = signsEntry ? signsEntry.labels : modelSigns;
+  const sharedSigns = useMemo(() => everydayFirst(signsEntry?.labels), [signsEntry]);
+  const knownSigns = signsEntry ? sharedSigns : modelSigns;
   const languages = useServerLanguages();
   const speech = useSpeechOutput({ lang: languages[0] || "en-US" });
   const speakDraft = useConfirmToSpeak(speech.speak);

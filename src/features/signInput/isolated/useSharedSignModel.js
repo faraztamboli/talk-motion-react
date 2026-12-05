@@ -2,6 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { loadModel } from "../fingerspell/onnxModel";
 import { sequenceFeatures } from "./features";
 
+// Everyday signs to name first when telling people what they can sign (the rest follow in order).
+const EVERYDAY = ["hello", "thank you", "yes", "no", "please", "water", "drink", "food", "mom", "dad", "home", "bye",
+  "happy", "sad", "sleep", "milk", "like", "go", "wait", "where", "who", "why"];
+
+/** The labels with everyday signs first: for hints such as "sign hello, thank you, yes…". */
+export function everydayFirst(labels = []) {
+  const set = new Set(labels);
+  const first = EVERYDAY.filter((w) => set.has(w));
+  const rest = labels.filter((w) => !first.includes(w));
+  return [...first, ...rest];
+}
+
 /** The k most likely signs: [{ word, confidence }], most likely first. */
 export function topPredictions(probs, labels, k = 3) {
   const order = Array.from(probs.keys()).sort((a, b) => probs[b] - probs[a]);
