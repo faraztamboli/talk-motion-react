@@ -426,3 +426,18 @@
   font-size: 15px;
   line-height: 1.5;
 }
+
+/* Every sign a shared model knows, in a scrolling list. */
+.tm-tr-allsigns {
+  columns: 3;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: 14px;
+}
+.tm-tr-linkbtn.ant-btn {
+  padding: 0;
+  height: auto;
+}

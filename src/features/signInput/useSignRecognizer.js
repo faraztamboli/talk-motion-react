@@ -40,8 +40,13 @@ function englishOf(res) {
  * meta: { modelVersion, confidence (mean of the kept words), recognizeMs (mean time from a sign
  * ending to its word appearing), englishMs, draftId, englishModelVersion } for measuring drafts.
  */
-export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1500, onSentence, toEnglish = remotePyToEnglish }) {
-  const browser = useBrowserModel(modelId);
+export default function useSignRecognizer({ modelId, sharedModel = null, autoSend = true, idleMs = 1500, onSentence, toEnglish = remotePyToEnglish }) {
+  // sharedModel: a useSharedSignModel() result (one model for everyone, run in the browser). When
+  // given, it recognizes every sign and the per-user model is not asked.
+  const browser = useBrowserModel(sharedModel ? null : modelId);
+  const sharedRef = useRef(sharedModel);
+  sharedRef.current = sharedModel;
+  const aspectRef = useRef(1);
   const [state, dispatch] = useReducer(sentenceReducer, initialSentence);
   const [signing, setSigning] = useState(false);
   const [sending, setSending] = useState(false);
@@ -87,11 +92,12 @@ export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1
   }, []);
 
   // A different model is a different vocabulary: start the sentence over.
+  const sharedVersion = sharedModel?.version || null;
   useEffect(() => {
     segmenterRef.current.reset();
     newGeneration("clear");
     setSigning(false);
-  }, [modelId, newGeneration]);
+  }, [modelId, sharedVersion, newGeneration]);
 
   const predict = useCallback(async (frames) => {
     const generation = generationRef.current;
@@ -100,6 +106,16 @@ export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1
     dispatch({ type: "requested", generation, requestId });
     try {
       let predictions = null;
+      const shared = sharedRef.current;
+      if (shared) {
+        predictions = await shared.predict(frames, aspectRef.current);
+        if (mountedRef.current) {
+          if (generation === generationRef.current) latenciesRef.current.push(now() - startedAt);
+          const { firm, tentative } = shared.thresholds || {};
+          dispatch({ type: "predicted", generation, requestId, predictions, at: Date.now(), firm, tentative });
+        }
+        return;
+      }
       if (browserRef.current.ready) {
         try {
           predictions = await browserRef.current.predict(frames);
@@ -144,7 +160,11 @@ export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1
       if (mountedRef.current) setSending(false);
     }
     const meta = {
-      modelVersion: modelIdRef.current ? `legacy:${modelIdRef.current}` : null,
+      modelVersion: sharedRef.current?.version
+        ? `signs:${sharedRef.current.version}`
+        : modelIdRef.current
+        ? `legacy:${modelIdRef.current}`
+        : null,
       confidence,
       recognizeMs: recognizeMs === null ? null : Math.round(recognizeMs),
       englishMs: Math.round(now() - startedAt),
@@ -169,6 +189,7 @@ export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1
 
   const onFrame = useCallback(
     (frame, meta) => {
+      if (meta?.aspect > 0) aspectRef.current = meta.aspect;
       const events = segmenterRef.current.push(frame, meta?.timestamp ?? Date.now());
       for (const event of events) {
         if (event.type === "segment") predict(event.frames);
@@ -209,8 +230,9 @@ export default function useSignRecognizer({ modelId, autoSend = true, idleMs = 1
     choose: useCallback((id, word) => dispatch({ type: "choose", id, word }), []),
     confirm: useCallback((id) => dispatch({ type: "confirm", id }), []),
     dismissError: useCallback(() => dispatch({ type: "dismissError" }), []),
-    recognitionMode: browser.status, // off | checking | loading | ready | server
+    // off | checking | loading | ready | server (| failed for a shared model)
+    recognitionMode: sharedModel ? (sharedModel.status === "ready" ? "ready" : sharedModel.status) : browser.status,
     /** The model was trained on full face meshes: pass to useLandmarker({ fullFace }). */
-    fullFace: Boolean(browser.legacyInput),
+    fullFace: !sharedModel && Boolean(browser.legacyInput),
   };
 }

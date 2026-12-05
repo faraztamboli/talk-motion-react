@@ -18,6 +18,7 @@ import SignToSpeechPanel from "./SignToSpeechPanel";
 import SpeechToSignPanel from "./SpeechToSignPanel";
 import TranscriptPanel from "./TranscriptPanel";
 import { readPref, writePref } from "./prefs";
+import useSignModels from "../signInput/fingerspell/useSignModels";
 import "./translator.css";
 
 // Darker primary and danger colours so white button text meets WCAG AA (4.5:1).
@@ -129,7 +130,12 @@ export default function TranslatorPage() {
   // (speech to sign) but cannot recognize them (sign to speech).
   const [modelInfo, setModelInfo] = useState(null);
   const [lookingForModel, setLookingForModel] = useState(!catalogueVisible);
-  const knownSigns = useKnownSigns(modelId, !catalogueVisible && modelInfo?.trained !== false);
+  // A shared sign model (kind "signs", published to testers through the sign_input flag) replaces
+  // the per-user model for sign to speech.
+  const signModels = useSignModels(useFlag("sign_input"));
+  const signsEntry = useMemo(() => signModels.find((m) => m.kind === "signs") || null, [signModels]);
+  const modelSigns = useKnownSigns(modelId, !signsEntry && !catalogueVisible && modelInfo?.trained !== false);
+  const knownSigns = signsEntry ? signsEntry.labels : modelSigns;
   const languages = useServerLanguages();
   const speech = useSpeechOutput({ lang: languages[0] || "en-US" });
   const speakDraft = useConfirmToSpeak(speech.speak);
@@ -177,6 +183,7 @@ export default function TranslatorPage() {
             <SignToSpeechPanel
               modelId={modelId}
               untrained={modelInfo?.trained === false}
+              sharedEntry={signsEntry}
               simple={!catalogueVisible}
               preparing={!catalogueVisible && lookingForModel}
               knownSigns={knownSigns}

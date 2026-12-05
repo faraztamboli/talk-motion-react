@@ -13,6 +13,7 @@ vi.mock("../../api/rpc", () => ({
   rpcErrorMessage: (err, fallback) => fallback,
 }));
 vi.mock("../../hooks/useFlag", () => ({ useFlag: () => true }));
+vi.mock("../signInput/fingerspell/useSignModels", () => ({ default: () => [] }));
 vi.mock("../models/ModelPicker", () => ({
   default: ({ value, onChange, onResolve }) => (
     <button

@@ -12,6 +12,7 @@ import VoiceControls from "./VoiceControls";
 import SpeakDraft from "../../components/ui/SpeakDraft";
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
 import { readPref, writePref } from "./prefs";
+import useSharedSignModel from "../signInput/isolated/useSharedSignModel";
 
 const MISS_VISIBLE_MS = 3000;
 
@@ -36,6 +37,38 @@ export function signList(signs, t, max = 8) {
   return t("translator.signListOr", "{{list}} or {{last}}", { list: shown.slice(0, -1).join(", "), last: shown[shown.length - 1] });
 }
 
+const SHOWN_SIGNS = 12;
+
+/** "Signs it knows: …", with every sign one tap away when the list is long. */
+function KnownSigns({ signs }) {
+  const { t } = useTranslation();
+  if (signs.length <= SHOWN_SIGNS) {
+    return <p className="tm-tr-hint">{t("translator.knownSigns", "Signs it knows: {{signs}}", { signs: signs.join(", ") })}</p>;
+  }
+  const all = (
+    <ul className="tm-tr-allsigns" aria-label={t("translator.allSigns", "Every sign it knows")}>
+      {[...signs].sort((a, b) => a.localeCompare(b)).map((s) => (
+        <li key={s}>{s}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <p className="tm-tr-hint">
+      {t("translator.knownSignsMany", "It knows {{count}} signs, such as {{signs}}.", {
+        count: signs.length,
+        signs: signs.slice(0, SHOWN_SIGNS).join(", "),
+      })}{" "}
+      <Popover content={all} title={t("translator.allSigns", "Every sign it knows")} trigger="click">
+        <Button type="link" size="small" className="tm-tr-linkbtn">
+          {t("translator.seeAllSigns", "See all")}
+        </Button>
+      </Popover>
+    </p>
+  );
+}
+
+KnownSigns.propTypes = { signs: PropTypes.arrayOf(PropTypes.string).isRequired };
+
 /**
  * Sign -> speech. `simple` is the page without the model catalogue: the model is chosen out of
  * sight, `preparing` while that happens, and `knownSigns` are the signs it recognizes, so people know
@@ -43,8 +76,8 @@ export function signList(signs, t, max = 8) {
  */
 export default function SignToSpeechPanel(props) {
   const { t } = useTranslation();
-  const { modelId, simple = false, preparing = false } = props;
-  if (simple && !modelId && !preparing) {
+  const { modelId, simple = false, preparing = false, sharedEntry = null } = props;
+  if (simple && !modelId && !preparing && !sharedEntry) {
     return (
       <section className="tm-tr-panel" aria-labelledby="tm-tr-sign-title">
         <header className="tm-tr-panel-head">
@@ -68,8 +101,21 @@ export default function SignToSpeechPanel(props) {
  * `speech` is the page's useSpeechOutput, `speakDraft` its useConfirmToSpeak (nothing is spoken
  * for the signer until they tap Speak, unless they turned on "Speak automatically").
  */
-function SignToSpeechWorking({ modelId, untrained = false, preparing = false, knownSigns = [], speech, speakDraft, onSentence }) {
+function SignToSpeechWorking({
+  modelId,
+  sharedEntry = null,
+  untrained: modelUntrained = false,
+  preparing = false,
+  knownSigns = [],
+  speech,
+  speakDraft,
+  onSentence,
+}) {
   const { t } = useTranslation();
+  // A shared sign model, when published for this person, recognizes the signs instead of the account's model.
+  const shared = useSharedSignModel(sharedEntry);
+  const untrained = !sharedEntry && modelUntrained;
+  const canSign = sharedEntry ? shared.status !== "failed" : Boolean(modelId) && !untrained;
   const [autoSend, setAutoSendState] = useState(() => readPref("autoSend", true));
   const [idleMs, setIdleMsState] = useState(() => readPref("idleMs", 1500));
   const [lastSentence, setLastSentence] = useState(null);
@@ -83,7 +129,7 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
     [onSentence]
   );
 
-  const rec = useSignRecognizer({ modelId, autoSend, idleMs, onSentence: handleSentence });
+  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend, idleMs, onSentence: handleSentence });
   const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace });
 
   // Show "didn't catch that" for a few seconds after a miss.
@@ -155,7 +201,7 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
         idleHint={
           untrained
             ? t("translator.untrainedHint", "This model hasn't been trained yet, so it can't recognize signs. Speech to sign still works, or choose a trained model.")
-            : modelId && knownSigns.length
+            : (modelId || sharedEntry) && knownSigns.length
             ? t("translator.cameraOffKnown", "Turn the camera on, then sign {{signs}}.", { signs: signList(knownSigns, t) })
             : modelId
             ? t("translator.cameraOffHint", "Turn the camera on and start signing.")
@@ -163,7 +209,7 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
             ? t("translator.preparing", "Getting your signs ready…")
             : t("translator.chooseModelFirst", "Choose a model above first.")
         }
-        showStartButton={Boolean(modelId) && !untrained}
+        showStartButton={canSign}
         overlay={
           rec.signing ? (
             <span className="tm-tr-live-badge" role="status">
@@ -179,7 +225,7 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
             {t("translator.stopCamera", "Stop camera")}
           </Button>
         ) : (
-          <Button type="primary" onClick={() => lm.start()} disabled={!modelId || untrained} icon={<MdVideocam aria-hidden />}>
+          <Button type="primary" onClick={() => lm.start()} disabled={!canSign} icon={<MdVideocam aria-hidden />}>
             {t("translator.startCamera", "Start camera")}
           </Button>
         )}
@@ -200,8 +246,9 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
           cameraOn ? t("translator.sentenceEmpty", "Recognized signs appear here.") : t("translator.sentenceOff", "Start the camera to sign.")
         }
       />
-      {cameraOn && knownSigns.length > 0 && (
-        <p className="tm-tr-hint">{t("translator.knownSigns", "Signs it knows: {{signs}}", { signs: knownSigns.join(", ") })}</p>
+      {cameraOn && knownSigns.length > 0 && <KnownSigns signs={knownSigns} />}
+      {sharedEntry && shared.status === "failed" && (
+        <Alert type="warning" showIcon className="tm-tr-alert" message={t("translator.sharedFailed", "Sign recognition couldn't load. Reload the page to try again.")} />
       )}
       {showMiss && (
         <p className="tm-tr-muted" role="status">
@@ -266,12 +313,14 @@ function SignToSpeechWorking({ modelId, untrained = false, preparing = false, kn
 
 SignToSpeechPanel.propTypes = {
   modelId: PropTypes.string,
+  sharedEntry: PropTypes.object,
   simple: PropTypes.bool,
   preparing: PropTypes.bool,
 };
 
 SignToSpeechWorking.propTypes = {
   modelId: PropTypes.string,
+  sharedEntry: PropTypes.object,
   untrained: PropTypes.bool,
   preparing: PropTypes.bool,
   knownSigns: PropTypes.arrayOf(PropTypes.string),
