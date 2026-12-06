@@ -1,196 +1,126 @@
 import React, { useState } from "react";
-import { Form, Input, Button, Card, Row, Col, Select, Upload } from "antd";
-import { MailOutlined, UserOutlined, FileTextOutlined, InboxOutlined } from "@ant-design/icons";
+import { useSearchParams } from "react-router-dom";
+import { Alert, Button, Card, Col, Form, Input, Row, Select, Typography } from "antd";
+import { MailOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import MetaDecorator from "../components/MetaDecorator";
-import useContact from "../hooks/useContact";
-import useMessageApi from "../hooks/useMessageApi";
 import { contactUsDetails } from "../data/PageDetails";
+import { SUPPORT_EMAIL, TOPICS, sendContactMessage } from "../features/help/sendContactMessage";
 
 const { TextArea } = Input;
-const { Option } = Select;
-const { Dragger } = Upload;
 
+/**
+ * Get help: a short form that reaches a person by e-mail. Works signed out, because the
+ * forgotten-password page sends people here when the reset e-mail can't be sent.
+ */
 export default function ContactUs(props) {
+  const { t } = useTranslation();
   const [form] = Form.useForm();
-  const [loading, setLoading] = useState(false);
-  const { addContactUsMessage } = useContact();
-  const { contextHolder, showMessage } = useMessageApi();
+  const [params] = useSearchParams();
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState(null); // { ok: true, email } | { ok: false }
 
-  const handleSubmit = async (values) => {
-    setLoading(true);
-    try {
-      const { name, email, subject, message: messageText, category, attachment } = values;
-      
-      // Handle file upload if present
-      let attachmentFile = null;
-      if (attachment && attachment.fileList && attachment.fileList.length > 0) {
-        attachmentFile = attachment.fileList[0].originFileObj;
-      }
+  const startTopic = TOPICS.some((x) => x.value === params.get("topic")) ? params.get("topic") : undefined;
 
-      await addContactUsMessage(
-        name,
-        email,
-        subject,
-        messageText,
-        category || null,
-        attachmentFile
-      );
-
-      showMessage("success", "Your message has been sent successfully! We'll get back to you soon.");
+  const onFinish = async (values) => {
+    setSending(true);
+    setResult(null);
+    const { emailed } = await sendContactMessage(values, { page: params.get("from") || undefined });
+    setSending(false);
+    if (emailed) {
+      setResult({ ok: true, email: values.email.trim() });
       form.resetFields();
-    } catch (error) {
-      console.error("Error submitting contact form:", error);
-      showMessage("error", "Failed to send message. Please try again later.");
-    } finally {
-      setLoading(false);
+    } else {
+      setResult({ ok: false });
     }
   };
 
-  const contactStyle = props.collapsedWidth === 0 ? { padding: 8 } : { padding: 24 };
-
   const { title, description } = contactUsDetails;
+  const pad = props.collapsedWidth === 0 ? 8 : 24;
 
   return (
     <>
-      {contextHolder}
       <MetaDecorator title={title} description={description} />
-      <div style={contactStyle} className="layout-bg mh-100vh">
+      <div style={{ padding: pad }} className="layout-bg mh-100vh">
         <Row justify="center">
-          <Col xs={24} sm={22} md={20} lg={16} xl={12}>
-            <Card
-              title={
-                <div style={{ textAlign: "center" }}>
-                  <MailOutlined style={{ fontSize: 32, marginBottom: 8, color: "#1890ff" }} />
-                  <h2 style={{ margin: 0 }}>Contact Us</h2>
-                  <p style={{ marginTop: 8, color: "#666", fontWeight: "normal" }}>
-                    We'd love to hear from you. Send us a message and we'll respond as soon as possible.
-                  </p>
-                </div>
-              }
-              style={{ marginTop: 24 }}
-            >
+          <Col xs={24} sm={22} md={18} lg={14} xl={11}>
+            <Card style={{ marginTop: 24 }}>
+              <Typography.Title level={2} style={{ marginTop: 0 }}>
+                {t("help.title", "Get help")}
+              </Typography.Title>
+              <Typography.Paragraph style={{ fontSize: 16 }}>
+                {t("help.lead", "Tell us what happened. We write back to the e-mail address you give.")}
+              </Typography.Paragraph>
+              <Typography.Paragraph style={{ fontSize: 16 }}>
+                <MailOutlined aria-hidden="true" /> {t("help.orEmail", "You can also e-mail us at")}{" "}
+                <Typography.Text strong copyable>
+                  {SUPPORT_EMAIL}
+                </Typography.Text>
+              </Typography.Paragraph>
+
+              {result?.ok && (
+                <Alert
+                  type="success"
+                  showIcon
+                  role="status"
+                  style={{ marginBottom: 16 }}
+                  message={t("help.sent", "Sent. We'll write back to {{email}}.", { email: result.email })}
+                />
+              )}
+              {result && !result.ok && (
+                <Alert
+                  type="error"
+                  showIcon
+                  role="alert"
+                  style={{ marginBottom: 16 }}
+                  message={t("help.failed", "We couldn't send your message.")}
+                  description={t("help.failedHow", "Please e-mail us at {{address}} instead.", { address: SUPPORT_EMAIL })}
+                />
+              )}
+
               <Form
                 form={form}
                 layout="vertical"
-                onFinish={handleSubmit}
-                autoComplete="off"
+                size="large"
+                requiredMark={false}
+                initialValues={{ topic: startTopic }}
+                onFinish={onFinish}
               >
                 <Form.Item
                   name="name"
-                  label="Name"
-                  rules={[
-                    { required: true, message: "Please enter your name" },
-                    { min: 2, message: "Name must be at least 2 characters" },
-                  ]}
+                  label={t("help.name", "Your name")}
+                  rules={[{ required: true, whitespace: true, message: t("help.nameNeeded", "Please type your name.") }]}
                 >
-                  <Input
-                    prefix={<UserOutlined />}
-                    placeholder="Your full name"
-                    size="large"
-                  />
+                  <Input autoComplete="name" />
                 </Form.Item>
-
                 <Form.Item
                   name="email"
-                  label="Email"
+                  label={t("help.email", "Your e-mail")}
+                  extra={t("help.emailWhy", "We only use it to answer you.")}
                   rules={[
-                    { required: true, message: "Please enter your email" },
-                    { type: "email", message: "Please enter a valid email address" },
+                    { required: true, message: t("help.emailNeeded", "Please type your e-mail address.") },
+                    { type: "email", message: t("help.emailBad", "That doesn't look like an e-mail address.") },
                   ]}
                 >
-                  <Input
-                    prefix={<MailOutlined />}
-                    placeholder="your.email@example.com"
-                    size="large"
-                  />
+                  <Input type="email" autoComplete="email" />
                 </Form.Item>
-
                 <Form.Item
-                  name="category"
-                  label="Category"
-                  rules={[{ required: false }]}
+                  name="topic"
+                  label={t("help.topic", "What is it about?")}
+                  rules={[{ required: true, message: t("help.topicNeeded", "Please choose one.") }]}
                 >
-                  <Select
-                    placeholder="Select a category (optional)"
-                    size="large"
-                    allowClear
-                  >
-                    <Option value="general">General Inquiry</Option>
-                    <Option value="support">Technical Support</Option>
-                    <Option value="billing">Billing Question</Option>
-                    <Option value="feature">Feature Request</Option>
-                    <Option value="bug">Bug Report</Option>
-                    <Option value="other">Other</Option>
-                  </Select>
+                  <Select options={TOPICS.map((x) => ({ value: x.value, label: t(`help.topics.${x.value}`, x.label) }))} />
                 </Form.Item>
-
-                <Form.Item
-                  name="subject"
-                  label="Subject"
-                  rules={[
-                    { required: true, message: "Please enter a subject" },
-                    { min: 5, message: "Subject must be at least 5 characters" },
-                  ]}
-                >
-                  <Input
-                    prefix={<FileTextOutlined />}
-                    placeholder="Brief description of your inquiry"
-                    size="large"
-                  />
-                </Form.Item>
-
                 <Form.Item
                   name="message"
-                  label="Message"
-                  rules={[
-                    { required: true, message: "Please enter your message" },
-                    { min: 10, message: "Message must be at least 10 characters" },
-                  ]}
+                  label={t("help.message", "What happened?")}
+                  rules={[{ required: true, whitespace: true, message: t("help.messageNeeded", "Please tell us what happened.") }]}
                 >
-                  <TextArea
-                    rows={6}
-                    placeholder="Tell us more about your inquiry..."
-                    showCount
-                    maxLength={2000}
-                  />
+                  <TextArea rows={6} maxLength={2000} showCount />
                 </Form.Item>
-
-                <Form.Item
-                  name="attachment"
-                  label="Attachment (Optional)"
-                  valuePropName="fileList"
-                  getValueFromEvent={(e) => {
-                    if (Array.isArray(e)) {
-                      return e;
-                    }
-                    return e?.fileList;
-                  }}
-                >
-                  <Dragger
-                    beforeUpload={() => false}
-                    maxCount={1}
-                    accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png"
-                  >
-                    <p className="ant-upload-drag-icon">
-                      <InboxOutlined />
-                    </p>
-                    <p className="ant-upload-text">Click or drag file to this area to upload</p>
-                    <p className="ant-upload-hint">
-                      Support for single file upload. Accepted formats: PDF, DOC, DOCX, TXT, JPG, PNG
-                    </p>
-                  </Dragger>
-                </Form.Item>
-
-                <Form.Item>
-                  <Button
-                    type="primary"
-                    htmlType="submit"
-                    size="large"
-                    loading={loading}
-                    block
-                    style={{ marginTop: 16 }}
-                  >
-                    Send Message
+                <Form.Item style={{ marginBottom: 0 }}>
+                  <Button type="primary" htmlType="submit" loading={sending} block>
+                    {t("help.send", "Send message")}
                   </Button>
                 </Form.Item>
               </Form>
@@ -201,4 +131,3 @@ export default function ContactUs(props) {
     </>
   );
 }
-

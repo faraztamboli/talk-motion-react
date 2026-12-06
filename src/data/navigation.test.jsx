@@ -40,6 +40,11 @@ describe("sidebar", () => {
     expect(built.find((entry) => entry.key === "g-models")).toBeUndefined();
   });
 
+  it("always ends with Get help, even with every flag off", () => {
+    const keys = sidebarKeys(buildSidebarItems({}));
+    expect(keys[keys.length - 1]).toBe("/contact-us");
+  });
+
   it("adds Talk with someone when conversation_v2 is on", () => {
     expect(sidebarKeys(buildSidebarItems({ conversation_v2: false }))).not.toContain("/conversation");
     expect(sidebarKeys(buildSidebarItems({ conversation_v2: true }))).toEqual(
