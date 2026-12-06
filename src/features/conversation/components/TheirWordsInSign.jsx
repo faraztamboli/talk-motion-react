@@ -1,0 +1,113 @@
+import React, { useEffect, useRef, useState } from "react";
+import PropTypes from "prop-types";
+import { Alert } from "antd";
+import { useTranslation } from "react-i18next";
+import AvatarPlayer from "../../translator/AvatarPlayer";
+import useAvatarQueue from "../../translator/useAvatarQueue";
+import { fetchSharedPoses } from "../../translator/avatarPoses";
+import { toGloss } from "../../translator/SpeechToSignPanel";
+import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "../../translator/avatar/signSets";
+import { loadPoseBook } from "../../videoSubtitles/viewer/avatarPoseBook";
+import "../../translator/translator.css";
+
+/** When the avatar falls this many sentences behind, the oldest waiting ones are skipped. */
+export const MAX_WAITING = 2;
+
+/**
+ * Turns one sentence into avatar movements: English -> sign order (the server's englishToGloss,
+ * or the words as they are), then the avatar's own signs (fingerspelling words it has no sign for).
+ */
+export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fetchSharedPoses } = {}) {
+  const words = await gloss(text);
+  if (isExperimentalSet(signSet)) await prepareSignSet(signSet, words);
+  const items = [];
+  await poses(words, (found) => items.push(...applySignSet(found, signSet)));
+  return items;
+}
+
+/**
+ * The other person's words, signed by the avatar as each sentence is finished. Only sentences that
+ * arrive while it is shown are signed (not the history). Computer-made: labelled so, never called a
+ * signer.
+ *
+ * sentences: [{ id, text }] the other person's finished sentences, oldest first.
+ */
+export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
+  const { t } = useTranslation();
+  const avatar = useAvatarQueue();
+  const [signSet, setSignSet] = useSignSet();
+  const signSetRef = useRef(signSet);
+  signSetRef.current = signSet;
+  // Sentences already there when the avatar was turned on are not signed.
+  const seenRef = useRef(null);
+  if (seenRef.current === null) seenRef.current = new Set(sentences.map((s) => s.id));
+  const waitingRef = useRef([]);
+  const busyRef = useRef(false);
+  const lastRef = useRef([]);
+  const [failed, setFailed] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    loadPoseBook(); // the avatar's signs, downloaded once, before the first sentence
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const fresh = sentences.filter((s) => s.text && !seenRef.current.has(s.id));
+    if (!fresh.length) return;
+    fresh.forEach((s) => seenRef.current.add(s.id));
+    waitingRef.current.push(...fresh);
+    if (waitingRef.current.length > MAX_WAITING) waitingRef.current = waitingRef.current.slice(-MAX_WAITING);
+    if (busyRef.current) return;
+    busyRef.current = true;
+    (async () => {
+      while (waitingRef.current.length && mountedRef.current) {
+        const next = waitingRef.current.shift();
+        try {
+          const items = await moves(next.text, signSetRef.current);
+          if (!mountedRef.current) break;
+          setFailed(false);
+          lastRef.current = items;
+          avatar.enqueue(items);
+        } catch {
+          if (mountedRef.current) setFailed(true);
+        }
+      }
+      busyRef.current = false;
+    })();
+  }, [sentences, avatar, moves]);
+
+  const replay = () => {
+    avatar.stop();
+    avatar.enqueue(lastRef.current);
+  };
+
+  return (
+    <section className="conv-avatar" aria-label={t("conversation.avatarTitle", "Their words in sign")}>
+      <p className="conv-avatar-label">
+        {t("conversation.avatarLabel", "Avatar signing: computer-made, may contain mistakes.")}
+      </p>
+      <AvatarPlayer
+        avatar={avatar}
+        onReplay={replay}
+        canReplay={lastRef.current.length > 0}
+        placeholder={t("conversation.avatarWaiting", "When the other person finishes a sentence, the avatar signs it here.")}
+        signSet={signSet}
+        onSignSet={setSignSet}
+        compact
+      />
+      {failed && (
+        <Alert type="warning" showIcon message={t("conversation.avatarFailed", "The avatar couldn't sign that sentence. Read the captions.")} />
+      )}
+    </section>
+  );
+}
+
+TheirWordsInSign.propTypes = {
+  sentences: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), text: PropTypes.string }))
+    .isRequired,
+  moves: PropTypes.func,
+};

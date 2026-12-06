@@ -34,6 +34,15 @@ import {
 import "../conversation.css";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
+const THEIR_WORDS_KEY = "tm_conv_their_words";
+
+function readTheirWords() {
+  try {
+    return localStorage.getItem(THEIR_WORDS_KEY) === "avatar" ? "avatar" : "captions";
+  } catch {
+    return "captions";
+  }
+}
 
 // Server errors after which this device recognises speech itself for the rest of the visit.
 const SERVER_ASR_FALLBACK_CODES = new Set([
@@ -53,6 +62,8 @@ function readTextSize() {
 
 // Only downloaded when someone opens it (the sign_input flag is off by default).
 const SignDraftTray = lazy(() => import("../../signInput/SignDraftTray"));
+// The avatar (three.js) loads only when someone chooses to see the other person's words in sign.
+const TheirWordsInSign = lazy(() => import("./TheirWordsInSign"));
 
 // How long to wait for the language layer to turn signs into English before using the signs.
 const GLOSS_TO_ENGLISH_TIMEOUT_MS = 8000;
@@ -113,6 +124,15 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(false);
+  const [theirWords, setTheirWordsState] = useState(readTheirWords);
+  const setTheirWords = (value) => {
+    setTheirWordsState(value);
+    try {
+      localStorage.setItem(THEIR_WORDS_KEY, value);
+    } catch {
+      // remembered for this visit only
+    }
+  };
   const signFlag = useFlag("sign_input");
   const classicSignedIn = useSelector((state) => Boolean(state.login?.isLoggedIn));
   const sendRef = useRef(() => false);
@@ -264,6 +284,8 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       draft_text: draft?.text,
       ...draftFields(draft),
       ...(draft?.auto ? { auto_suggested: true } : {}),
+      // Said by itself after the countdown, because every sign was clear (the signer could cancel).
+      ...(draft?.autoSpoken ? { auto_spoken: true } : {}),
       ...voiceField,
     });
     if (draft?.modality !== "sign") dispatch(suggestionsCleared());
@@ -395,6 +417,14 @@ export default function ConversationView({ conversationId, getToken, guest = fal
     () => Object.values(conv.participants).filter((p) => p.participantId !== meId),
     [conv.participants, meId]
   );
+  // The other person's finished sentences, for the avatar.
+  const theirSentences = useMemo(
+    () =>
+      conv.utterances
+        .filter((u) => isFromOtherPerson(u, { mode: conv.info?.mode, meId }))
+        .map((u) => ({ id: u.id, text: u.text })),
+    [conv.utterances, conv.info?.mode, meId]
+  );
   const talkingNames = others.filter((p) => conv.partials[p.participantId]).map((p) => p.displayName);
   const typingNames = others.filter((p) => conv.typing[p.participantId]).map((p) => p.displayName);
   const settings = conv.info?.settings || {};
@@ -455,6 +485,20 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       <div className="conv-header">
         <ParticipantsBar participants={conv.participants} meId={meId} />
         <Space wrap>
+          {!isTeacher && (
+            <span className="conv-their-words">
+              <span>{t("conversation.theirWords", "Their words:")}</span>
+              <Segmented
+                value={theirWords}
+                onChange={setTheirWords}
+                options={[
+                  { label: t("conversation.theirWordsCaptions", "Captions"), value: "captions" },
+                  { label: t("conversation.theirWordsAvatar", "Captions + avatar"), value: "avatar" },
+                ]}
+                aria-label={t("conversation.theirWordsAria", "Show the other person's words as captions, or also signed by the avatar")}
+              />
+            </span>
+          )}
           <a
             href="https://talk-motion.com/feedback?from=conversation"
             target="_blank"
@@ -527,6 +571,13 @@ export default function ConversationView({ conversationId, getToken, guest = fal
 
       {isTeacher && <LessonPanel conversationId={conversationId} initialShare={initialShare} />}
 
+      <div className={`conv-body${signAvailable && signOpen ? " conv-body-split" : ""}`}>
+      <div className="conv-main">
+      {theirWords === "avatar" && !isTeacher && (
+        <Suspense fallback={null}>
+          <TheirWordsInSign sentences={theirSentences} />
+        </Suspense>
+      )}
       <CaptionStream
         utterances={conv.utterances}
         partials={conv.partials}
@@ -607,8 +658,10 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         )}
       </div>
       )}
+      </div>
 
       {signAvailable && signOpen && (
+        <aside className="conv-side">
         <Suspense fallback={null}>
         <SignDraftTray
           toEnglish={toEnglish}
@@ -621,7 +674,9 @@ export default function ConversationView({ conversationId, getToken, guest = fal
           onClose={() => setSignOpen(false)}
         />
         </Suspense>
+        </aside>
       )}
+      </div>
 
       {!isLesson && (
       <ComposeTray
@@ -638,7 +693,11 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         onVoiceChange={voices.setVoiceId}
         signAvailable={signAvailable}
         signOpen={signOpen}
-        onToggleSign={() => setSignOpen((open) => !open)}
+        onToggleSign={() => {
+          // A tap: let this browser play the speech that a clear draft says by itself later.
+          player.unlock();
+          setSignOpen((open) => !open);
+        }}
         tapToSpeak={prefs.tapToSpeak}
         phrasesOpen={prefs.phrasesOpen}
         onTogglePhrases={() => setPref("phrasesOpen", !prefs.phrasesOpen)}

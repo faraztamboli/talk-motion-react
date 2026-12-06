@@ -120,6 +120,8 @@ function signSentence(text = "Yes, a bag please.", gloss = ["yes", "bag"], meta 
 describe("sign input in Conversation Mode", () => {
   let restore;
   beforeEach(() => {
+    // These tests are about tapping; auto-speak has its own below.
+    localStorage.setItem("tm_conv_sign_autospeak", "0");
     restore = installFakeWebSocket();
     const fn = () => {};
     recognizer.props = null;
@@ -132,7 +134,62 @@ describe("sign input in Conversation Mode", () => {
     speller.props = null;
     speller.api = { status: "ready", error: null, live: "", signing: false, onFrame: fn, finish: vi.fn(async () => null), reset: fn, dismissError: fn };
   });
-  afterEach(() => restore());
+  afterEach(() => {
+    restore();
+    localStorage.removeItem("tm_conv_sign_autospeak");
+    vi.useRealTimers();
+  });
+
+  const tick = (seconds) => {
+    for (let i = 0; i < seconds; i++) act(() => vi.advanceTimersByTime(1000));
+  };
+
+  it("speaks a clear draft by itself after a countdown, marked as auto-spoken", async () => {
+    localStorage.removeItem("tm_conv_sign_autospeak"); // the default: on
+    const ws = renderView();
+    const tray = await openTray();
+    expect(within(tray).getByRole("switch")).toBeChecked();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    signSentence("I would like some water.", ["water", "like"], { confidence: 0.9, minConfidence: 0.8 });
+    expect(within(tray).getByText(/Speaking in/)).toBeTruthy();
+    expect(within(tray).getByRole("button", { name: /Speak now/ })).toBeTruthy();
+    tick(2);
+    expect(sent(ws, "speak.confirm")).toHaveLength(0);
+    tick(1);
+    const [confirm] = sent(ws, "speak.confirm");
+    expect(confirm.payload).toMatchObject({ text: "I would like some water.", modality: "sign", auto_spoken: true });
+  });
+
+  it("waits for a tap when any sign was unclear, or after Cancel", async () => {
+    localStorage.removeItem("tm_conv_sign_autospeak");
+    const ws = renderView();
+    const tray = await openTray();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    signSentence("Yes, a bag please.", ["yes", "bag"], { confidence: 0.8, minConfidence: 0.4 });
+    expect(within(tray).queryByText(/Speaking in/)).toBeNull();
+    tick(5);
+    expect(sent(ws, "speak.confirm")).toHaveLength(0);
+    fireEvent.click(within(tray).getByRole("button", { name: "Not this" }));
+
+    signSentence("Hello.", ["hello"], { confidence: 0.9, minConfidence: 0.9 });
+    fireEvent.click(within(tray).getByRole("button", { name: "Cancel" }));
+    tick(5);
+    expect(sent(ws, "speak.confirm")).toHaveLength(0);
+    fireEvent.click(within(tray).getByRole("button", { name: /Speak/ }));
+    expect(sent(ws, "speak.confirm")[0].payload.auto_spoken).toBeUndefined();
+  });
+
+  it("can be switched off, and remembers it", async () => {
+    localStorage.removeItem("tm_conv_sign_autospeak");
+    const ws = renderView();
+    const tray = await openTray();
+    fireEvent.click(within(tray).getByRole("switch"));
+    expect(localStorage.getItem("tm_conv_sign_autospeak")).toBe("0");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    signSentence("Hello.", ["hello"], { confidence: 0.9, minConfidence: 0.9 });
+    tick(5);
+    expect(sent(ws, "speak.confirm")).toHaveLength(0);
+  });
 
   it("stays hidden unless the sign_input flag is on", () => {
     const ws = renderView({ signInput: false });
@@ -279,13 +336,13 @@ describe("fingerspelling in Conversation Mode", () => {
   it("offers Spell only with the fingerspelling flag and a published model", async () => {
     renderView();
     const tray = await openTray();
-    expect(within(tray).queryByText("Spell")).toBeNull();
+    expect(within(tray).queryByText("Spell a word")).toBeNull();
   });
 
   it("spells a word, offers completions, and speaks it as a fingerspelled draft", async () => {
     const ws = renderView({ fingerspelling: true });
     const tray = await openTray();
-    fireEvent.click(within(tray).getByText("Spell"));
+    fireEvent.click(within(tray).getByText("Spell a word"));
     expect(within(tray).getByText(/Trained on FSboard/)).toBeTruthy();
 
     act(() => speller.props.onWord({ text: "jon", confidence: 0.9, recognizeMs: 150, modelVersion: "fingerspelling-fs1-a" }));
@@ -323,7 +380,7 @@ describe("fingerspelling in Conversation Mode", () => {
   it("can say it exactly as spelled", async () => {
     const ws = renderView({ fingerspelling: true });
     const tray = await openTray();
-    fireEvent.click(within(tray).getByText("Spell"));
+    fireEvent.click(within(tray).getByText("Spell a word"));
     act(() => speller.props.onWord({ text: "jon", confidence: 0.4, recognizeMs: 90, modelVersion: "fingerspelling-fs1-a" }));
     const [request] = sent(ws, "draft.request");
     act(() =>

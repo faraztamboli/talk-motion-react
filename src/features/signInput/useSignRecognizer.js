@@ -146,7 +146,10 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     const gloss = glossOf(stateRef.current);
     sendWhenSettledRef.current = false;
     if (!gloss.length) return;
-    const confidence = mean(stateRef.current.words.map((w) => w.confidence));
+    const confidences = stateRef.current.words.map((w) => w.confidence);
+    const confidence = mean(confidences);
+    // A sentence is only as sure as its least clear sign (auto-speak uses it).
+    const minConfidence = confidences.length ? Math.min(...confidences) : null;
     const recognizeMs = mean(latenciesRef.current);
     newGeneration("sent");
     setSending(true);
@@ -166,6 +169,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
         ? `legacy:${modelIdRef.current}`
         : null,
       confidence,
+      minConfidence,
       recognizeMs: recognizeMs === null ? null : Math.round(recognizeMs),
       englishMs: Math.round(now() - startedAt),
       draftId: english?.draftId || null,

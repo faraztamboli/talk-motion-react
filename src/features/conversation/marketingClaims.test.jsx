@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import CaptionStream, { fromOtherPerson } from "./components/CaptionStream";
 import ComposeTray from "./components/ComposeTray";
 import { SummaryView } from "../locations/LocationDetail";
@@ -54,7 +54,7 @@ describe("a voice you choose", () => {
       />
     );
     expect(screen.getByRole("combobox", { name: "Voice" })).toBeTruthy();
-    expect(screen.getByText("Alex (calm)")).toBeTruthy();
+    expect(screen.getByText("Alex")).toBeTruthy();
   });
 
   it("hides the picker when there is nothing to choose", () => {
@@ -96,5 +96,31 @@ describe("monthly accessibility summary", () => {
     expect(months[0]).toBe("2026-01");
     expect(months[1]).toBe("2025-12");
     expect(months).toHaveLength(12);
+  });
+});
+
+describe("voice choice in the reply settings", () => {
+  it("moves the voice picker into the settings when there are settings", async () => {
+    render(
+      <ComposeTray
+        onSpeak={vi.fn()}
+        onReject={vi.fn()}
+        onTyping={vi.fn()}
+        suggestions={null}
+        voices={[
+          { id: "a", name: "Alex", description: "calm" },
+          { id: "b", name: "Sam", description: "" },
+        ]}
+        voiceId="a"
+        onVoiceChange={vi.fn()}
+        prefs={{ autoSuggest: true, tapToSpeak: false }}
+        onPrefChange={vi.fn()}
+        settingsLink={false}
+      />
+    );
+    expect(screen.queryByRole("combobox", { name: "Voice" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reply settings" }));
+    expect(await screen.findByRole("combobox", { name: "Voice" })).toBeTruthy();
+    expect(screen.getByText("The voice that speaks for you")).toBeTruthy();
   });
 });
