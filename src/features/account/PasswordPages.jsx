@@ -85,7 +85,7 @@ export function ForgotPasswordPage() {
           description={
             <>
               {t("auth.forgot.cantSendBefore", "Please try again later, or")}{" "}
-              <Link to="/contact-us">{t("auth.forgot.contact", "contact us")}</Link>{" "}
+              <Link to="/contact-us?topic=login&from=/forgetpassword">{t("auth.forgot.contact", "contact us")}</Link>{" "}
               {t("auth.forgot.cantSendAfter", "and we'll help you get back in.")}
             </>
           }

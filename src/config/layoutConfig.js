@@ -30,6 +30,8 @@ const noAuthLayoutPages = [
   "admin",
   // Sign experts record the words the avatar spells.
   "signs-to-record",
+  // Get help, linked from the sidebar and from the forgotten-password page.
+  "contact-us",
 ];
 
 // First path segments of pages that work without the RemotePy socket (they use the
