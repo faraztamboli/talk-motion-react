@@ -55,12 +55,27 @@
   margin-top: 2rem;
 }
 
+/* Each line is a bubble: the other person's on the left, yours on the right, so who said what
+   is clear without reading the names (the names and the mic / pencil icons stay). */
 .conv-caption {
-  margin-bottom: 14px;
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 auto 12px 0;
+  padding: 8px 14px;
+  border: 1px solid var(--color-neutral-200, #e5e5e5);
+  border-radius: 14px 14px 14px 4px;
+  background: #fff;
   font-size: var(--conv-caption-size);
   line-height: 1.45;
   color: var(--color-neutral-900, #141414);
   overflow-wrap: anywhere;
+}
+
+.conv-caption.conv-mine {
+  margin: 0 0 12px auto;
+  border-color: #c7d7f5;
+  border-radius: 14px 14px 4px 14px;
+  background: #eef4ff;
 }
 
 .conv-speaker {
@@ -313,4 +328,103 @@
   align-self: center;
   font-size: 13px;
   opacity: 0.75;
+}
+
+/* Two columns on wide screens while signing: the conversation left, your signing right. */
+.conv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.conv-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto; /* never spills over the typing box; the captions take what is left */
+}
+
+.conv-main .conv-captions {
+  min-height: 140px;
+}
+
+/* Phones and narrow windows: the camera tray or the avatar cannot share one screen height with
+   the captions, so the page grows and scrolls instead of squeezing the conversation away. */
+@media (max-width: 999px) {
+  .conv-root:has(.conv-body-split),
+  .conv-root:has(.conv-avatar) {
+    height: auto;
+    min-height: calc(100vh - 64px);
+  }
+  .conv-root:has(.conv-body-split) .conv-main,
+  .conv-root:has(.conv-avatar) .conv-main {
+    overflow: visible;
+  }
+  .conv-root:has(.conv-body-split) .conv-captions,
+  .conv-root:has(.conv-avatar) .conv-captions {
+    flex: none;
+    min-height: 220px;
+    max-height: 55vh;
+  }
+}
+
+.conv-side {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (min-width: 1000px) {
+  .conv-root:has(.conv-body-split) {
+    max-width: 1440px;
+  }
+  .conv-body-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .conv-body-split .tm-si-camera {
+    max-width: min(100%, 520px);
+  }
+}
+
+/* "Their words: Captions | Captions + avatar" in the header. */
+.conv-their-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+/* The avatar signing the other person's words, above the captions. */
+.conv-avatar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.conv-avatar .tm-tr-stage:not(.tm-tr-stage-full) {
+  height: 24vh;
+  min-height: 160px;
+  aspect-ratio: auto;
+}
+.conv-avatar-label,
+.conv-avatar-now {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-neutral-700, #434343);
+}
+.conv-avatar-now {
+  font-weight: 600;
+}
+
+/* Voice choice inside the reply settings. */
+.conv-reply-setting-voice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 260px;
 }

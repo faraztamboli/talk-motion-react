@@ -13,8 +13,12 @@ import useAvatarLook from "./avatar/useAvatarLook";
 const AvatarStage = lazy(() => import("./AvatarStage"));
 const CharacterStage = lazy(() => import("./avatar/CharacterStage"));
 
-/** The signing avatar (useAvatarQueue) with stop, replay and full screen. */
-export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder, signSet, onSignSet }) {
+/**
+ * The signing avatar (useAvatarQueue) with stop, replay and full screen. `compact` leaves out the
+ * character, look and sign-set choices (the ones made on the Translate page still apply) and the
+ * "Signing: …" line, for small spaces such as Conversation Mode.
+ */
+export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder, signSet, onSignSet, compact = false }) {
   const { t } = useTranslation();
   const stageRef = useRef(null);
   const fs = useFullscreen(stageRef);
@@ -65,6 +69,7 @@ export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder,
           </Tooltip>
         )}
       </div>
+      {!compact && (
       <CharacterPicker
         character={character}
         look={look}
@@ -74,8 +79,9 @@ export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder,
         onReset={resetLook}
         onSkeleton={setSkeleton}
       />
-      {onSignSet && <SignSetPicker value={signSet} onChange={onSignSet} />}
-      {avatar.label && (
+      )}
+      {!compact && onSignSet && <SignSetPicker value={signSet} onChange={onSignSet} />}
+      {!compact && avatar.label && (
         <p className="tm-tr-muted" aria-live="polite">
           {t("translator.nowSigning", "Signing")}: <strong>{avatar.label}</strong>
         </p>
@@ -91,4 +97,5 @@ AvatarPlayer.propTypes = {
   placeholder: PropTypes.node,
   signSet: PropTypes.string,
   onSignSet: PropTypes.func,
+  compact: PropTypes.bool,
 };

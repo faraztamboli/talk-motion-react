@@ -111,8 +111,25 @@ export default function ComposeTray({
 
   const items = suggestions?.items || [];
 
+  const voicePicker = voices.length > 1 && onVoiceChange && (
+    <Select
+      size="large"
+      value={voiceId}
+      onChange={onVoiceChange}
+      aria-label={t("conversation.voice", "Voice")}
+      popupMatchSelectWidth={false}
+      options={voices.map((v) => ({ value: v.id, label: v.name, title: v.description || v.name }))}
+    />
+  );
+
   const settingsPanel = prefs && onPrefChange && (
     <div className="conv-reply-settings">
+      {voicePicker && (
+        <label className="conv-reply-setting-voice">
+          <span>{t("conversation.voiceSetting", "The voice that speaks for you")}</span>
+          {voicePicker}
+        </label>
+      )}
       {llmAvailable && (
         <label className="conv-reply-setting">
           <Switch size="small" checked={prefs.autoSuggest} onChange={(v) => onPrefChange("autoSuggest", v)} />
@@ -215,20 +232,11 @@ export default function ComposeTray({
             </Button>
           </Tooltip>
         )}
-        {voices.length > 1 && onVoiceChange && (
+        {voicePicker && !settingsPanel && (
+          // Without the settings panel (no preferences), the voice stays on the row.
           <span className="conv-voice">
             <span aria-hidden="true">{t("conversation.voice", "Voice")}</span>
-            <Select
-              size="large"
-              value={voiceId}
-              onChange={onVoiceChange}
-              aria-label={t("conversation.voice", "Voice")}
-              popupMatchSelectWidth={false}
-              options={voices.map((v) => ({
-                value: v.id,
-                label: v.description ? `${v.name} (${v.description})` : v.name,
-              }))}
-            />
+            {voicePicker}
           </span>
         )}
         {settingsPanel && (

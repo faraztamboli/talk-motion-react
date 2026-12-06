@@ -1,6 +1,6 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Button, Segmented, Space, Tag, Typography } from "antd";
+import { Button, Segmented, Space, Switch, Tag, Typography } from "antd";
 import { CloseOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useFlag from "../../hooks/useFlag";
@@ -18,8 +18,11 @@ import "./signInput.css";
  *   Spell  fingerspelling with the shared on-device model from the registry (modality
  *          "fingerspell"; needs the `fingerspelling` flag and a published model)
  *
- * Nothing is spoken from here without a tap. Every way out of a draft is reported with the same
- * draft object, so acceptance can be measured (doc 13, M0):
+ * A draft is spoken without a tap only when "Speak automatically when my signs are clear" is on
+ * (the default) and every recognized sign was clear (meta.minConfidence, else meta.confidence, at or
+ * above CONFIDENCE_FIRM): a countdown of AUTO_SPEAK_SECONDS shows first, with Cancel, so the signer
+ * can still stop it. An unclear draft always waits for a tap. Every way out of a draft is reported
+ * with the same draft object, so acceptance can be measured (doc 13, M0):
  *   onSpeak({ text, draft })  Speak, or say it as signed / spelled (counted as an edit)
  *   onEdit(draft)             move the draft into the text box to change it first
  *   onReject(draft)           Not this
@@ -28,6 +31,23 @@ import "./signInput.css";
  * toEnglish(gloss) turns recognized signs into English; completeWord(letters) offers words for
  * what was spelled. Both resolve to null when the conversation's language layer is off.
  */
+export const AUTO_SPEAK_SECONDS = 3;
+export const AUTO_SPEAK_KEY = "tm_conv_sign_autospeak";
+
+function readAutoSpeak() {
+  try {
+    return globalThis.localStorage?.getItem(AUTO_SPEAK_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** A draft clear enough to speak by itself: every sign (or the spelled word) was recognized firmly. */
+export function clearEnough(meta) {
+  const value = typeof meta?.minConfidence === "number" ? meta.minConfidence : meta?.confidence;
+  return typeof value === "number" && value >= CONFIDENCE_FIRM;
+}
+
 export default function SignDraftTray({
   toEnglish,
   completeWord,
@@ -46,10 +66,23 @@ export default function SignDraftTray({
   const spellModel = fingerspellingModel(signModels);
   const signsModel = signModels.find((m) => m.kind === "signs") || null;
   const [chosenMode, setMode] = useState(null);
-  const mode = chosenMode || (signedIn || !spellModel ? "signs" : "spell");
+  // The shared sign model needs no classic account; the signer's own models do.
+  const canSignWords = signedIn || Boolean(signsModel);
+  const mode = chosenMode || (canSignWords || !spellModel ? "signs" : "spell");
   const [draft, setDraft] = useState(null); // { text, alt, modality, meta, shownAt }
   const draftRef = useRef(null);
   draftRef.current = draft;
+  const [autoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
+  const [countdown, setCountdown] = useState(null); // seconds left before a clear draft is spoken
+  const setAutoSpeak = (on) => {
+    setAutoSpeakState(on);
+    if (!on) setCountdown(null);
+    try {
+      globalThis.localStorage?.setItem(AUTO_SPEAK_KEY, on ? "1" : "0");
+    } catch {
+      // remembered for this visit only
+    }
+  };
 
   const onSentence = useCallback((text, gloss, meta) => {
     setDraft({ text, alt: gloss.join(" "), modality: "sign", meta: meta || {}, shownAt: Date.now() });
@@ -70,14 +103,37 @@ export default function SignDraftTray({
     shownAt: d.shownAt,
   });
 
-  const speak = (text) => {
+  const speak = (text, { auto = false } = {}) => {
     const d = draftRef.current;
+    setCountdown(null);
     if (!d || disabled) return;
-    onSpeak({ text, draft: draftOut(d) });
+    onSpeak({ text, draft: { ...draftOut(d), ...(auto ? { autoSpoken: true } : {}) } });
     setDraft(null);
   };
+  const speakRef = useRef(speak);
+  speakRef.current = speak;
+  const autoRef = useRef({ autoSpeak, disabled });
+  autoRef.current = { autoSpeak, disabled };
+
+  // A new clear draft starts the countdown; anything else waits for a tap.
+  useEffect(() => {
+    const { autoSpeak: on, disabled: off } = autoRef.current;
+    setCountdown(draft && on && !off && clearEnough(draft.meta) ? AUTO_SPEAK_SECONDS : null);
+  }, [draft]);
+
+  useEffect(() => {
+    if (countdown === null) return undefined;
+    if (countdown <= 0) {
+      const d = draftRef.current;
+      if (d) speakRef.current(d.text, { auto: true });
+      return undefined;
+    }
+    const id = setTimeout(() => setCountdown((n) => (n === null ? null : n - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [countdown]);
 
   const edit = () => {
+    setCountdown(null);
     const d = draftRef.current;
     if (!d) return;
     onEdit(draftOut(d));
@@ -85,6 +141,7 @@ export default function SignDraftTray({
   };
 
   const reject = () => {
+    setCountdown(null);
     const d = draftRef.current;
     if (!d) return;
     onReject(draftOut(d));
@@ -97,7 +154,7 @@ export default function SignDraftTray({
   let body;
   if (mode === "spell" && spellModel) {
     body = <FingerspellPanel model={spellModel} onDraft={onSpelled} completeWord={completeWord} />;
-  } else if (signedIn) {
+  } else if (canSignWords) {
     body = <SignWordsPanel toEnglish={toEnglish} onSentence={onSentence} sharedEntry={signsModel} />;
   } else {
     body = (
@@ -120,16 +177,18 @@ export default function SignDraftTray({
             value={mode}
             onChange={setMode}
             options={[
-              { label: t("signInput.modeSigns", "Signs"), value: "signs" },
-              { label: t("signInput.modeSpell", "Spell"), value: "spell" },
+              { label: t("signInput.modeWholeSigns", "Whole signs"), value: "signs" },
+              { label: t("signInput.modeSpellWord", "Spell a word"), value: "spell" },
             ]}
             aria-label={t("signInput.mode", "How to sign")}
           />
         )}
         <Button type="text" icon={<CloseOutlined />} onClick={onClose} aria-label={t("signInput.close", "Close signing")} />
       </div>
-
-      {body}
+      <label className="tm-si-autospeak">
+        <Switch size="small" checked={autoSpeak} onChange={setAutoSpeak} />
+        <span>{t("signInput.autoSpeak", "Speak automatically when my signs are clear")}</span>
+      </label>
 
       <div className="tm-si-draft" aria-live="polite">
         {draft && (
@@ -138,6 +197,14 @@ export default function SignDraftTray({
               <Typography.Text type="secondary">{t("signInput.draftLabel", "Ready to say")}</Typography.Text>
               {unsure && <Tag color="gold">{t("signInput.unsure", "Not sure; check before speaking")}</Tag>}
             </div>
+            {countdown !== null && (
+              <div className="tm-si-countdown" role="status">
+                <span>{t("signInput.speakingIn", "Speaking in {{n}}…", { n: Math.max(countdown, 0) })}</span>
+                <Button size="small" onClick={() => setCountdown(null)}>
+                  {t("signInput.cancelAuto", "Cancel")}
+                </Button>
+              </div>
+            )}
             <p className="tm-si-draft-text">{draft.text}</p>
             {altDiffers && (
               <Typography.Text type="secondary" className="tm-si-gloss">
@@ -147,7 +214,7 @@ export default function SignDraftTray({
             )}
             <Space wrap>
               <Button type="primary" size="large" icon={<SoundOutlined />} onClick={() => speak(draft.text)} disabled={disabled}>
-                {t("conversation.speak", "Speak")}
+                {countdown !== null ? t("signInput.speakNow", "Speak now") : t("conversation.speak", "Speak")}
               </Button>
               <Button size="large" icon={<EditOutlined />} onClick={edit}>
                 {t("signInput.edit", "Edit")}
@@ -166,6 +233,8 @@ export default function SignDraftTray({
           </>
         )}
       </div>
+      {body}
+
     </section>
   );
 }

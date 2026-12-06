@@ -165,3 +165,22 @@
   color: #374151;
   font-weight: 500;
 }
+
+/* Auto-speak: the switch under the tray header, and the countdown on a clear draft. */
+.tm-si-autospeak {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #374151;
+}
+.tm-si-countdown {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-weight: 600;
+}
