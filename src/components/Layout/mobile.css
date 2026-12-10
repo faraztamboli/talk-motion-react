@@ -344,17 +344,20 @@ html {
     min-height: 44px;
     align-items: center;
   }
-  /* Card action rows (edit, share, delete under a video): full-height targets. */
-  .ant-card-actions > li {
+  /* Card action rows (edit, share, delete under a video): full-height targets, centred in a
+     row. ".ant-card" matches antd's own selectors, which otherwise win. */
+  .ant-card .ant-card-actions > li {
     margin: 0;
   }
-  .ant-card-actions > li > span {
+  .ant-card .ant-card-actions > li > span {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 48px;
   }
-  .ant-card-actions > li > span > * {
+  /* Not a switch: stretched to 44 x 44 it became a grey blob; it has its own larger tap area. */
+  .ant-card .ant-card-actions > li > span > a:not(.ant-btn):not(.ant-switch),
+  .ant-card .ant-card-actions > li > span > .ant-btn {
     min-width: 44px;
     min-height: 44px;
     display: inline-flex;
