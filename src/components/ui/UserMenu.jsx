@@ -39,6 +39,7 @@ export const UserMenu = () => {
     <>
       <button
         type="button"
+        className="tm-usermenu-btn"
         aria-label="My account menu"
         style={{
           cursor: "pointer",

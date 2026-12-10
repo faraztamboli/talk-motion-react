@@ -1,8 +1,10 @@
 /* eslint-env node */
 // Layout check: starts the layout mock server and the Vite dev server, runs checks.mjs (page
-// widths) and nav-checks.mjs (sidebar highlight) in Google Chrome, then stops both servers.
+// widths), nav-checks.mjs (sidebar highlight) and phone-checks.mjs (iPhone sizes: tab bar, no
+// sideways scrolling, no zoom-on-tap text boxes) in Google Chrome, then stops both servers.
 //
 //   npm run test:e2e:layout
+//   node e2e/layout/run.mjs phone      (only the phone check)
 //
 // Needs Google Chrome (or CHROME_PATH). Screenshots and results.json go to e2e/layout/.output/.
 import fs from "node:fs";
@@ -79,10 +81,17 @@ try {
     const child = spawn(process.execPath, [path.join(HERE, file), WEB, OUTPUT], { cwd: ROOT, stdio: "inherit" });
     child.on("exit", (c) => resolve(c ?? 1));
   });
-  const layout = await runChecks("checks.mjs");
-  console.log("");
-  const nav = await runChecks("nav-checks.mjs");
-  code = layout || nav;
+  // `node run.mjs phone` runs only the phone check.
+  if (process.argv[2] === "phone") {
+    code = await runChecks("phone-checks.mjs");
+  } else {
+    const layout = await runChecks("checks.mjs");
+    console.log("");
+    const nav = await runChecks("nav-checks.mjs");
+    console.log("");
+    const phone = await runChecks("phone-checks.mjs");
+    code = layout || nav || phone;
+  }
   console.log(`\nScreenshots and results.json: ${OUTPUT}`);
 } catch (ex) {
   console.error(ex.message);

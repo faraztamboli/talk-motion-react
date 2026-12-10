@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Button, ConfigProvider, Popover } from "antd";
-import { QuestionCircleOutlined } from "@ant-design/icons";
+import { Button, ConfigProvider, Popover, Segmented } from "antd";
+import { AudioOutlined, CameraOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -20,6 +20,7 @@ import TranscriptPanel from "./TranscriptPanel";
 import { readPref, writePref } from "./prefs";
 import useSignModels from "../signInput/fingerspell/useSignModels";
 import { everydayFirst } from "../signInput/isolated/useSharedSignModel";
+import usePhone from "../../hooks/usePhone";
 import "./translator.css";
 
 // Darker primary and danger colours so white button text meets WCAG AA (4.5:1).
@@ -156,6 +157,15 @@ export default function TranslatorPage() {
   );
   const onTranscript = useCallback((text) => dispatch(addConversationEntry({ source: "voice", text })), [dispatch]);
 
+  // A phone shows one direction at a time (both panels stay mounted, so switching back keeps
+  // the camera, the sentence and the settings). Remembered on this device.
+  const phone = usePhone();
+  const [side, setSide] = useState(() => (readPref("phoneSide", "sign") === "speech" ? "speech" : "sign"));
+  const chooseSide = (value) => {
+    setSide(value);
+    writePref("phoneSide", value);
+  };
+
   return (
     <ConfigProvider theme={THEME}>
       <MetaDecorator title="TalkMotion | Translator" description="Translate between sign language and speech, both ways." />
@@ -180,7 +190,22 @@ export default function TranslatorPage() {
           </div>
         </header>
 
-        <div className="tm-tr-grid">
+        {phone && (
+          <Segmented
+            block
+            size="large"
+            className="tm-tr-switch"
+            aria-label={t("translator.direction", "Which way to translate")}
+            value={side}
+            onChange={chooseSide}
+            options={[
+              { value: "sign", label: <span className="tm-tr-switch__opt"><CameraOutlined aria-hidden /> {t("translator.signToSpeech", "Sign to speech")}</span> },
+              { value: "speech", label: <span className="tm-tr-switch__opt"><AudioOutlined aria-hidden /> {t("translator.speechToSign", "Speech to sign")}</span> },
+            ]}
+          />
+        )}
+
+        <div className={`tm-tr-grid${phone ? ` tm-tr-grid--phone tm-tr-grid--${side}` : ""}`}>
           <ErrorBoundary compact title={t("translator.panelFailed", "This panel stopped working.")}>
             <SignToSpeechPanel
               modelId={modelId}

@@ -27,6 +27,7 @@ vi.mock("../models/ModelPicker", () => ({
     </button>
   ),
 }));
+vi.mock("../../hooks/usePhone", () => ({ default: () => globalThis.__phone === true }));
 vi.mock("../signInput/useBrowserModel", () => ({ default: () => ({ status: "server", ready: false, predict: vi.fn() }) }));
 
 import TranslatorPage from "./TranslatorPage";
@@ -57,6 +58,26 @@ describe("TranslatorPage", () => {
   afterEach(() => {
     delete window.webkitSpeechRecognition;
     localStorage.clear();
+  });
+
+  it("on a phone, shows one direction at a time and remembers the choice", () => {
+    globalThis.__phone = true;
+    try {
+      renderPage();
+      const grid = document.querySelector(".tm-tr-grid");
+      expect(grid).toHaveClass("tm-tr-grid--sign");
+      fireEvent.click(screen.getByText("Speech to sign", { selector: ".tm-tr-switch__opt" }));
+      expect(grid).toHaveClass("tm-tr-grid--speech");
+      expect(localStorage.getItem("tm_translator_phone_side")).toBe("speech");
+    } finally {
+      globalThis.__phone = false;
+    }
+  });
+
+  it("on a computer, shows both directions side by side without the switch", () => {
+    renderPage();
+    expect(document.querySelector(".tm-tr-switch")).toBeNull();
+    expect(document.querySelector(".tm-tr-grid")).not.toHaveClass("tm-tr-grid--phone");
   });
 
   it("shows both directions and the conversation", () => {

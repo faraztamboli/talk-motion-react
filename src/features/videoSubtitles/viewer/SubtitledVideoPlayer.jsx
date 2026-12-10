@@ -10,6 +10,7 @@ import {
   FontSizeOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import useFullscreen from "../../../hooks/useFullscreen";
 import useSignerSync from "./useSignerSync";
 import useAvatarTrack from "./useAvatarTrack";
 import AvatarOverlay from "./AvatarOverlay";
@@ -108,7 +109,6 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     signSet,
   });
   const [layout, setLayout] = useState(loadLayout);
-  const [fullscreen, setFullscreen] = useState(false);
   const [language, setLanguage] = useState(captions?.[0]?.language || null);
   const drag = useRef(null);
 
@@ -117,17 +117,10 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     if (!captions?.some((c) => c.language === language)) setLanguage(captions?.[0]?.language || null);
   }, [captions, language]);
 
-  // Esc or the browser's own controls can leave fullscreen; follow them.
-  useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === wrapRef.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else wrapRef.current?.requestFullscreen?.().catch(() => {});
-  };
+  // Real full screen, or (iPhone) the player fills the window; its toolbar stays inside.
+  const fs = useFullscreen(wrapRef);
+  const fullscreen = fs.active;
+  const toggleFullscreen = fs.toggle;
 
   const track = captions?.find((c) => c.language === language) || null;
   const cueIndex = layout.captions && track ? findCueIndexAt(track.cues, Math.round(sync.time * 1000)) : -1;
@@ -171,7 +164,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
   }
 
   return (
-    <div className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${side && overlayShown ? "is-side" : ""}`} ref={wrapRef}>
+    <div className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${fs.fallback ? "tm-fill-screen" : ""} ${side && overlayShown ? "is-side" : ""}`} ref={wrapRef}>
       <div className="tm-viewer-stage">
         <div className="tm-viewer-player" ref={sync.containerRef} />
         {sync.error && (

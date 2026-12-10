@@ -428,3 +428,37 @@
   gap: 4px;
   min-width: 260px;
 }
+
+/* iPhone Safari: 100vh is the screen height with the toolbar hidden, so with the toolbar showing
+   the bottom row (Speak, the typing box) sat underneath it. 100dvh is the height that is
+   actually visible. The phone top bar is 56 px (components/Layout/mobile.css). The bottom row
+   also stays clear of the iPhone home bar when TalkMotion is opened from the Home Screen. */
+@supports (height: 100dvh) {
+  .conv-root {
+    height: calc(100dvh - 64px);
+  }
+  .conv-root.conv-guest {
+    height: 100dvh;
+  }
+}
+@media (max-width: 767px) {
+  .conv-root {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 767px) and (min-width: 0) {
+  @supports (height: 100dvh) {
+    .conv-root:not(.conv-guest) {
+      height: calc(100dvh - 56px);
+    }
+  }
+}
+@media (max-width: 999px) {
+  @supports (height: 100dvh) {
+    .conv-root:has(.conv-body-split),
+    .conv-root:has(.conv-avatar) {
+      height: auto;
+      min-height: calc(100dvh - 56px);
+    }
+  }
+}

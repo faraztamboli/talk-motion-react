@@ -17,7 +17,7 @@ import ConnectionBanner from "./components/ConnectionBanner";
 import { ServerUnavailable } from "./components/PrivateRoute";
 
 const App = () => {
-  const { collapsed, collapsedWidth, onCollapsed, sideBarWidth, sm, md } = useMediaQueries();
+  const { phone, collapsed, collapsedWidth, onCollapsed, sideBarWidth, sm, md } = useMediaQueries();
   const { phase, everConnected } = useSelector((state) => state.server);
   const { direction } = useLanguage();
   const location = useLocation();
@@ -39,6 +39,7 @@ const App = () => {
   if (canRender) {
     body = (
       <LayoutWrapper
+        phone={phone}
         collapsed={collapsed}
         onCollapsed={onCollapsed}
         sideBarWidth={sideBarWidth}

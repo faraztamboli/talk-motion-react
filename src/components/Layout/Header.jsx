@@ -5,8 +5,31 @@ import { UserMenu } from "../ui/UserMenu";
 import LanguageSelector from "../ui/LanguageSelector";
 import HeaderCartButton from "../../features/store/HeaderCartButton";
 import FeatureGate from "../flags/FeatureGate";
+import { Link } from "react-router-dom";
+import logoSmall from "../../media/images/logo-small.png";
+import "./mobile.css";
+
+/** Phone top bar: the TalkMotion name (back to Home) and the account button. Language and
+ * the cart are under More in the tab bar. */
+function PhoneHeader() {
+  return (
+    <Layout.Header
+      className="site-layout-background tm-topbar"
+      style={{ position: "sticky", top: 0, zIndex: 10, borderBottom: "1px solid var(--color-neutral-200)" }}
+    >
+      <Link to="/" className="tm-topbar__brand" aria-label="TalkMotion, go to Home">
+        <img src={logoSmall} alt="" />
+        <span>TalkMotion</span>
+      </Link>
+      <div className="tm-topbar__tools">
+        <UserMenu />
+      </div>
+    </Layout.Header>
+  );
+}
 
 const Header = (props) => {
+  if (props.phone) return <PhoneHeader />;
   const style = {
     padding: 0,
     position: "sticky",

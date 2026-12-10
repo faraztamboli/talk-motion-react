@@ -1,0 +1,105 @@
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
+import MobileTabBar, { activePhoneTab, hidesTabBar, phoneTabs } from "./MobileTabBar";
+
+const waiting = vi.hoisted(() => ({ list: [] }));
+vi.mock("../../features/teach/useWaitingRequests", () => ({ default: () => waiting.list }));
+vi.mock("../../features/signBoard/useSignBoardRole", () => ({ default: () => null }));
+vi.mock("../ui/LanguageSelector", () => ({ default: () => <select aria-label="Language" /> }));
+
+const keys = (flags) => phoneTabs(flags).map((t) => t.key);
+
+describe("phone tabs", () => {
+  it("are Home, Talk, Videos and Classes with Conversation Mode, and Translate without it", () => {
+    expect(keys({ conversation_v2: true })).toEqual(["home", "talk", "videos", "classes"]);
+    expect(keys({})).toEqual(["home", "translate", "videos", "classes"]);
+  });
+
+  it("light the tab the page belongs to, and More for everything else", () => {
+    const tabs = phoneTabs({ conversation_v2: true });
+    expect(activePhoneTab(tabs, "/")).toBe("home");
+    expect(activePhoneTab(tabs, "/dashboard")).toBe("home");
+    expect(activePhoneTab(tabs, "/conversation/history")).toBe("talk");
+    expect(activePhoneTab(tabs, "/video-subtitles/designer")).toBe("videos");
+    expect(activePhoneTab(tabs, "/classroom/18")).toBe("classes");
+    expect(activePhoneTab(tabs, "/classrooms/find")).toBe("classes");
+    expect(activePhoneTab(tabs, "/courses/47")).toBe("classes");
+    expect(activePhoneTab(tabs, "/explain")).toBe("more");
+    expect(activePhoneTab(tabs, "/converter")).toBe("more");
+    expect(activePhoneTab(tabs, "/profile")).toBe("more");
+  });
+
+  it("keep the tab a video was opened from", () => {
+    const tabs = phoneTabs({});
+    expect(activePhoneTab(tabs, "/video-subtitles/library/400")).toBe("videos");
+    expect(activePhoneTab(tabs, "/video-subtitles/library/400", "/courses")).toBe("classes");
+    // navFrom only counts on pages reached from several places
+    expect(activePhoneTab(tabs, "/video-subtitles/mylibrary", "/courses")).toBe("videos");
+  });
+
+  it("step aside in a live conversation only", () => {
+    expect(hidesTabBar("/conversation/abc123")).toBe(true);
+    expect(hidesTabBar("/conversation")).toBe(false);
+    expect(hidesTabBar("/conversation/history")).toBe(false);
+    expect(hidesTabBar("/conversation/speaking")).toBe(false);
+    expect(hidesTabBar("/classrooms")).toBe(false);
+  });
+});
+
+function renderBar(route = "/", flags = { conversation_v2: true }) {
+  return renderWithProviders(
+    <>
+      <input aria-label="Type here" />
+      <MobileTabBar />
+    </>,
+    { route, preloadedState: { flags: flagsState(flags) } }
+  );
+}
+
+describe("MobileTabBar", () => {
+  it("shows five labelled tabs and marks where you are", () => {
+    renderBar("/classroom/18");
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    for (const name of ["Home", "Talk", "Videos", "Classes", "More"]) {
+      expect(nav).toHaveTextContent(name);
+    }
+    expect(screen.getByRole("link", { name: /Classes/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Home/ })).not.toHaveAttribute("aria-current");
+    expect(document.body).toHaveClass("tm-has-tabbar");
+  });
+
+  it("says how many people are waiting to join", () => {
+    waiting.list = [{ id: 1 }, { id: 2 }];
+    renderBar("/");
+    expect(screen.getByRole("link", { name: /Classes\s*, 2 waiting/ })).toBeInTheDocument();
+    waiting.list = [];
+  });
+
+  it("opens More with every other place, your account and Contact us", async () => {
+    renderBar("/");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const sheet = await screen.findByRole("dialog");
+    for (const name of ["Understand a letter", "Translate", "Make a video", "Join a classroom", "My account", "Contact us"]) {
+      expect(sheet).toHaveTextContent(name);
+    }
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("gets out of the way while you type, and comes back after", async () => {
+    renderBar("/");
+    const nav = screen.getByRole("navigation", { hidden: true });
+    act(() => screen.getByLabelText("Type here").focus());
+    expect(nav).toHaveClass("tm-tabbar--hidden");
+    expect(document.body).not.toHaveClass("tm-has-tabbar");
+    act(() => screen.getByLabelText("Type here").blur());
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(nav).not.toHaveClass("tm-tabbar--hidden");
+  });
+
+  it("is not shown in a live conversation", () => {
+    renderBar("/conversation/abc123");
+    expect(screen.getByRole("navigation", { hidden: true })).toHaveClass("tm-tabbar--hidden");
+  });
+});

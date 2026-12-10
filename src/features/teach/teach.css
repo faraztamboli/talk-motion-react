@@ -1867,3 +1867,20 @@ a.tm-card--pictured:hover {
   font-weight: 600;
   padding: 8px 0;
 }
+
+/* Phones: the banner's picture becomes a shorter strip so the class's name, button and
+   lessons come into view sooner. */
+@media (max-width: 640px) {
+  .tm-banner {
+    gap: 18px;
+    padding: 20px 18px;
+    border-radius: 22px;
+  }
+  .tm-banner__cover {
+    aspect-ratio: 2 / 1;
+    border-radius: 14px;
+  }
+  .tm-banner__side {
+    flex-basis: 100%;
+  }
+}
