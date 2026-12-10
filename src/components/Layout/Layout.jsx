@@ -1,5 +1,5 @@
 import React from "react";
-import { Layout } from "antd";
+import { ConfigProvider, Layout } from "antd";
 import Header from "../Layout/Header";
 import Sidebar from "../Layout/Sidebar";
 import selectLayout from "../HOCs/SelectLayout";
@@ -7,6 +7,14 @@ import Footer from "./Footer";
 import { Content } from "antd/es/layout/layout";
 import SkipLink from "../accessibility/SkipLink";
 import MobileTabBar from "./MobileTabBar";
+
+// Phones: bigger switches, so "Public" / "Private" inside them reads at 14px instead of 12px and
+// the knob is easier to hit. antd works out the whole switch from these tokens.
+export const PHONE_THEME = {
+  components: {
+    Switch: { fontSize: 16, lineHeight: 1.75, controlHeight: 56, fontSizeSM: 14 },
+  },
+};
 
 function AppLayout(props) {
   const style = {
@@ -47,7 +55,8 @@ function AppLayout(props) {
           tabIndex={-1}
         >
           <Layout className="site-layout mh-100vh" style={layoutStyle}>
-            <>{props.children}</>
+            {/* Always rendered, so turning a phone sideways never remounts the page. */}
+            <ConfigProvider theme={phone ? PHONE_THEME : undefined}>{props.children}</ConfigProvider>
           </Layout>
         </Content>
       </Layout>
