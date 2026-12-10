@@ -4,7 +4,7 @@ import { Button, Spin, Tooltip } from "antd";
 import { MdFullscreen, MdFullscreenExit, MdReplay, MdStop } from "react-icons/md";
 import { useTranslation } from "react-i18next";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { useFullscreen } from "./SignVideoPlayer";
+import { FillScreenExit, useFullscreen } from "./SignVideoPlayer";
 import CharacterPicker from "./avatar/CharacterPicker";
 import SignSetPicker from "./avatar/SignSetPicker";
 import useAvatarLook from "./avatar/useAvatarLook";
@@ -26,7 +26,8 @@ export default function AvatarPlayer({ avatar, onReplay, canReplay, placeholder,
   const wireframe = character.kind === "wireframe";
   return (
     <div className="tm-tr-player">
-      <div ref={stageRef} className={`tm-tr-stage tm-tr-stage-avatar ${fs.active ? "tm-tr-stage-full" : ""}`}>
+      <div ref={stageRef} className={`tm-tr-stage tm-tr-stage-avatar ${fs.active ? "tm-tr-stage-full" : ""} ${fs.fallback ? "tm-fill-screen" : ""}`}>
+        <FillScreenExit fs={fs} />
         <ErrorBoundary compact title={t("translator.avatarFailed", "The avatar couldn't be shown in this browser.")}>
           <Suspense
             fallback={

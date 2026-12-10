@@ -1,27 +1,23 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef } from "react";
 import PropTypes from "prop-types";
 import { Button, Segmented, Tooltip } from "antd";
 import { MdFullscreen, MdFullscreenExit, MdPlayArrow, MdReplay, MdStop } from "react-icons/md";
 import { useTranslation } from "react-i18next";
+import useFullscreen from "../../hooks/useFullscreen";
 import { SPEEDS } from "./useSignVideoQueue";
 
-export function useFullscreen(ref) {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    const onChange = () => setActive(Boolean(document.fullscreenElement) && document.fullscreenElement === ref.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, [ref]);
-  const supported = typeof document !== "undefined" && Boolean(document.fullscreenEnabled);
-  const toggle = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await ref.current?.requestFullscreen?.();
-    } catch {
-      // the browser refused; nothing to undo
-    }
-  };
-  return { active, toggle, supported };
+// Real full screen, or filling the window on iPhone (see hooks/useFullscreen).
+export { useFullscreen };
+
+/** On iPhone the player fills the window and covers the page's controls: a way back out. */
+export function FillScreenExit({ fs }) {
+  const { t } = useTranslation();
+  if (!fs.fallback) return null;
+  return (
+    <Button className="tm-fill-exit" icon={<MdFullscreenExit aria-hidden />} onClick={fs.toggle}>
+      {t("translator.exitFullscreen", "Exit full screen")}
+    </Button>
+  );
 }
 
 /** Sign clips from useSignVideoQueue, with stop, replay, speed and real fullscreen. */
@@ -32,7 +28,8 @@ export default function SignVideoPlayer({ queue, placeholder }) {
 
   return (
     <div className="tm-tr-player">
-      <div ref={stageRef} className={`tm-tr-stage ${fs.active ? "tm-tr-stage-full" : ""}`}>
+      <div ref={stageRef} className={`tm-tr-stage ${fs.active ? "tm-tr-stage-full" : ""} ${fs.fallback ? "tm-fill-screen" : ""}`}>
+        <FillScreenExit fs={fs} />
         <video
           ref={queue.videoRef}
           className="tm-tr-video"

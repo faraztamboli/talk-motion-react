@@ -1,0 +1,458 @@
+/*
+ * Phone layout (usePhone: under 768 px wide, or a touch screen under 500 px tall).
+ * Big, labelled targets; nothing that only works on hover; no zooming when a text box is
+ * tapped; room for the iPhone home bar (env(safe-area-inset-bottom), see viewport-fit=cover
+ * in index.html).
+ */
+
+:root {
+  --tm-tabbar-h: 64px;
+}
+
+/* ---------- Bottom tab bar ---------- */
+
+.tm-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900; /* above pages, below drawers and modals (1000) */
+  display: flex;
+  align-items: stretch;
+  background: #ffffff;
+  border-top: 1px solid #e3e6eb;
+  box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+}
+.tm-tabbar--hidden {
+  display: none;
+}
+.tm-tabbar__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tm-tabbar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px 8px;
+  border: 0;
+  background: none;
+  color: #4b5563;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.tm-tabbar__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 30px;
+  border-radius: 15px;
+  font-size: 22px;
+  line-height: 1;
+  transition: background-color 0.15s ease;
+}
+.tm-tabbar__icon .ant-badge {
+  font-size: inherit;
+  color: inherit;
+}
+.tm-tabbar__label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* The current place: a filled pill behind the icon and a colour change, never colour alone. */
+.tm-tabbar__tab[aria-current="page"] {
+  color: #0b57d0;
+}
+.tm-tabbar__tab[aria-current="page"] .tm-tabbar__icon {
+  background: #d9e7ff;
+}
+.tm-tabbar__tab[aria-current="page"] .tm-tabbar__label {
+  font-weight: 700;
+}
+.tm-tabbar__tab:active .tm-tabbar__icon {
+  background: #e8edf5;
+}
+.tm-tabbar__tab:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+
+/* Pages keep their last line clear of the bar. */
+body.tm-has-tabbar #main-content {
+  padding-bottom: calc(var(--tm-tabbar-h) + env(safe-area-inset-bottom));
+}
+body.tm-has-tabbar {
+  --tm-bottom-space: calc(var(--tm-tabbar-h) + env(safe-area-inset-bottom));
+}
+/* Floating buttons sit above the bar. */
+body.tm-has-tabbar .ant-float-btn-group,
+body.tm-has-tabbar .ant-float-btn {
+  bottom: calc(var(--tm-tabbar-h) + env(safe-area-inset-bottom) + 16px) !important;
+}
+
+/* ---------- "More" sheet ---------- */
+
+.tm-more-root .ant-drawer-content-wrapper {
+  max-height: 88vh;
+  max-height: 88dvh;
+  border-radius: 20px 20px 0 0;
+  overflow: hidden;
+}
+.tm-more-root .ant-drawer-content {
+  border-radius: 20px 20px 0 0;
+}
+.tm-more-root .ant-drawer-header {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #eef0f3;
+}
+/* A grab handle, the sign of a sheet that came up from the bottom. */
+.tm-more-root .ant-drawer-header::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 40px;
+  height: 5px;
+  margin-left: -20px;
+  border-radius: 3px;
+  background: #d1d5db;
+}
+.tm-more-root .ant-drawer-header {
+  position: relative;
+}
+.tm-more-root .ant-drawer-header-title {
+  flex-direction: row-reverse;
+}
+.tm-more-root .ant-drawer-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+.tm-more-root .ant-drawer-close {
+  margin: 0;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+}
+.tm-more__close {
+  font-size: 17px;
+  font-weight: 600;
+  color: #0b57d0;
+}
+.tm-more-root .ant-drawer-body {
+  padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tm-more__group + .tm-more__group {
+  margin-top: 8px;
+}
+.tm-more__heading {
+  margin: 12px 8px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #4b5563;
+}
+.tm-more__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #f6f7f9;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.tm-more__list > li + li {
+  border-top: 1px solid #e7e9ed;
+}
+.tm-more__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 14px;
+  color: #111827;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tm-more__row:active {
+  background: #e8edf5;
+}
+.tm-more__row[aria-current="page"] {
+  background: #e6efff;
+}
+.tm-more__row:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: -3px;
+}
+.tm-more__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0b57d0;
+  font-size: 19px;
+  flex: none;
+}
+.tm-more__label {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 500;
+}
+.tm-more__chev {
+  color: #9ca3af;
+  font-size: 13px;
+}
+.tm-more__language {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  min-height: 56px;
+  background: #f6f7f9;
+  border-radius: 14px;
+}
+.tm-more__language .ant-select {
+  min-width: 160px;
+}
+
+/* ---------- Compact top bar ---------- */
+
+.tm-topbar.ant-layout-header {
+  height: 56px;
+  line-height: normal;
+  padding: 0 max(8px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tm-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: #111827;
+  text-decoration: none;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tm-topbar__brand img {
+  width: 30px;
+  height: 30px;
+}
+.tm-topbar__tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tm-topbar .tm-usermenu-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-grid !important;
+  place-items: center;
+}
+
+/* ---------- Touch-friendly controls on phones ---------- */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  /* iPhone Safari zooms the page in when a text box under 16 px gets focus. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select,
+  .ant-input,
+  .ant-input-number-input,
+  .ant-select,
+  .ant-select-selection-search-input,
+  .ant-picker-input > input {
+    font-size: 16px !important;
+  }
+
+  /* Never scroll sideways. */
+  #main-content {
+    overflow-x: clip;
+  }
+
+  /* Tap targets of at least 44 x 44 px (Apple's guideline). Small buttons stay small on purpose. */
+  .ant-btn:not(.ant-btn-sm) {
+    min-height: 44px;
+  }
+  .ant-btn-icon-only:not(.ant-btn-sm) {
+    min-width: 44px;
+  }
+  .ant-input-affix-wrapper:not(.ant-input-affix-wrapper-sm),
+  .ant-input:not(textarea):not(.ant-input-sm):not(.ant-input-affix-wrapper .ant-input) {
+    min-height: 44px;
+  }
+  .ant-input-search .ant-input-search-button {
+    min-height: 44px;
+  }
+  .ant-select-single:not(.ant-select-sm):not(.ant-select-customize-input) {
+    height: 44px;
+  }
+  .ant-select-multiple:not(.ant-select-sm) .ant-select-selector {
+    min-height: 44px;
+  }
+  .ant-segmented-item-label {
+    min-height: 40px;
+    line-height: 40px;
+  }
+  .ant-radio-button-wrapper:not(.ant-radio-button-wrapper-sm) {
+    height: 44px;
+    line-height: 42px;
+  }
+  .ant-tabs-tab {
+    min-height: 44px;
+  }
+  .ant-pagination-item,
+  .ant-pagination-prev,
+  .ant-pagination-next {
+    min-width: 44px;
+    height: 44px;
+    line-height: 42px;
+  }
+  /* A switch looks small but answers a finger-sized tap around it. */
+  .ant-switch {
+    position: relative;
+    overflow: visible;
+  }
+  .ant-switch::after {
+    content: "";
+    position: absolute;
+    inset: -14px -10px;
+  }
+  .ant-checkbox-wrapper,
+  .ant-radio-wrapper {
+    min-height: 44px;
+    align-items: center;
+  }
+  /* Card action rows (edit, share, delete under a video): full-height targets. */
+  .ant-card-actions > li {
+    margin: 0;
+  }
+  .ant-card-actions > li > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+  }
+  .ant-card-actions > li > span > * {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* An alert's button goes under its words: beside them it squeezed the words into a narrow
+     column several times taller (the interpreter notice in a conversation took half an
+     iPhone SE screen). */
+  .ant-alert {
+    flex-wrap: wrap;
+  }
+  .ant-alert .ant-alert-action {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline-start: 0;
+    margin-top: 10px;
+  }
+
+  /* Labels on cards ("Public", "Needs a signer", a video's length) stay readable. */
+  .ant-tag {
+    font-size: 13px;
+    line-height: 22px;
+    padding-inline: 8px;
+  }
+  .tm-lib-duration {
+    font-size: 13px;
+  }
+
+  /* Dialogs use the whole width, and long ones scroll inside. */
+  .ant-modal {
+    max-width: calc(100vw - 16px);
+    margin: 8px auto;
+    top: 8px;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .ant-modal .ant-modal-content {
+    padding: 18px 16px;
+  }
+  .ant-modal-footer .ant-btn {
+    min-width: 96px;
+  }
+}
+
+@media (pointer: coarse) {
+  a,
+  button,
+  [role="button"],
+  .ant-btn,
+  .ant-switch,
+  .ant-segmented-item,
+  label {
+    touch-action: manipulation; /* no double-tap zoom delay */
+  }
+}
+
+/* ---------- Players that fill the window (hooks/useFullscreen, iPhone) ---------- */
+
+.tm-fill-screen {
+  position: fixed !important;
+  inset: 0;
+  z-index: 1100;
+  width: 100vw !important;
+  max-width: none !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: #000;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+body.tm-filling-screen .tm-tabbar,
+body.tm-filling-screen .tm-topbar {
+  display: none;
+}
+.tm-fill-exit.ant-btn {
+  position: absolute;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top) + 10px);
+  right: calc(env(safe-area-inset-right) + 10px);
+  min-height: 44px;
+  border-radius: 22px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  /* Player controls (stop, replay, full screen) are small buttons on purpose on a desktop. */
+  .tm-tr-player-bar .ant-btn,
+  .tm-viewer-toolbar .ant-btn {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 18px;
+  }
+  .tm-tr-player-bar .ant-segmented-item-label {
+    min-height: 40px;
+    line-height: 40px;
+  }
+}

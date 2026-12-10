@@ -161,3 +161,100 @@
 .tm-home .tm-open {
   margin-top: 32px;
 }
+
+/* Phone Home (usePhone): four big tiles first, then the rest on request; picture rows swipe
+   sideways instead of stacking into a very long page. */
+.tm-home--phone .tm-home__hello {
+  margin-bottom: 16px;
+  flex-wrap: nowrap;
+}
+.tm-home--phone .tm-home__title {
+  font-size: 28px !important;
+  line-height: 1.2 !important;
+}
+.tm-home--phone .tm-tasks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.tm-home--phone .tm-task {
+  flex-direction: column;
+  gap: 12px;
+  min-height: 136px;
+  padding: 16px 14px;
+  border-radius: 18px;
+}
+.tm-home--phone .tm-task__icon {
+  width: 52px;
+  height: 52px;
+  font-size: 26px;
+}
+.tm-home--phone .tm-task__label {
+  font-size: 17px;
+  line-height: 1.25;
+  margin: 0;
+}
+/* The hint stays for screen readers; the tile's picture and name say enough on a small screen. */
+.tm-home--phone .tm-task__hint {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.tm-home--phone .tm-tasks__more {
+  height: 52px;
+  margin-bottom: 24px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.tm-home--phone .tm-home-continue {
+  gap: 16px;
+  padding: 20px 18px;
+  border-radius: 22px;
+}
+.tm-home--phone .tm-home-continue .tm-banner__side {
+  display: none; /* the class's picture grid; the title and button are what matter here */
+}
+.tm-home--phone .tm-home-continue .tm-banner__title.ant-typography {
+  font-size: 26px;
+}
+.tm-home--phone .tm-card-grid,
+.tm-home--phone .tm-home-videos.tm-lesson-grid {
+  display: grid;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 80%;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 12px;
+  margin-inline: -12px;
+  padding: 2px 12px 10px;
+  scrollbar-width: none;
+}
+.tm-home--phone .tm-card-grid::-webkit-scrollbar,
+.tm-home--phone .tm-home-videos.tm-lesson-grid::-webkit-scrollbar {
+  display: none;
+}
+.tm-home--phone .tm-home-videos.tm-lesson-grid {
+  grid-auto-columns: 62%;
+}
+.tm-home--phone .tm-card-grid > *,
+.tm-home--phone .tm-home-videos.tm-lesson-grid > * {
+  scroll-snap-align: start;
+  min-width: 0;
+}
+/* Touch screens have no hover: no lift that sticks after a tap; a press shows instead. */
+@media (hover: none) {
+  .tm-task:hover {
+    transform: none;
+    box-shadow: none;
+  }
+  .tm-task:active {
+    transform: scale(0.98);
+  }
+}

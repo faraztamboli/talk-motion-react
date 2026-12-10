@@ -6,6 +6,7 @@ import selectLayout from "../HOCs/SelectLayout";
 import Footer from "./Footer";
 import { Content } from "antd/es/layout/layout";
 import SkipLink from "../accessibility/SkipLink";
+import MobileTabBar from "./MobileTabBar";
 
 function AppLayout(props) {
   const style = {
@@ -16,23 +17,30 @@ function AppLayout(props) {
     ? style
     : { ...style, marginLeft: props.sideBarWidth };
 
+  // Phones: a compact top bar and a bottom tab bar; no sidebar and no footer (Contact us is
+  // under More).
+  const phone = Boolean(props.phone);
+
   return (
-    <Layout className="mh-100vh">
+    <Layout className={`mh-100vh${phone ? " tm-phone" : ""}`}>
       <SkipLink />
       <Header
+        phone={phone}
         collapsed={props.collapsed}
         onCollapsed={props.onCollapsed}
         sideBarWidth={props.sideBarWidth}
         collapsedWidth={props.collapsedWidth}
       />
-      <Layout hasSider>
-        <Sidebar
-          collapsed={props.collapsed}
-          onCollapsed={props.onCollapsed}
-          sideBarWidth={props.sideBarWidth}
-          collapsedWidth={props.collapsedWidth}
-        />
-        <Content 
+      <Layout hasSider={!phone}>
+        {!phone && (
+          <Sidebar
+            collapsed={props.collapsed}
+            onCollapsed={props.onCollapsed}
+            sideBarWidth={props.sideBarWidth}
+            collapsedWidth={props.collapsedWidth}
+          />
+        )}
+        <Content
           className="site-layout-background mh-100vh"
           id="main-content"
           role="main"
@@ -43,11 +51,15 @@ function AppLayout(props) {
           </Layout>
         </Content>
       </Layout>
-      <Footer
-        collapsed={props.collapsed}
-        collapsedWidth={props.collapsedWidth}
-        sideBarWidth={props.sideBarWidth}
-      />
+      {phone ? (
+        <MobileTabBar />
+      ) : (
+        <Footer
+          collapsed={props.collapsed}
+          collapsedWidth={props.collapsedWidth}
+          sideBarWidth={props.sideBarWidth}
+        />
+      )}
     </Layout>
   );
 }
