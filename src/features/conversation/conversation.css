@@ -330,6 +330,26 @@
   opacity: 0.75;
 }
 
+/* A suggestion quoted from the person's own About me note, labelled with where it came from. */
+.conv-chip.conv-chip-note {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  border-style: dashed;
+}
+
+.conv-chip-source {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.conv-chips-notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+}
+
 /* Two columns on wide screens while signing: the conversation left, your signing right. */
 .conv-body {
   flex: 1;

@@ -4,7 +4,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { configureStore } from "@reduxjs/toolkit";
 import reducer, { conversationOpened } from "./state/conversationV2Slice";
 import { dispatchEnvelope, speechIdHex } from "./protocol";
-import useConversationSocket, { backoffDelay } from "./hooks/useConversationSocket";
+import useConversationSocket, { SPEAK_QUEUE_MAX_MS, backoffDelay } from "./hooks/useConversationSocket";
 import useTTSPlayer from "./hooks/useTTSPlayer";
 import ComposeTray from "./components/ComposeTray";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
@@ -154,6 +154,39 @@ describe("useConversationSocket", () => {
     expect(ws.closedWith).toBe(1000);
   });
 
+  it("sends a queued tap to speak after a short drop, with how long it waited (TM-INV-001)", () => {
+    let clock = 1000;
+    const { hook } = setup({ now: () => clock });
+    const ws = FakeWebSocket.instances[0];
+    act(() => {
+      hook.result.current.send("speak.confirm", { text: "Thank you.", client_msg_id: "c-1" });
+    });
+    clock += 4000;
+    act(() => ws.serverOpen());
+    const [confirm] = ws.sentJson();
+    expect(confirm.type).toBe("speak.confirm");
+    expect(confirm.payload).toMatchObject({ text: "Thank you.", client_msg_id: "c-1", age_ms: 4000 });
+    expect(confirm.id).toBeTruthy();
+  });
+
+  it("never speaks a tap that waited offline too long; the person is asked again", () => {
+    let clock = 0;
+    const onExpired = vi.fn();
+    const { hook } = setup({ now: () => clock, onExpired });
+    act(() => FakeWebSocket.instances[0].serverOpen());
+    act(() => FakeWebSocket.instances[0].serverClose(1006));
+    act(() => {
+      hook.result.current.send("speak.confirm", { text: "Yes.", client_msg_id: "c-2" });
+      hook.result.current.send("typing.state", { is_typing: false });
+    });
+    clock += SPEAK_QUEUE_MAX_MS + 1;
+    act(() => vi.advanceTimersByTime(1000));
+    const ws2 = FakeWebSocket.instances[1];
+    act(() => ws2.serverOpen());
+    expect(ws2.sentJson().map((m) => m.type)).toEqual(["typing.state"]); // other messages still go
+    expect(onExpired).toHaveBeenCalledWith("speak.confirm", { text: "Yes.", client_msg_id: "c-2" });
+  });
+
   it("backs off exponentially up to 30 s", () => {
     expect(backoffDelay(0, () => 1)).toBe(1000);
     expect(backoffDelay(3, () => 1)).toBe(8000);
@@ -214,6 +247,30 @@ describe("ComposeTray", () => {
   it("disables speaking while offline", () => {
     setup({ disabled: true });
     expect(screen.getByRole("button", { name: /speak/i })).toBeDisabled();
+  });
+
+  it("labels words quoted from the person's own note, with the note's date (TM-INV-002)", () => {
+    const h = setup({
+      suggestions: {
+        draftId: "d2",
+        items: [
+          { text: "I am not allergic to anything.", source: "note", note_updated: "2026-03-01", note_stale: true },
+          { text: "Let me check my notes.", source: "safe" },
+        ],
+        notices: ["note_stale"],
+      },
+    });
+    const chip = screen.getByRole("button", { name: /I am not allergic to anything\./ });
+    expect(chip).toHaveTextContent("From your note (2026-03-01)");
+    expect(screen.getByRole("status")).toHaveTextContent(/last changed a while ago/);
+    fireEvent.click(chip);
+    expect(box()).toHaveValue("I am not allergic to anything."); // the label is not part of what is said
+    expect(h.onSpeak).not.toHaveBeenCalled();
+  });
+
+  it("says so when the note contradicts itself", () => {
+    setup({ suggestions: { draftId: "d3", items: [{ text: "Let me check my notes.", source: "safe" }], notices: ["note_conflict"] } });
+    expect(screen.getByRole("status")).toHaveTextContent(/two different things/);
   });
 });
 

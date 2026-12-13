@@ -110,6 +110,7 @@ export default function ComposeTray({
   };
 
   const items = suggestions?.items || [];
+  const notices = suggestions?.notices || [];
 
   const voicePicker = voices.length > 1 && onVoiceChange && (
     <Select
@@ -152,19 +153,32 @@ export default function ComposeTray({
 
   return (
     <div className="conv-tray">
-      {items.length > 0 && (
+      {(items.length > 0 || notices.length > 0) && (
         <div className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
           {tapToSpeak && (
             <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
           )}
+          {notices.map((code) => (
+            <p key={code} className="conv-chips-notice" role="status">
+              {code === "note_conflict"
+                ? t("speaking.noteConflict", "Your About me note says two different things about this. Check it before you answer.")
+                : t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true.")}
+            </p>
+          ))}
           {items.map((item) => (
             <Button
               key={item.text}
-              className="conv-chip"
+              className={`conv-chip${item.source === "note" ? " conv-chip-note" : ""}`}
               icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
               onClick={() => pickSuggestion(item)}
             >
               {item.text}
+              {item.source === "note" && (
+                <span className="conv-chip-source">
+                  {t("speaking.fromNote", "From your note")}
+                  {item.note_updated ? ` (${item.note_updated})` : ""}
+                </span>
+              )}
             </Button>
           ))}
           <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>

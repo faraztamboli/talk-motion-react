@@ -43,7 +43,17 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
 
   const onWord = useCallback((word) => {
     recorderRef.current?.addWord(word);
-    const entry = { text: word.text, spelled: word.text, confidence: word.confidence, recognizeMs: word.recognizeMs, modelVersion: word.modelVersion, options: [] };
+    const letters = Array.isArray(word.confidences) ? word.confidences.filter((c) => typeof c === "number") : [];
+    const entry = {
+      text: word.text,
+      spelled: word.text,
+      confidence: word.confidence,
+      // A word is only as sure as its least clear letter.
+      minConfidence: letters.length ? Math.min(...letters) : word.confidence,
+      recognizeMs: word.recognizeMs,
+      modelVersion: word.modelVersion,
+      options: [],
+    };
     setWords((ws) => [...ws, entry]);
     const ask = completeRef.current?.(word.text);
     if (ask && typeof ask.then === "function") {
@@ -89,10 +99,13 @@ export default function FingerspellPanel({ model, onDraft, completeWord, recogni
     const ws = wordsRef.current;
     if (!ws.length) return;
     const scored = ws.filter((w) => typeof w.confidence === "number");
+    const mins = ws.map((w) => w.minConfidence);
     onDraft(ws.map((w) => w.text).join(" "), {
       spelled: ws.map((w) => w.spelled).join(" "),
       modelVersion: ws[ws.length - 1].modelVersion,
       confidence: scored.length ? scored.reduce((a, w) => a + w.confidence, 0) / scored.length : null,
+      // Hands-free speech uses the least clear letter of all; a word without a score makes it unclear.
+      minConfidence: mins.every((c) => typeof c === "number") ? Math.min(...mins) : 0,
       recognizeMs: ws[ws.length - 1].recognizeMs ?? null,
     });
     setWords([]);

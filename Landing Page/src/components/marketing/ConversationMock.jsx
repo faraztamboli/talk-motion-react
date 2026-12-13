@@ -1,9 +1,11 @@
 import React from "react";
 import { track } from "./track";
 
-// Suggestions never answer a health question for the person (TM-INV-002): the server keeps
-// only replies that ask, defer or clarify unless the answer is in the person's own About me note.
-const SUGGESTIONS = ["Let me check my list", "Could you write the medicine name down?", "Please give me a moment."];
+// The replies the app really offers for this question (server reply_safety, TM-INV-002): when it
+// recognises a health, money, legal or consent question, it keeps only replies that ask or wait,
+// plus sentences quoted from the person's own About me note, labelled. Detection is by keywords,
+// so the copy below says it can miss unusual wording.
+const SUGGESTIONS = ["Let me check my notes.", "Could you write the medicine name down, please?", "Please give me a moment."];
 
 /* A small, honest mock of the Conversation screen: caption from the hearing speaker,
    suggested replies, a text box, and the only green button on the site. */
@@ -46,7 +48,10 @@ function ConversationMock() {
           </button>
         ))}
       </div>
-      <p className="muted">Suggestions never answer health questions for you. Your answer is yours to type.</p>
+      <p className="muted">
+        For health, money and consent questions, suggestions only ask or wait, or quote your own notes, marked as
+        yours. They can miss a question asked in unusual words, so read before you speak.
+      </p>
       <label htmlFor="tm-compose" className="muted">
         Or type your reply
       </label>
