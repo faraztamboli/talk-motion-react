@@ -224,6 +224,12 @@ body.tm-has-tabbar .ant-float-btn {
   background: #f6f7f9;
   border-radius: 14px;
 }
+.tm-more__theme.tm-theme-switch {
+  margin-top: 12px;
+  padding: 8px 14px;
+  background: #f6f7f9;
+  border-radius: 14px;
+}
 .tm-more__language .ant-select {
   min-width: 160px;
 }
@@ -492,11 +498,13 @@ body.tm-filling-screen .tm-topbar {
   color: var(--tm-text-secondary);
 }
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__list,
-:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__language {
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__language,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__theme.tm-theme-switch {
   background: var(--tm-surface-secondary);
 }
 :root[data-theme="high-contrast"] .tm-more__list,
-:root[data-theme="high-contrast"] .tm-more__language {
+:root[data-theme="high-contrast"] .tm-more__language,
+:root[data-theme="high-contrast"] .tm-more__theme.tm-theme-switch {
   border: 1px solid var(--tm-border-subtle);
 }
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__list > li + li {
