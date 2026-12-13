@@ -3,7 +3,8 @@
 // dark and high-contrast themes, at 320-1440 px, and for each one:
 //   - takes a screenshot (theme-<theme>-<page>-<width>.png);
 //   - counts visible text whose colour against the background behind it is under 4.5:1 (3:1 for
-//     large text), walking up to the first element with an opaque background. This is an
+//     large text), walking up to the first element with an opaque background; semi-transparent
+//     text is blended over it and disabled controls are skipped. This is an
 //     approximation: it ignores images and gradients behind text, so read the screenshots too.
 // Simulated in desktop Chrome (device emulation for the phone widths), not real phones.
 // Usage: node theme-checks.mjs <webUrl> <outDir>    (or: node run.mjs themes)
@@ -89,9 +90,13 @@ function measure() {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) continue;
     if (el.closest("video, canvas, .tm-visually-hidden, .sr-only, [aria-hidden=true]")) continue;
-    const fg = parse(s.color);
+    // Disabled controls are exempt from contrast minimums (WCAG 1.4.3).
+    if (el.closest("[disabled], [aria-disabled=true], .ant-btn-disabled, .ant-select-disabled, .ant-input-disabled")) continue;
+    const raw = parse(s.color);
     const bg = backgroundOf(el);
-    if (!fg || !bg || fg.a < 0.5) continue;
+    if (!raw || !bg) continue;
+    // Semi-transparent text (antd draws secondary text that way): blend it over the background.
+    const fg = { r: raw.r * raw.a + bg.r * (1 - raw.a), g: raw.g * raw.a + bg.g * (1 - raw.a), b: raw.b * raw.a + bg.b * (1 - raw.a) };
     checked++;
     const size = parseFloat(s.fontSize);
     const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);

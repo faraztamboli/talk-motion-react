@@ -161,6 +161,9 @@ export function antdTokens(theme) {
     colorText: v("text-primary"),
     colorTextSecondary: v("text-secondary"),
     colorTextTertiary: v("text-muted"),
+    // antd's own defaults for these are semi-transparent and too faint on dark surfaces.
+    colorTextDescription: v("text-muted"),
+    colorTextPlaceholder: v("text-muted"),
     // Text on primary buttons and the selected menu item (antd paints it white otherwise).
     colorTextLightSolid: v("action-primary-fg"),
     colorBgLayout: v("bg-app"),

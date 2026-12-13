@@ -98,7 +98,7 @@ export function CourseCard({ course }) {
         <div className="tm-card__top">
           <span className="tm-card__title">{course.name}</span>
           {course.access !== "owner" && (
-            <Tag bordered={false} color={course.access === "edit" ? "geekblue" : "green"}>
+            <Tag bordered={false} color={course.access === "edit" ? "geekblue" : "green"} className="tm-access-tag">
               {t(`teach.courses.access.${course.access}`, ACCESS_TEXT[course.access])}
             </Tag>
           )}

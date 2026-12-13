@@ -2068,9 +2068,10 @@ a.tm-card--pictured:hover {
   background: var(--tm-surface-secondary);
   color: var(--tm-text-secondary);
 }
-/* Role badges (You teach, You run this, You're learning): antd's preset tag colours fall under
+/* Role and access badges (You teach, You can edit, ...): antd's preset tag colours fall under
    4.5:1 on dark surfaces. */
-:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-role.ant-tag {
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-role.ant-tag,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-access-tag.ant-tag {
   background: var(--tm-selected-bg);
   color: var(--tm-action-secondary-fg);
 }

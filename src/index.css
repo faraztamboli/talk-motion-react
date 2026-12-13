@@ -2501,6 +2501,15 @@ html[dir="rtl"] .ant-layout-footer {
   background: var(--color-neutral-50, #f9fafb);
 }
 
+/* antd's empty-state text ("You don't have a model to translate with yet.") is drawn in its
+   disabled colour, 1.8:1 on white. It tells people what to do next, so it uses muted text
+   (7:1 on white) in every theme. antd sets it as .ant-empty-normal .ant-empty-description. */
+.ant-empty.ant-empty-normal .ant-empty-description,
+.ant-empty.ant-empty-small .ant-empty-description,
+.ant-empty.ant-empty .ant-empty-description {
+  color: var(--tm-text-muted, #555d69);
+}
+
 /* ---------- Dark and high contrast: shell (src/theme, flag theme_choice) ---------- */
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items a {
