@@ -258,3 +258,32 @@
     transform: scale(0.98);
   }
 }
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above. Task tiles keep their own accent (white icon on it, as in
+ * light); the tile itself tints the dark surface instead of white. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-home__sub {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tm-accent, #1677ff) 18%, var(--tm-surface-primary)) 0%, var(--tm-surface-primary) 70%);
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task:focus-visible {
+  border-color: var(--tm-focus-ring);
+  box-shadow: none;
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task:focus-visible {
+  outline-color: var(--tm-focus-ring);
+}
+:root[data-theme="high-contrast"] .tm-task {
+  background: var(--tm-surface-primary);
+  border-color: var(--tm-border-strong);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task__label {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-task__hint {
+  color: var(--tm-text-secondary);
+}

@@ -40,6 +40,8 @@ export const COLOR_TOKENS = {
   "status-warning-bg": { light: "#fff5e5", dark: "#2b2310", "high-contrast": "#000000" },
   "status-error-fg": { light: "#b42318", dark: "#f6aea9", "high-contrast": "#ff9b9b" },
   "status-error-bg": { light: "#fdeceb", dark: "#2c1312", "high-contrast": "#000000" },
+  // The current place (tab, row) and quiet information tints: always with a second cue too
+  "selected-bg": { light: "#e6efff", dark: "#1c2b4a", "high-contrast": "#000000" },
   // Focus and borders
   "focus-ring": { light: "#0b57d0", dark: "#8ab4f8", "high-contrast": "#ffff00" },
   "border-subtle": { light: "#d7dce3", dark: "#343a46", "high-contrast": "#ffffff" },
@@ -73,10 +75,14 @@ export const CONTRAST_PAIRS = [
   ["action-primary-fg", "action-primary-bg", "text"],
   ["action-secondary-fg", "action-secondary-bg", "text"],
   ["action-secondary-fg", "surface-primary", "text"],
+  ["action-secondary-fg", "selected-bg", "text"],
+  ["text-primary", "selected-bg", "text"],
   ["action-destructive-fg", "action-destructive-bg", "text"],
   ["status-success-fg", "status-success-bg", "text"],
   ["status-warning-fg", "status-warning-bg", "text"],
   ["status-error-fg", "status-error-bg", "text"],
+  ["text-primary", "status-success-bg", "text"],
+  ["text-primary", "status-warning-bg", "text"],
   ["status-success-fg", "surface-primary", "text"],
   ["status-warning-fg", "surface-primary", "text"],
   ["status-error-fg", "surface-primary", "text"],

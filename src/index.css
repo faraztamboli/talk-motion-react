@@ -868,11 +868,11 @@ code {
 }
 
 .site-layout-sub-header-background {
-  background: #fff;
+  background: var(--tm-surface-primary, #ffffff);
 }
 
 .site-layout-background {
-  background: #fff;
+  background: var(--tm-surface-primary, #ffffff);
 }
 
 .layout-bg {
@@ -2499,4 +2499,13 @@ html[dir="rtl"] .ant-layout-footer {
   border: 1px solid var(--color-neutral-200, #e5e7eb);
   border-radius: 8px;
   background: var(--color-neutral-50, #f9fafb);
+}
+
+/* ---------- Dark and high contrast: shell (src/theme, flag theme_choice) ---------- */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items a {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items:hover {
+  background-color: var(--tm-selected-bg);
 }
