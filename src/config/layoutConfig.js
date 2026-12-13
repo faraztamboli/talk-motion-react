@@ -34,7 +34,9 @@ const noAuthLayoutPages = [
 
 // First path segments of pages that work without the RemotePy socket (they use the
 // TalkMotion 2.0 API instead).
-const remotePyOptionalPages = ["conversation", "join", "c"];
+// explain, learn, locations and admin only call the API; before they were listed here they
+// showed a spinner (or "server unavailable") whenever the classic socket was slow or down.
+const remotePyOptionalPages = ["conversation", "join", "c", "explain", "learn", "locations", "admin"];
 
 function isRemotePyOptionalPath(pathname = "") {
   const first = (pathname.split("/")[1] || "").toLowerCase();

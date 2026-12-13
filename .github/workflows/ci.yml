@@ -1,0 +1,41 @@
+# Deaf-first program WP0 (talkmotion doc 15, ADR-8). Runs on every PR and on main.
+# Deploys stay manual (npm run deploy).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # vite.config.js limits vitest to two threads when CI is set (GitHub sets it), because the
+      # signBoard, designer and account suites time out under full parallel load.
+      - run: npx vitest run
+      - run: npx vite build
+
+  landing:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Landing Page
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: Landing Page/package-lock.json
+      - run: npm ci
+      - run: npx vite build

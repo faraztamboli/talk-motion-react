@@ -1,7 +1,9 @@
 import React from "react";
 import { track } from "./track";
 
-const SUGGESTIONS = ["No allergies", "Yes, penicillin", "Let me check my list"];
+// Suggestions never answer a health question for the person (TM-INV-002): the server keeps
+// only replies that ask, defer or clarify unless the answer is in the person's own About me note.
+const SUGGESTIONS = ["Let me check my list", "Could you write the medicine name down?", "Please give me a moment."];
 
 /* A small, honest mock of the Conversation screen: caption from the hearing speaker,
    suggested replies, a text box, and the only green button on the site. */
@@ -44,6 +46,7 @@ function ConversationMock() {
           </button>
         ))}
       </div>
+      <p className="muted">Suggestions never answer health questions for you. Your answer is yours to type.</p>
       <label htmlFor="tm-compose" className="muted">
         Or type your reply
       </label>

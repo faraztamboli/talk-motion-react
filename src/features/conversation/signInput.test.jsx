@@ -144,8 +144,8 @@ describe("sign input in Conversation Mode", () => {
     for (let i = 0; i < seconds; i++) act(() => vi.advanceTimersByTime(1000));
   };
 
-  it("speaks a clear draft by itself after a countdown, marked as auto-spoken", async () => {
-    localStorage.removeItem("tm_conv_sign_autospeak"); // the default: on
+  it("speaks a clear draft by itself after a countdown, marked as auto-spoken, once turned on", async () => {
+    localStorage.setItem("tm_conv_sign_autospeak", "1"); // the person's own choice
     const ws = renderView();
     const tray = await openTray();
     expect(within(tray).getByRole("switch")).toBeChecked();
@@ -161,7 +161,7 @@ describe("sign input in Conversation Mode", () => {
   });
 
   it("waits for a tap when any sign was unclear, or after Cancel", async () => {
-    localStorage.removeItem("tm_conv_sign_autospeak");
+    localStorage.setItem("tm_conv_sign_autospeak", "1");
     const ws = renderView();
     const tray = await openTray();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -179,8 +179,20 @@ describe("sign input in Conversation Mode", () => {
     expect(sent(ws, "speak.confirm")[0].payload.auto_spoken).toBeUndefined();
   });
 
-  it("can be switched off, and remembers it", async () => {
+  it("is off by default: a clear draft still waits for a tap (TM-INV-001)", async () => {
     localStorage.removeItem("tm_conv_sign_autospeak");
+    const ws = renderView();
+    const tray = await openTray();
+    expect(within(tray).getByRole("switch")).not.toBeChecked();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    signSentence("Hello.", ["hello"], { confidence: 0.99, minConfidence: 0.99 });
+    expect(within(tray).queryByText(/Speaking in/)).toBeNull();
+    tick(10);
+    expect(sent(ws, "speak.confirm")).toHaveLength(0);
+  });
+
+  it("can be switched off, and remembers it", async () => {
+    localStorage.setItem("tm_conv_sign_autospeak", "1");
     const ws = renderView();
     const tray = await openTray();
     fireEvent.click(within(tray).getByRole("switch"));

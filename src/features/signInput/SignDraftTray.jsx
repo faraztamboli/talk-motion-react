@@ -34,11 +34,13 @@ import "./signInput.css";
 export const AUTO_SPEAK_SECONDS = 3;
 export const AUTO_SPEAK_KEY = "tm_conv_sign_autospeak";
 
+// Off unless the person turned it on (TM-INV-001, Deaf-first program §10.3): recognition is never
+// spoken just because it was produced. "1" is only ever written by the person's own switch.
 function readAutoSpeak() {
   try {
-    return globalThis.localStorage?.getItem(AUTO_SPEAK_KEY) !== "0";
+    return globalThis.localStorage?.getItem(AUTO_SPEAK_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -189,6 +191,14 @@ export default function SignDraftTray({
         <Switch size="small" checked={autoSpeak} onChange={setAutoSpeak} />
         <span>{t("signInput.autoSpeak", "Speak automatically when my signs are clear")}</span>
       </label>
+      {autoSpeak && (
+        <Typography.Text type="secondary" className="tm-si-autospeak-note">
+          {t(
+            "signInput.autoSpeakNote",
+            "Only when every sign was recognized clearly, after a 3-second countdown you can cancel. Recognition can still be wrong."
+          )}
+        </Typography.Text>
+      )}
 
       <div className="tm-si-draft" aria-live="polite">
         {draft && (
