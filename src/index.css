@@ -2506,6 +2506,9 @@ html[dir="rtl"] .ant-layout-footer {
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items a {
   color: var(--tm-text-primary);
 }
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .layout-bg {
+  background-color: var(--tm-bg-app) !important; /* the light rule above is !important too */
+}
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items:hover {
   background-color: var(--tm-selected-bg);
 }

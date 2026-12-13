@@ -21,6 +21,7 @@ import { readPref, writePref } from "./prefs";
 import useSignModels from "../signInput/fingerspell/useSignModels";
 import { everydayFirst } from "../signInput/isolated/useSharedSignModel";
 import usePhone from "../../hooks/usePhone";
+import { useTheme } from "../../theme/ThemeProvider";
 import "./translator.css";
 
 // Darker primary and danger colours so white button text meets WCAG AA (4.5:1).
@@ -118,6 +119,8 @@ HowItWorks.propTypes = { withModels: PropTypes.bool };
 /** The Translator (/converter): sign to speech and speech to sign, side by side. */
 export default function TranslatorPage() {
   const { t } = useTranslation();
+  // Its own blue is for the light theme; dark and high contrast use the theme's own colours.
+  const { theme } = useTheme();
   const dispatch = useDispatch();
   const catalogueVisible = useFlag("legacy_models_visible");
   // A link such as "Try it in the Translator" (/converter?model=7) picks the model; otherwise the
@@ -167,7 +170,7 @@ export default function TranslatorPage() {
   };
 
   return (
-    <ConfigProvider theme={THEME}>
+    <ConfigProvider theme={theme === "light" ? THEME : undefined}>
       <MetaDecorator title="TalkMotion | Translator" description="Translate between sign language and speech, both ways." />
       <div className="tm-tr-page" role="region" aria-labelledby="tm-tr-title">
         <header className="tm-tr-header">

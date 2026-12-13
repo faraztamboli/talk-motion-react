@@ -125,6 +125,31 @@ export function themeStylesheet() {
 }
 
 /** antd tokens for a theme (the algorithm is chosen by the provider). */
+/**
+ * antd component colours that do not follow the global tokens. The sidebar is antd's "dark" menu,
+ * whose item text is derived from colorTextLightSolid (the text on primary buttons) and whose
+ * background is a fixed navy, so in dark and high contrast both are set here from the tokens.
+ * Light keeps antd's own menu.
+ */
+export function antdComponents(theme) {
+  if (theme === "light") return undefined;
+  const v = (name) => COLOR_TOKENS[name][theme];
+  // antd 5.6 names; Menu tokens apply to its light and dark menus alike, which is right here.
+  return {
+    Layout: { colorBgHeader: v("surface-primary"), colorBgBody: v("bg-app"), colorBgTrigger: v("surface-secondary") },
+    Menu: {
+      itemBg: v("surface-primary"),
+      subMenuItemBg: v("surface-primary"),
+      itemColor: v("text-secondary"),
+      itemHoverColor: v("text-primary"),
+      itemHoverBg: v("surface-secondary"),
+      groupTitleColor: v("text-muted"),
+      itemSelectedBg: v("action-primary-bg"),
+      itemSelectedColor: v("action-primary-fg"),
+    },
+  };
+}
+
 export function antdTokens(theme) {
   const v = (name) => COLOR_TOKENS[name][theme];
   return {
@@ -136,6 +161,8 @@ export function antdTokens(theme) {
     colorText: v("text-primary"),
     colorTextSecondary: v("text-secondary"),
     colorTextTertiary: v("text-muted"),
+    // Text on primary buttons and the selected menu item (antd paints it white otherwise).
+    colorTextLightSolid: v("action-primary-fg"),
     colorBgLayout: v("bg-app"),
     colorBgContainer: v("surface-primary"),
     colorBgElevated: v("surface-primary"),

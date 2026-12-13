@@ -5,6 +5,7 @@
 //
 //   npm run test:e2e:layout
 //   node e2e/layout/run.mjs phone      (only the phone check)
+//   node e2e/layout/run.mjs themes     (only the theme check: light, dark, high contrast)
 //
 // Needs Google Chrome (or CHROME_PATH). Screenshots and results.json go to e2e/layout/.output/.
 import fs from "node:fs";
@@ -84,6 +85,8 @@ try {
   // `node run.mjs phone` runs only the phone check.
   if (process.argv[2] === "phone") {
     code = await runChecks("phone-checks.mjs");
+  } else if (process.argv[2] === "themes") {
+    code = await runChecks("theme-checks.mjs");
   } else {
     const layout = await runChecks("checks.mjs");
     console.log("");

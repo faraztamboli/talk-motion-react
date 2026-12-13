@@ -364,3 +364,38 @@
     padding: 18px;
   }
 }
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above; these apply only under <html data-theme="dark|high-contrast">.
+ * The story panel beside sign-in keeps its picture colours. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__more.ant-collapse {
+  background: var(--tm-surface-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__card {
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct .ant-form-item-label > label,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__name,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__h2 {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__lead,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__footer,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__username,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__lead {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__footer {
+  border-top-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__h2-icon {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__done-icon {
+  color: var(--tm-status-success-fg);
+}

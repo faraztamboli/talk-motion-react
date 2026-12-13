@@ -476,3 +476,45 @@
 .tm-tr-grid--speech > :nth-child(1) {
   display: none;
 }
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above; these apply only under <html data-theme="dark|high-contrast">.
+ * The video stage, its captions and hints stay dark in every theme. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-muted,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-output-label,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-msg-meta,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-credit,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-attribution {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-hint,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-field,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-interim,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-volume-value {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-output-text,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-msg-text,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-notready {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-msg-sign .tm-tr-msg-text {
+  background: var(--tm-speaker-self-bg);
+  border-color: var(--tm-speaker-self-border);
+  color: var(--tm-speaker-self-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-msg-voice .tm-tr-msg-text {
+  background: var(--tm-speaker-other-bg);
+  border-color: var(--tm-speaker-other-border);
+  color: var(--tm-speaker-other-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-switch.ant-segmented {
+  background: var(--tm-surface-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-switch .ant-segmented-item {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-switch .ant-segmented-item-selected {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}

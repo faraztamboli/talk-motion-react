@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import PropTypes from "prop-types";
 import { ConfigProvider, theme as antdTheme } from "antd";
 import { useFlag } from "../hooks/useFlag";
-import { THEMES, antdTokens, themeStylesheet } from "./tokens";
+import { THEMES, antdComponents, antdTokens, themeStylesheet } from "./tokens";
 
 /**
  * Light, dark and high-contrast themes from one set of tokens (Deaf-first WP2, owner decision D-10).
@@ -104,6 +104,7 @@ export default function ThemeProvider({ children, direction }) {
         ? {
             algorithm: theme === "light" ? antdTheme.defaultAlgorithm : antdTheme.darkAlgorithm,
             token: antdTokens(theme),
+            components: antdComponents(theme),
           }
         : undefined,
     [theme, available]
