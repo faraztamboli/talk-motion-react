@@ -18,9 +18,10 @@ import "./signInput.css";
  *   Spell  fingerspelling with the shared on-device model from the registry (modality
  *          "fingerspell"; needs the `fingerspelling` flag and a published model)
  *
- * A draft is spoken without a tap only when "Speak automatically when my signs are clear" is on
- * (the default) and every recognized sign was clear (meta.minConfidence, else meta.confidence, at or
- * above CONFIDENCE_FIRM): a countdown of AUTO_SPEAK_SECONDS shows first, with Cancel, so the signer
+ * A draft is spoken without a tap only when the person has turned on "Speak automatically when my
+ * signs are clear" (off unless they chose it, D-01), every recognized sign was clear
+ * (meta.minConfidence, else meta.confidence, at or above CONFIDENCE_FIRM) and the English was not
+ * written by the computer (writtenByAI): a countdown of AUTO_SPEAK_SECONDS shows first, with Cancel, so the signer
  * can still stop it. An unclear draft always waits for a tap. Every way out of a draft is reported
  * with the same draft object, so acceptance can be measured (doc 13, M0):
  *   onSpeak({ text, draft })  Speak, or say it as signed / spelled (counted as an edit)
