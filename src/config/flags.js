@@ -19,6 +19,9 @@ export const FLAG_NAMES = [
   "assemblyai_asr",
   "fingerspelling",
   "sign_input",
+  // Deaf-first WP2: dark and high-contrast themes. Off until every surface reads the theme
+  // tokens (src/theme/DESIGN_AUDIT.md); until then everyone sees the light theme.
+  "theme_choice",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -37,6 +40,7 @@ export function envDefaults(env = import.meta.env) {
     assemblyai_asr: envBool(env.VITE_FLAG_ASSEMBLYAI_ASR, false),
     fingerspelling: envBool(env.VITE_FLAG_FINGERSPELLING, false),
     sign_input: envBool(env.VITE_FLAG_SIGN_INPUT, false),
+    theme_choice: envBool(env.VITE_FLAG_THEME_CHOICE, false),
   };
 }
 
