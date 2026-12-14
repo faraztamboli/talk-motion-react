@@ -272,6 +272,20 @@ describe("ComposeTray", () => {
     setup({ suggestions: { draftId: "d3", items: [{ text: "Let me check my notes.", source: "safe" }], notices: ["note_conflict"] } });
     expect(screen.getByRole("status")).toHaveTextContent(/two different things/);
   });
+
+  it("says why nothing from the note was offered, and shows no message for an unknown code", () => {
+    setup({
+      suggestions: {
+        draftId: "d4",
+        items: [{ text: "Let me check my notes.", source: "safe" }],
+        notices: ["note_skipped", "some_future_code"],
+      },
+    });
+    const statuses = screen.getAllByRole("status");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toHaveTextContent(/only sentences that start with I or My/);
+    expect(statuses[0]).not.toHaveTextContent(/last changed a while ago/);
+  });
 });
 
 // ---------------------------------------------------------------------------- audio

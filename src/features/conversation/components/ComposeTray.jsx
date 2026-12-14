@@ -158,13 +158,23 @@ export default function ComposeTray({
           {tapToSpeak && (
             <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
           )}
-          {notices.map((code) => (
-            <p key={code} className="conv-chips-notice" role="status">
-              {code === "note_conflict"
-                ? t("speaking.noteConflict", "Your About me note says two different things about this. Check it before you answer.")
-                : t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true.")}
-            </p>
-          ))}
+          {notices.map((code) => {
+            // Each code the API sends has its own words; an unknown code is not shown with
+            // another code's message.
+            const text = {
+              note_conflict: t("speaking.noteConflict", "Your About me note says two different things about this. Check it before you answer."),
+              note_stale: t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true."),
+              note_skipped: t(
+                "speaking.noteSkipped",
+                "Your About me note mentions this, but only sentences that start with I or My are offered here. Lines written as a list or as instructions are not.",
+              ),
+            }[code];
+            return text ? (
+              <p key={code} className="conv-chips-notice" role="status">
+                {text}
+              </p>
+            ) : null;
+          })}
           {items.map((item) => (
             <Button
               key={item.text}
