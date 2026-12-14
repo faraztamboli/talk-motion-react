@@ -2521,3 +2521,8 @@ html[dir="rtl"] .ant-layout-footer {
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items:hover {
   background-color: var(--tm-selected-bg);
 }
+/* High contrast: a dialog or sheet over a black page needs an edge of its own. */
+:root[data-theme="high-contrast"] .ant-modal-content,
+:root[data-theme="high-contrast"] .ant-drawer-content {
+  outline: 2px solid var(--tm-border-strong);
+}

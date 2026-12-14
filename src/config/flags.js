@@ -22,6 +22,8 @@ export const FLAG_NAMES = [
   // Deaf-first WP2: dark and high-contrast themes. Off until every surface reads the theme
   // tokens (src/theme/DESIGN_AUDIT.md); until then everyone sees the light theme.
   "theme_choice",
+  // Deaf-first WP4: "What do you want to do?" (Ctrl/Cmd+K) over the feature registry.
+  "launcher",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -41,6 +43,7 @@ export function envDefaults(env = import.meta.env) {
     fingerspelling: envBool(env.VITE_FLAG_FINGERSPELLING, false),
     sign_input: envBool(env.VITE_FLAG_SIGN_INPUT, false),
     theme_choice: envBool(env.VITE_FLAG_THEME_CHOICE, false),
+    launcher: envBool(env.VITE_FLAG_LAUNCHER, false),
   };
 }
 
