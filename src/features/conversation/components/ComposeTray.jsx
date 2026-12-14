@@ -166,7 +166,7 @@ export default function ComposeTray({
               note_stale: t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true."),
               note_skipped: t(
                 "speaking.noteSkipped",
-                "Your About me note mentions this, but only sentences that start with I or My are offered here. Lines written as a list or as instructions are not.",
+                "Your About me note has other lines about this that are not offered here (only sentences that start with I or My are). Check your note before you answer.",
               ),
             }[code];
             return text ? (
