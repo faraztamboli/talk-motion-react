@@ -16,6 +16,16 @@ import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "./a
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
 import { readPref, writePref } from "./prefs";
 
+/**
+ * The server call for a model's sign videos. translateWordsToSignVideos sends the session, so a
+ * signed-in person also gets their own, trained or bought private models; the older
+ * translateWordsToGestures serves public models only (TM-F-010). Old servers have only the older one.
+ */
+export function signVideosCall(model, gloss, language, { has = hasRpc, token = sessionToken } = {}) {
+  if (has("translateWordsToSignVideos")) return ["translateWordsToSignVideos", [token(), model, gloss, language]];
+  return ["translateWordsToGestures", [model, gloss, language]];
+}
+
 /** English -> ASL gloss (LLM on the server); a plain word split when that isn't available. */
 export async function toGloss(text) {
   const fallback = String(text).toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}'-]/gu, "")).filter(Boolean);
@@ -155,7 +165,7 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
         return;
       }
       if (!model) return;
-      const res = await rpc("translateWordsToGestures", [model, gloss, language]);
+      const res = await rpc(...signVideosCall(model, gloss, language));
       if (cancelled()) return;
       const [dictionary, playlist] = Array.isArray(res) ? res : [{}, []];
       const built = buildPlaylist(dictionary, playlist, Date.now());
