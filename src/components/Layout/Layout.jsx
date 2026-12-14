@@ -7,6 +7,8 @@ import Footer from "./Footer";
 import { Content } from "antd/es/layout/layout";
 import SkipLink from "../accessibility/SkipLink";
 import MobileTabBar from "./MobileTabBar";
+import { useFlag } from "../../hooks/useFlag";
+import Launcher from "../../features/launcher/Launcher";
 
 // Phones: bigger switches, so "Public" / "Private" inside them reads at 14px instead of 12px and
 // the knob is easier to hit. antd works out the whole switch from these tokens.
@@ -28,10 +30,12 @@ function AppLayout(props) {
   // Phones: a compact top bar and a bottom tab bar; no sidebar and no footer (Contact us is
   // under More).
   const phone = Boolean(props.phone);
+  const launcher = useFlag("launcher");
 
   return (
     <Layout className={`mh-100vh${phone ? " tm-phone" : ""}`}>
       <SkipLink />
+      {launcher && <Launcher />}
       <Header
         phone={phone}
         collapsed={props.collapsed}

@@ -1,0 +1,111 @@
+/* "What do you want to do?" launcher (Launcher.jsx). Theme tokens throughout, with light values
+   as fallbacks; no literal needs a dark or high-contrast copy. */
+.tm-launcher .ant-modal-title {
+  font-size: 20px;
+}
+.tm-launcher__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 2px solid var(--tm-control-border, #6b7280);
+  border-radius: 12px;
+  background: var(--tm-control-bg, #ffffff);
+  color: var(--tm-text-primary, #16181d);
+  font: inherit;
+  font-size: 18px; /* at least 16 px: phones do not zoom in */
+}
+.tm-launcher__input::placeholder {
+  color: var(--tm-text-muted, #555d69);
+}
+.tm-launcher__input:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
+.tm-launcher__status {
+  min-height: 1.4em;
+  margin: 8px 2px 4px;
+  font-size: 14px;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-launcher__heading {
+  margin: 4px 2px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-launcher__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+}
+.tm-launcher__option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-launcher__option.is-active {
+  background: var(--tm-selected-bg, #e6efff);
+  border-color: var(--tm-focus-ring, #0b57d0); /* not colour alone: a border too */
+}
+.tm-launcher__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 20px;
+  background: var(--tm-surface-secondary, #eef1f5);
+  color: var(--tm-action-secondary-fg, #0b57d0);
+}
+.tm-launcher__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.tm-launcher__name {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tm-launcher__desc {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-launcher__where {
+  flex: none;
+  font-size: 13px;
+  color: var(--tm-text-muted, #555d69);
+}
+.tm-launcher__keys {
+  margin: 10px 2px 0;
+  font-size: 13px;
+  color: var(--tm-text-muted, #555d69);
+}
+@media (max-width: 480px) {
+  .tm-launcher__where,
+  .tm-launcher__keys {
+    display: none;
+  }
+}
+
+/* The Search button in the header (LauncherButton.jsx). */
+.tm-launcher-btn--compact.ant-btn {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--tm-text-primary, #16181d);
+}

@@ -1,0 +1,106 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { DESTINATIONS, FEATURES, availableFeatures } from "./features";
+import { normalize, searchFeatures } from "./match";
+
+const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true };
+const routes = readFileSync(join(__dirname, "..", "..", "routes", "AppRoutes.jsx"), "utf8");
+
+function routeExists(route) {
+  const path = route.split(/[?#]/)[0];
+  if (routes.includes(`path="${path}"`)) return true;
+  // nested: <Route path="/conversation"> ... <Route path="speaking">
+  const cut = path.lastIndexOf("/");
+  return cut > 0 && routes.includes(`path="${path.slice(0, cut)}"`) && routes.includes(`path="${path.slice(cut + 1)}"`);
+}
+
+describe("feature registry", () => {
+  it("describes every feature completely, with unique ids", () => {
+    const ids = new Set();
+    const destinations = new Set(DESTINATIONS.map((d) => d.id));
+    for (const f of FEATURES) {
+      expect(ids.has(f.id), f.id).toBe(false);
+      ids.add(f.id);
+      expect(f.name && f.description && f.route && f.icon, f.id).toBeTruthy();
+      expect(destinations.has(f.destination), `${f.id} destination`).toBe(true);
+      expect(["feature", "setting", "help"]).toContain(f.kind);
+      expect(Array.isArray(f.synonyms) && Array.isArray(f.intents), f.id).toBe(true);
+    }
+  });
+
+  it("only points at pages that exist", () => {
+    const missing = [...FEATURES.map((f) => f.route), ...DESTINATIONS.map((d) => d.route)].filter((r) => !routeExists(r));
+    expect(missing).toEqual([]);
+  });
+
+  it("hides features whose flag is off (TM-INV-014)", () => {
+    const ids = availableFeatures({}).map((f) => f.id);
+    expect(ids).not.toContain("conversation");
+    expect(ids).not.toContain("site-analytics");
+    expect(ids).toContain("translate");
+    expect(availableFeatures(ALL_ON)).toHaveLength(FEATURES.length);
+  });
+});
+
+describe("launcher search", () => {
+  // The owner's examples (2026-12-13, section 6) and where each must land first.
+  const EXAMPLES = [
+    ["Someone is talking to me", "conversation"],
+    ["Make captions bigger", "caption-size"],
+    ["My phone needs to speak", "speaking-for-me"],
+    ["I need an interpreter", "interpreter"],
+    ["Understand this letter", "explain"],
+    ["Learn the sign for coffee", "learn"],
+    ["Find a signed video", "find-videos"],
+    ["Join a classroom", "join-classroom"],
+    ["Find my saved phrases", "saved-phrases"],
+    // more ways people say it
+    ["I can't hear them", "conversation"],
+    ["captions", "conversation"],
+    ["bigger text", "caption-size"],
+    ["interpreter", "interpreter"],
+    ["photo of a bill", "explain"],
+    ["password", "account"],
+    ["translate", "translate"],
+    ["class code", "join-classroom"],
+    ["make a video", "make-video"],
+    ["past conversations", "conversation-history"],
+  ];
+
+  it.each(EXAMPLES)("%s -> %s", (query, id) => {
+    const [first] = searchFeatures(query, ALL_ON);
+    expect(first?.feature.id).toBe(id);
+  });
+
+  it("keeps unrelated features out of a confident answer", () => {
+    const ids = searchFeatures("Someone is talking to me", ALL_ON).map((r) => r.feature.id);
+    expect(ids[0]).toBe("conversation");
+    expect(ids).not.toContain("contact");
+  });
+
+  it("finds a feature while its name is still being typed", () => {
+    expect(searchFeatures("interp", ALL_ON)[0].feature.id).toBe("interpreter");
+    expect(searchFeatures("classr", ALL_ON)[0].feature.id).toBe("classrooms");
+  });
+
+  it("never offers what the person cannot open", () => {
+    const flags = { conversation_v2: false };
+    for (const [query] of EXAMPLES) {
+      for (const { feature } of searchFeatures(query, flags)) expect(feature.flag ? flags[feature.flag] : true).toBeTruthy();
+    }
+    expect(searchFeatures("Someone is talking to me", flags).map((r) => r.feature.id)).not.toContain("conversation");
+  });
+
+  it("gives the same answer every time, and nothing for nothing", () => {
+    const a = searchFeatures("video", ALL_ON).map((r) => r.feature.id);
+    const b = searchFeatures("video", ALL_ON).map((r) => r.feature.id);
+    expect(a).toEqual(b);
+    expect(searchFeatures("   ", ALL_ON)).toEqual([]);
+    expect(searchFeatures("zzzz qqqq", ALL_ON)).toEqual([]);
+  });
+
+  it("normalizes punctuation and apostrophes", () => {
+    expect(normalize("I can’t HEAR them!!")).toBe("i cant hear them");
+  });
+});

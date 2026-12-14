@@ -5,6 +5,7 @@ import { UserMenu } from "../ui/UserMenu";
 import LanguageSelector from "../ui/LanguageSelector";
 import HeaderCartButton from "../../features/store/HeaderCartButton";
 import FeatureGate from "../flags/FeatureGate";
+import LauncherButton from "../../features/launcher/LauncherButton";
 import { Link } from "react-router-dom";
 import logoSmall from "../../media/images/logo-small.png";
 import "./mobile.css";
@@ -22,6 +23,9 @@ function PhoneHeader() {
         <span>TalkMotion</span>
       </Link>
       <div className="tm-topbar__tools">
+        <FeatureGate flag="launcher">
+          <LauncherButton compact />
+        </FeatureGate>
         <UserMenu />
       </div>
     </Layout.Header>
@@ -90,6 +94,9 @@ const Header = (props) => {
           )}
         </Col>
         <Col className="flex flex-center-center" style={{ gap: "16px" }}>
+          <FeatureGate flag="launcher">
+            <LauncherButton />
+          </FeatureGate>
           <LanguageSelector size="default" />
           <FeatureGate flag="legacy_models_visible">
             <HeaderCartButton />
