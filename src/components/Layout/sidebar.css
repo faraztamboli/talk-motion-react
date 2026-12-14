@@ -55,3 +55,16 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * The menu's own colours come from antdComponents() in src/theme/tokens.js; these are the
+ * sidebar's additions. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-sidebar-menu .ant-menu-item-group-title {
+  color: var(--tm-text-muted);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-sidebar-menu .ant-menu-item-divider {
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-sidebar-menu {
+  border-inline-end: 1px solid var(--tm-border-subtle) !important;
+}

@@ -15,6 +15,17 @@
     <meta name="apple-mobile-web-app-title" content="TalkMotion" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Talk Motion</title>
+    <!-- Theme before the first paint, so the page never flashes the wrong one (src/theme/ThemeProvider.jsx). -->
+    <script>
+      (function () {
+        var t = "light";
+        try {
+          var saved = localStorage.getItem("tm_theme_resolved");
+          if (saved === "dark" || saved === "high-contrast") t = saved;
+        } catch (e) {}
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

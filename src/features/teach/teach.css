@@ -1884,3 +1884,194 @@ a.tm-card--pictured:hover {
     flex-basis: 100%;
   }
 }
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above; these apply only under <html data-theme="dark|high-contrast">.
+ * Video pictures, banners over pictures and the signer badge keep their colours. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-teach-help.ant-typography,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-teach-muted,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-card__desc,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-card__meta,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice__help,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action__help,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__count,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__step.is-done .tm-checklist__label,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-how__text,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-start__desc,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-card__desc,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero__lead,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__desc,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__meta,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-card__desc,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-empty-lead,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-path__text,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-learner-note__text {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-list,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-step-body,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-how__step,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-start,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-card--pictured,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-panel,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-path,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-learner-note {
+  background: var(--tm-surface-primary);
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-card__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-how__step strong,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-start__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-card__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-panel__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-panel__stat,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-card__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-path__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-open__title {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) a.tm-card:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) a.tm-card:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action:focus-visible {
+  border-color: var(--tm-focus-ring);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) a.tm-card__title:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) a.tm-card__title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-card__title:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-card__title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__title:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-card__title:hover,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-card__title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice__icon,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice__check,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action__icon {
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-choice.is-selected {
+  border-color: var(--tm-action-secondary-border);
+  background: var(--tm-selected-bg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action.is-primary {
+  background: var(--tm-action-primary-bg);
+  border-color: var(--tm-action-primary-bg);
+  color: var(--tm-action-primary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action.is-primary .tm-action__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action.is-primary .tm-action__help,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-action.is-primary .tm-action__icon {
+  color: var(--tm-action-primary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-waiting,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-welcome__warn {
+  background: var(--tm-status-warning-bg);
+  color: var(--tm-status-warning-fg);
+  border-color: var(--tm-status-warning-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-icon,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-how__icon--video,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-note,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-pill,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-learner-note__icon,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero__step-icon {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-section-icon,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-how__icon--watch,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-signed-pill {
+  background: var(--tm-status-success-bg);
+  color: var(--tm-status-success-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-eyebrow,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-status--ok,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__lesson.is-done .tm-course-pic__num {
+  color: var(--tm-status-success-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-lesson-status--todo {
+  color: var(--tm-status-warning-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__step,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero__steps li,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-video-pick__thumb,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-progress,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__num,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__line--short {
+  background: var(--tm-surface-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-hero__steps li,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__num {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__step.is-done {
+  background: var(--tm-status-success-bg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__mark {
+  border-color: var(--tm-border-strong);
+  color: var(--tm-action-primary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-checklist__step.is-done .tm-checklist__mark {
+  background: var(--tm-status-success-fg);
+  border-color: var(--tm-status-success-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-danger-zone,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-class-card__foot,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__lesson + .tm-course-pic__lesson {
+  border-top-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-course-pic__line {
+  background: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip {
+  background: var(--tm-control-bg);
+  border-color: var(--tm-control-border);
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip:hover {
+  background: var(--tm-surface-secondary);
+  border-color: var(--tm-border-strong);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip__count {
+  background: var(--tm-surface-secondary);
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip--on,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip--on:hover {
+  background: var(--tm-text-primary);
+  border-color: var(--tm-text-primary);
+  color: var(--tm-surface-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-chip--on .tm-chip__count {
+  background: var(--tm-surface-primary);
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-empty-list {
+  border-color: var(--tm-border-strong);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-empty-people__faces > .tm-empty-people__plus {
+  border-color: var(--tm-border-strong);
+  background: var(--tm-surface-secondary);
+  color: var(--tm-text-secondary);
+}
+/* Role and access badges (You teach, You can edit, ...): antd's preset tag colours fall under
+   4.5:1 on dark surfaces. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-role.ant-tag,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-access-tag.ant-tag {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}

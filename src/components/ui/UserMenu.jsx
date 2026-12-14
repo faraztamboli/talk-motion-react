@@ -7,6 +7,7 @@ import userIcon from "../../media/images/user-icon.jpg";
 import useProfile from "../../hooks/useProfile";
 import { setProfileImg } from "../../app/features/userSlice";
 import { pictureUrl } from "../../features/account/picture";
+import ThemeSwitch from "../../theme/ThemeSwitch";
 
 export const UserMenu = () => {
   const [open, setOpen] = useState(false);
@@ -149,6 +150,7 @@ export const UserMenu = () => {
             );
           })}
         </div>
+        <ThemeSwitch />
       </Drawer>
     </>
   );

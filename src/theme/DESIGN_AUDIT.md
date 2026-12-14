@@ -1,0 +1,198 @@
+# Design audit (Deaf-first Phase 1, WP2)
+
+**Taken:** 2026-12-13, at web main `dede997`. **Scope:** read-only inventory of `src/`; nothing was changed while auditing. **Purpose:** the starting point for semantic tokens and light, dark and high-contrast themes (owner decision D-10: themes through tokens, never through global CSS overrides).
+
+## 1. Theme plumbing today
+
+**antd theme providers.** There are three `ConfigProvider`s, and none sets a colour algorithm.
+
+| Where | What it passes |
+|---|---|
+| `App.jsx:65` | `direction` only |
+| `components/Layout/Layout.jsx:59` | `PHONE_THEME` on phones: Switch `fontSize 16`, `lineHeight 1.75`, `controlHeight 56`, `fontSizeSM 14` |
+| `features/translator/TranslatorPage.jsx:170` | `colorPrimary`/`colorLink` `#0b57d0`, `colorError` `#b42318` |
+
+**Consequences for dark mode and theming:**
+- No `darkAlgorithm`, no `cssVar`. So the `--ant-*` variables read by CSS (`--ant-color-primary`, `--ant-color-border`, `--ant-color-bg-layout`) always fall back to their hard-coded values.
+- No `data-theme`. The JS helpers `prefersDarkMode`, `prefersHighContrast` and `prefersReducedMotion` (`utils/accessibility.js:85-99`) are never called.
+
+**The dark-mode trap in `index.css`:**
+
+| Lines | Block |
+|---|---|
+| 63–74 | `@media (prefers-contrast: high) :root` |
+| 89–100 | `@media (prefers-color-scheme: dark) :root` |
+| 102–199 | Plain `:root` with the full token set |
+
+- The plain `:root` comes last with the same specificity, so it wins. Dark mode changes only `--color-text`, which nothing reads outside the high-contrast rule. High contrast loses its `--color-primary`.
+- **Simply reordering the blocks would half-enable dark mode for every dark-mode phone**, on pages full of hard-coded white surfaces (section 4).
+
+**Existing patterns to reuse:**
+- `.conv-root[data-text-size=s|m|l|xl]` (`conversation.css:21-24`) shows the attribute pattern for preferences.
+- Reduced-motion media queries already exist in about 12 places.
+
+## 2. Variables in use
+
+Defined in `index.css` unless noted:
+
+| Prefix | Defined | Uses |
+|---|---|---|
+| `--color-*` | primary ±hover/active/light, neutral-50…900, success/error/warning/info ±light, bg-primary/secondary/tertiary/dark | 212 |
+| `--spacing-*` | xs 4 … 3xl 64 | 119 |
+| `--font-size-*`, `--font-weight-*` | 12…36; 400…900 | 28 |
+| `--radius-*` | sm 4 … full | 35 |
+| `--line-height-*`, `--shadow-*`, `--transition-*` | | 6 / 4 / 19 |
+| `--z-*` | 1000…1070 | 0 |
+| Local `--tm-*` | `mobile.css`, `signBoard.css`, `teach.css`, `studio.css` | 86 |
+
+**Used but never defined:**
+- `--color-text-secondary` (25 uses, 22 without a fallback)
+- `--color-surface` (5)
+- `--color-text-primary` (4)
+- `--conv-muted-bg`, `--conv-accent`
+
+## 3. Hard-coded colour
+
+**874 literals:** 729 hex and 145 rgb/hsl.
+
+**Top files:**
+
+| File | Literals |
+|---|---|
+| `teach.css` | 228 |
+| `index.css` | 104 |
+| `videoSubtitles.css` | 59 |
+| `studio.css` | 48 |
+| `translator.css` | 43 |
+| `auth.css` | 35 |
+| `conversation.css` | 29 |
+| `Dashboard.jsx` | 29 |
+| `signBoard.css` | 26 |
+| `mobile.css` | 25 |
+| `signInput.css` | 23 |
+| `home.css` | 20 |
+
+**Most frequent values:**
+
+| Value | Uses |
+|---|---|
+| `#fff` | 104 |
+| `#1677ff` | 48 |
+| `#e5e7eb` | 33 |
+| `#111827` | 33 |
+| `#4b5563` | 28 |
+| `#52c41a` | 19 |
+| `#ffffff` | 17 |
+| `#1890ff` | 16 |
+| `#0b57d0` | 14 |
+| `#f3f4f6` | 14 |
+
+**Three palettes are mixed:**
+- antd blue
+- Tailwind greys
+- Google blue (Translator)
+
+**Inline styles:** 89 colour literals in 607 `style={{}}` blocks. Most are in pages that are no longer routed: `CourseTreeManager`, the `Dashboard*` widgets.
+
+## 4. Light surfaces that break in dark mode
+
+There are 78 in total. Grouped by area:
+
+- **Shell:**
+  - `.site-layout-background` (`index.css:839`, the main content)
+  - `.tm-tabbar` and More sheet (`mobile.css:22, 170, 203, 224`)
+  - `.sidebar` (`index.css:1564`)
+- **Conversation:**
+  - `.conv-caption` `#fff` (`conversation.css:67`)
+  - `.conv-mine` `#eef4ff` (78)
+  - turn states (127, 133)
+- **Sign input:** tray and chips (`signInput.css:29-183`)
+- **Video:** viewer and status panels (`videoSubtitles.css:102-777`), studio panels
+- **Cards:** 17 `#fff` card or panel classes in `teach.css`, plus `auth.css`, `home.css:42` and `signBoard.css`
+- **Payments:** `.StripeElement` white (`index.css:1397`)
+
+**Already dark, and should stay dark in every theme** (video stages and caption overlays):
+- `videoSubtitles.css:78, 458, 464, 553-554`: caption `#fff` on `rgba(0,0,0,.78)`
+- `translator.css:201-270`
+- `studio.css:195-333`
+- the three.js scene in `AvatarStage.jsx:62`
+
+## 5. Type and spacing
+
+- **Font sizes:**
+  - 412 literal `font-size` declarations against 23 token uses.
+  - px and rem are mixed, with off-scale values (13, 15, 17, 22, 28).
+  - Google Fonts (Anek Telugu, Raleway) are imported but never used.
+- **Spacing:**
+  - The scale exists, but about 890 CSS and about 357 inline margin/padding/gap values are literal.
+  - A rem utility set (`index.css:276-665`) ignores the scale.
+
+## 6. Components
+
+**Live shared pieces:**
+
+| Area | Components |
+|---|---|
+| Connection status | `ConnectionBanner`, `StatusParts` |
+| Errors and loading | `ErrorBoundary`, `Spinner`, `AuthPagesLoader` |
+| Empty states | `EmptyStates` (teach), `MyVideosEmpty` |
+| Language and nav | `LanguageSelector`, `Sidebar`, `MobileTabBar`, `Header`, `SkipLink` |
+| Captions | `CaptionStream`, `PlainLanguage` |
+| Video | `SubtitledVideoPlayer`, `RecordingViewer`, `StagePlayer`, `SignVideoPlayer` |
+| Conversation | `ComposeTray`, `SpeakDraft` |
+
+**Present but never imported:**
+- `accessibility/AccessibleModal.jsx` (focus trap and announce)
+- `LiveRegion.jsx`, `VisualNotification.jsx`
+- `ui/CardSection.jsx`, `ui/FolderContent.jsx`, `ui/UserInfoImg.jsx`
+- `utils/contrastChecker.js`
+
+**Missing entirely:** a shared button, tabs or search component. antd is used directly.
+
+**Contrast tooling:** `contrastChecker.js` exports:
+- `getContrastRatio(c1, c2)`, which takes 6-digit hex only and returns 0 otherwise
+- `meetsContrastStandard(fg, bg, level, largeText)`
+- `getContrastInfo`
+- `checkAppContrast`
+
+`utils/accessibility.js:160,196` duplicate the first two without a null guard.
+
+## 7. Plan that follows from this
+
+1. **Semantic tokens** in `src/theme/tokens.js`: one source for the light, dark and high-contrast values.
+   - Emitted as CSS variables under `:root[data-theme=…]`.
+   - Fed to antd through `ConfigProvider` (the algorithm plus mapped tokens) at the root, merged with `PHONE_THEME`.
+   - The undefined variables in section 2 become defined aliases.
+2. **The theme is chosen explicitly.**
+   - Choices: system, light, dark, high contrast.
+   - `data-theme` is set by an inline script in `index.html` before first paint, so there is no flash.
+   - The choice is persisted, in localStorage now and in preferences (WP3) later.
+   - The three `index.css` media blocks are removed, never reordered.
+3. **Dark and high contrast are released only after every surface in section 4 reads a token.**
+   - Until then the choice stays behind a flag (`theme_choice`, off), and light is the default.
+   - So no existing page becomes unreadable (owner rule).
+4. **A contrast unit test** over every token pair in every theme, using `contrastChecker.js`. Minimums:
+   - AA for text
+   - 3:1 for non-text
+   - AAA target in high contrast
+5. **Video stages and caption overlays stay dark in all themes**, with their own tokens (`--tm-video-*`, `--tm-caption-*`).
+
+## 8. Progress (2026-12-13)
+
+| Step | State |
+|---|---|
+| 1. Tokens, antd mapping, undefined variables defined | Done: `tokens.js` (`antdTokens`, `antdComponents`), `index.css` aliases. `PHONE_THEME` still nested; antd merges it with the root theme |
+| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed; the high-contrast media block stays for people whose device asks for it until the theme ships |
+| 3. Surfaces read tokens | Shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. **Not yet:** classroom, course and video pages beyond shared cards, studio, sign board, store, `videoSubtitles.css`. The flag stays off |
+| 4. Contrast test | Done: every pair, every theme (`theme.contrast.test.js`); `themeCss.test.js` guards the CSS |
+| 5. Video stages stay dark | Done for the surfaces above (stage, captions and hints untouched) |
+
+Browser check: `node e2e/layout/run.mjs themes`, which covers Home, Talk, Translate, Understand a letter, My account and the phone More sheet at 320 to 1440 px in 3 themes.
+- Before the fixes: 594 low-contrast text items in dark and high contrast.
+- After: 0, of 108 pages.
+- The check runs in desktop Chrome with device emulation, not on phones.
+- It skips text over pictures and gradients, so the screenshots were looked at too.
+
+Deliberate light changes, visible with the flag off:
+- the skip link (7:1, was 4.1:1);
+- antd empty-state text (7:1, was 1.8:1).

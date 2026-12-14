@@ -64,7 +64,7 @@
   padding: 8px 14px;
   border: 1px solid var(--color-neutral-200, #e5e5e5);
   border-radius: 14px 14px 14px 4px;
-  background: #fff;
+  background: var(--tm-caption-bg, #fff);
   font-size: var(--conv-caption-size);
   line-height: 1.45;
   color: var(--color-neutral-900, #141414);
@@ -461,4 +461,56 @@
       min-height: calc(100dvh - 56px);
     }
   }
+}
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above. Who said what stays clear without colour: bubbles sit left or
+ * right and carry the speaker's name (TM-INV-009). */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-captions {
+  background: var(--tm-bg-app);
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-caption {
+  border-color: var(--tm-border-subtle);
+  color: var(--tm-caption-text);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-caption.conv-mine {
+  border-color: var(--tm-speaker-self-border);
+  background: var(--tm-speaker-self-bg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-caption.conv-mine .conv-text {
+  color: var(--tm-speaker-self-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-plain {
+  border-left-color: var(--tm-speaker-self-border);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-gloss {
+  border-left-color: var(--tm-speaker-other-border);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-turn.is-speaking {
+  border-color: var(--tm-status-warning-fg);
+  background: var(--tm-status-warning-bg);
+  color: var(--tm-status-warning-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-turn.is-other {
+  border-color: var(--tm-action-secondary-fg);
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-mic-level {
+  background: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-mic-level > span {
+  background: var(--tm-action-primary-bg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-word:focus-visible {
+  outline-color: var(--tm-focus-ring);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-lesson-panel,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-choice .ant-radio-wrapper {
+  border-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .conv-private-line {
+  border-left-color: var(--tm-status-success-fg);
+  background: var(--tm-status-success-bg);
 }

@@ -19,7 +19,7 @@
   z-index: 900; /* above pages, below drawers and modals (1000) */
   display: flex;
   align-items: stretch;
-  background: #ffffff;
+  background: var(--tm-surface-primary, #ffffff);
   border-top: 1px solid #e3e6eb;
   box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
   padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
@@ -71,7 +71,7 @@
 }
 /* The current place: a filled pill behind the icon and a colour change, never colour alone. */
 .tm-tabbar__tab[aria-current="page"] {
-  color: #0b57d0;
+  color: var(--tm-action-secondary-fg, #0b57d0);
 }
 .tm-tabbar__tab[aria-current="page"] .tm-tabbar__icon {
   background: #d9e7ff;
@@ -83,7 +83,7 @@
   background: #e8edf5;
 }
 .tm-tabbar__tab:focus-visible {
-  outline: 3px solid #0b57d0;
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
   outline-offset: -3px;
   border-radius: 12px;
 }
@@ -147,7 +147,7 @@ body.tm-has-tabbar .ant-float-btn {
 .tm-more__close {
   font-size: 17px;
   font-weight: 600;
-  color: #0b57d0;
+  color: var(--tm-action-secondary-fg, #0b57d0);
 }
 .tm-more-root .ant-drawer-body {
   padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
@@ -191,7 +191,7 @@ body.tm-has-tabbar .ant-float-btn {
   background: #e6efff;
 }
 .tm-more__row:focus-visible {
-  outline: 3px solid #0b57d0;
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
   outline-offset: -3px;
 }
 .tm-more__icon {
@@ -200,8 +200,8 @@ body.tm-has-tabbar .ant-float-btn {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: #ffffff;
-  color: #0b57d0;
+  background: var(--tm-surface-primary, #ffffff);
+  color: var(--tm-action-secondary-fg, #0b57d0);
   font-size: 19px;
   flex: none;
 }
@@ -221,6 +221,12 @@ body.tm-has-tabbar .ant-float-btn {
   margin-top: 12px;
   padding: 8px 14px;
   min-height: 56px;
+  background: #f6f7f9;
+  border-radius: 14px;
+}
+.tm-more__theme.tm-theme-switch {
+  margin-top: 12px;
+  padding: 8px 14px;
   background: #f6f7f9;
   border-radius: 14px;
 }
@@ -458,4 +464,64 @@ body.tm-filling-screen .tm-topbar {
     min-height: 40px;
     line-height: 40px;
   }
+}
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above; these rules apply only when <html data-theme> is dark or
+ * high-contrast. Each colour is a theme token, so no theme needs its own literals. */
+
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tabbar {
+  border-top-color: var(--tm-border-subtle);
+  box-shadow: none;
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tabbar__tab {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tabbar__tab[aria-current="page"] {
+  color: var(--tm-action-secondary-fg, #0b57d0);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tabbar__tab[aria-current="page"] .tm-tabbar__icon,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tabbar__tab:active .tm-tabbar__icon {
+  background: var(--tm-selected-bg);
+}
+/* High contrast: the current tab also gets an outline, as its tint is black on black. */
+:root[data-theme="high-contrast"] .tm-tabbar__tab[aria-current="page"] .tm-tabbar__icon {
+  outline: 2px solid var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more-root .ant-drawer-header {
+  border-bottom-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more-root .ant-drawer-header::before {
+  background: var(--tm-border-strong);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__heading {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__list,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__language,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__theme.tm-theme-switch {
+  background: var(--tm-surface-secondary);
+}
+:root[data-theme="high-contrast"] .tm-more__list,
+:root[data-theme="high-contrast"] .tm-more__language,
+:root[data-theme="high-contrast"] .tm-more__theme.tm-theme-switch {
+  border: 1px solid var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__list > li + li {
+  border-top-color: var(--tm-border-subtle);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__row,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-topbar__brand {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__row:active,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__row[aria-current="page"] {
+  background: var(--tm-selected-bg);
+}
+:root[data-theme="high-contrast"] .tm-more__row[aria-current="page"] {
+  outline: 2px solid var(--tm-action-secondary-fg);
+  outline-offset: -2px;
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__chev {
+  color: var(--tm-text-muted);
 }

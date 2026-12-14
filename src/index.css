@@ -26,7 +26,7 @@
   top: -40px;
   left: 0;
   background: var(--color-primary);
-  color: #ffffff;
+  color: var(--tm-action-primary-fg, #ffffff);
   padding: var(--spacing-sm) var(--spacing-md);
   z-index: 1000;
   text-decoration: none;
@@ -59,7 +59,8 @@ textarea:focus-visible {
   box-shadow: 0 0 0 4px var(--color-primary-light);
 }
 
-/* High contrast mode support */
+/* High contrast mode support. Kept for people whose device asks for more contrast until the
+   high-contrast theme ships (src/theme, flag theme_choice); then the theme replaces it. */
 @media (prefers-contrast: high) {
   :root {
     --color-text: #000000;
@@ -85,19 +86,8 @@ textarea:focus-visible {
   }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg-primary: #1a1a1a;
-    --color-bg-secondary: #2d2d2d;
-    --color-bg-tertiary: #3a3a3a;
-    --color-text: #ffffff;
-    --color-neutral-900: #ffffff;
-    --color-neutral-800: #e0e0e0;
-    --color-neutral-700: #b0b0b0;
-    --color-neutral-600: #808080;
-  }
-}
+/* Dark mode is a theme (src/theme/tokens.js, <html data-theme>), not a media query: a media
+   query here would turn half the app dark for every dark-mode phone. See src/theme/DESIGN_AUDIT.md. */
 
 :root {
   /* Colors - Primary Palette */
@@ -196,6 +186,52 @@ textarea:focus-visible {
   
   /* Legacy - Background Image */
   --blue-bg: url("/src//media/images/blue-bg.png") !important;
+
+  /* Names used in components but never defined before; now they follow the theme. */
+  --color-text-primary: var(--tm-text-primary, #16181d);
+  --color-text-secondary: var(--tm-text-secondary, #3f4651);
+  --color-surface: var(--tm-surface-primary, #ffffff);
+}
+
+/* The older palette above, mapped onto the theme tokens for dark and high contrast. Light keeps the
+   values above exactly. Every rule that reads var(--color-...) follows the theme without edits. */
+:root[data-theme="dark"],
+:root[data-theme="high-contrast"] {
+  --color-primary: var(--tm-action-primary-bg);
+  --color-primary-hover: var(--tm-action-primary-bg);
+  --color-primary-active: var(--tm-action-primary-bg);
+  --color-primary-light: var(--tm-surface-secondary);
+  --color-neutral-50: var(--tm-surface-secondary);
+  --color-neutral-100: var(--tm-surface-secondary);
+  --color-neutral-200: var(--tm-border-subtle);
+  --color-neutral-300: var(--tm-border-subtle);
+  --color-neutral-400: var(--tm-border-strong);
+  --color-neutral-500: var(--tm-text-muted);
+  --color-neutral-600: var(--tm-text-muted);
+  --color-neutral-700: var(--tm-text-secondary);
+  --color-neutral-800: var(--tm-text-primary);
+  --color-neutral-900: var(--tm-text-primary);
+  --color-success: var(--tm-status-success-fg);
+  --color-success-light: var(--tm-status-success-bg);
+  --color-error: var(--tm-status-error-fg);
+  --color-error-light: var(--tm-status-error-bg);
+  --color-warning: var(--tm-status-warning-fg);
+  --color-warning-light: var(--tm-status-warning-bg);
+  --color-info: var(--tm-action-primary-bg);
+  --color-info-light: var(--tm-surface-secondary);
+  --color-bg-primary: var(--tm-surface-primary);
+  --color-bg-secondary: var(--tm-surface-secondary);
+  --color-bg-tertiary: var(--tm-border-subtle);
+  --shadow-sm: none;
+  --shadow-md: 0 0 0 1px var(--tm-border-subtle);
+  --shadow-lg: 0 0 0 1px var(--tm-border-subtle);
+  --shadow-xl: 0 0 0 1px var(--tm-border-subtle);
+}
+
+:root[data-theme="dark"] body,
+:root[data-theme="high-contrast"] body {
+  background: var(--tm-bg-app);
+  color: var(--tm-text-primary);
 }
 
 html {
@@ -832,11 +868,11 @@ code {
 }
 
 .site-layout-sub-header-background {
-  background: #fff;
+  background: var(--tm-surface-primary, #ffffff);
 }
 
 .site-layout-background {
-  background: #fff;
+  background: var(--tm-surface-primary, #ffffff);
 }
 
 .layout-bg {
@@ -2463,4 +2499,25 @@ html[dir="rtl"] .ant-layout-footer {
   border: 1px solid var(--color-neutral-200, #e5e7eb);
   border-radius: 8px;
   background: var(--color-neutral-50, #f9fafb);
+}
+
+/* antd's empty-state text ("You don't have a model to translate with yet.") is drawn in its
+   disabled colour, 1.8:1 on white. It tells people what to do next, so it uses muted text
+   (7:1 on white) in every theme. antd sets it as .ant-empty-normal .ant-empty-description. */
+.ant-empty.ant-empty-normal .ant-empty-description,
+.ant-empty.ant-empty-small .ant-empty-description,
+.ant-empty.ant-empty .ant-empty-description {
+  color: var(--tm-text-muted, #555d69);
+}
+
+/* ---------- Dark and high contrast: shell (src/theme, flag theme_choice) ---------- */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items a {
+  color: var(--tm-text-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .layout-bg {
+  background-color: var(--tm-bg-app) !important; /* the light rule above is !important too */
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items:hover {
+  background-color: var(--tm-selected-bg);
 }

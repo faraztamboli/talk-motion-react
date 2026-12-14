@@ -20,6 +20,7 @@ import { useFlags } from "../../hooks/useFlag";
 import useWaitingRequests from "../../features/teach/useWaitingRequests";
 import useSignBoardRole from "../../features/signBoard/useSignBoardRole";
 import LanguageSelector from "../ui/LanguageSelector";
+import ThemeSwitch from "../../theme/ThemeSwitch";
 import "./mobile.css";
 
 /**
@@ -135,6 +136,7 @@ export function MoreSheet({ open, onClose, groups, cart, pathname }) {
           <span className="tm-more__label">{t("nav.more.language", "Language")}</span>
           <LanguageSelector size="large" />
         </div>
+        <ThemeSwitch className="tm-more__theme" />
       </section>
     </Drawer>
   );
