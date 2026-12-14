@@ -72,7 +72,11 @@ export default function useBrowserASR({ enabled, lang = "en-US", onPartial, onFi
 
     return () => {
       stopped = true;
+      // A result that arrives after listening was turned off, paused or switched must not be
+      // sent (AUDIO-INV-06): detach every handler before stopping.
       rec.onend = null;
+      rec.onresult = null;
+      rec.onerror = null;
       try {
         rec.stop();
       } catch {
