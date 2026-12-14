@@ -176,3 +176,23 @@ There are 78 in total. Grouped by area:
    - 3:1 for non-text
    - AAA target in high contrast
 5. **Video stages and caption overlays stay dark in all themes**, with their own tokens (`--tm-video-*`, `--tm-caption-*`).
+
+## 8. Progress (2026-12-13)
+
+| Step | State |
+|---|---|
+| 1. Tokens, antd mapping, undefined variables defined | Done: `tokens.js` (`antdTokens`, `antdComponents`), `index.css` aliases. `PHONE_THEME` still nested; antd merges it with the root theme |
+| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed; the high-contrast media block stays for people whose device asks for it until the theme ships |
+| 3. Surfaces read tokens | Shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. **Not yet:** classroom, course and video pages beyond shared cards, studio, sign board, store, `videoSubtitles.css`. The flag stays off |
+| 4. Contrast test | Done: every pair, every theme (`theme.contrast.test.js`); `themeCss.test.js` guards the CSS |
+| 5. Video stages stay dark | Done for the surfaces above (stage, captions and hints untouched) |
+
+Browser check: `node e2e/layout/run.mjs themes`, which covers Home, Talk, Translate, Understand a letter, My account and the phone More sheet at 320 to 1440 px in 3 themes.
+- Before the fixes: 594 low-contrast text items in dark and high contrast.
+- After: 0, of 108 pages.
+- The check runs in desktop Chrome with device emulation, not on phones.
+- It skips text over pictures and gradients, so the screenshots were looked at too.
+
+Deliberate light changes, visible with the flag off:
+- the skip link (7:1, was 4.1:1);
+- antd empty-state text (7:1, was 1.8:1).
