@@ -168,6 +168,10 @@ export default function useSpeechInput({ language = "en-US", onFinal, suspended 
           [sessionToken(), base64, blob.type || "audio/webm", languageRef.current.split("-")[0]],
           { raw: true }
         );
+        // Stopped while this was being transcribed: drop it, never sign words after the person
+        // turned listening off (AUDIO-INV-06). (Audio captured while TalkMotion spoke is already
+        // discarded by useWhisperCapture's `suspended`.)
+        if (!wantRef.current) return;
         if (typeof res?.text === "string" && res.text.trim()) {
           failuresRef.current = 0;
           onFinalRef.current?.(res.text.trim());
