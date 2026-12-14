@@ -22,7 +22,7 @@ vi.mock("../../components/ui/AIPreferences", () => ({ default: () => <div>ai pre
 import SignupPage from "./SignupPage";
 import LoginPage from "./LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage, forgotOutcome } from "./PasswordPages";
-import AccountPage, { initials, profileUpdateArgs } from "./AccountPage";
+import AccountPage, { emailChangeProblem, initials, profileUpdateArgs } from "./AccountPage";
 import { pictureUrl } from "./picture";
 import { signupProblem } from "../../hooks/useSignup";
 
@@ -76,12 +76,23 @@ describe("helpers", () => {
     expect(forgotOutcome(null)).toBe("cantSend");
   });
 
-  it("keeps the photo, middle name and address when saving a new name", () => {
+  it("keeps the photo, middle name, address and e-mail when saving a new name", () => {
     const args = profileUpdateArgs("sid", PROFILE, { first: " Dee ", last: "Lee", email: "dee@example.com" });
     expect(args).toEqual([
-      "sid", "Dee", "Q", "Lee", "dee@example.com", "1 Main St", "Austin", "US", "78701", null,
+      "sid", "Dee", "Q", "Lee", "dana@example.com", "1 Main St", "Austin", "US", "78701", null,
       PROFILE.sm_img, PROFILE.lg_img,
     ]);
+  });
+
+  it("reads changeEmail's answers", () => {
+    const t = (_key, text) => text;
+    expect(emailChangeProblem("changed", t)).toBe(null);
+    expect(emailChangeProblem("unchanged", t)).toBe(null);
+    expect(emailChangeProblem("wrong_password", t).name).toBe("currentPassword");
+    expect(emailChangeProblem("too_many_attempts", t).text).toMatch(/15 minutes/);
+    expect(emailChangeProblem("taken", t).name).toBe("email");
+    expect(emailChangeProblem("invalid", t).name).toBe("email");
+    expect(() => emailChangeProblem(undefined, t)).toThrow();
   });
 
   it("treats stored 'null' text as no photo, and makes initials", () => {
@@ -225,6 +236,44 @@ describe("My account", () => {
     expect(args[1]).toBe("Dee");
     expect(args.slice(5, 9)).toEqual(["1 Main St", "Austin", "US", "78701"]);
     expect(args.slice(10)).toEqual([PROFILE.sm_img, PROFILE.lg_img]);
+  });
+
+  it("asks for the password only when the e-mail changes, and changes it with changeEmail", async () => {
+    server({ getUserProfileNew: PROFILE, changeEmail: { status: "changed" } });
+    renderWithProviders(<AccountPage />, { route: "/profile" });
+    await screen.findByText("Dana Lee");
+    expect(screen.queryByLabelText("Your password")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
+    const password = await screen.findByLabelText("Your password");
+    fireEvent.change(password, { target: { value: "secret pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(m.rpc).toHaveBeenCalledWith("changeEmail", ["sid-1", "secret pw", "dee@example.com"], expect.anything())
+    );
+    // the name did not change, so the profile write (which can't change the e-mail) is skipped
+    expect(m.rpc.mock.calls.some(([name]) => name === "SessionServer.updateUserProfile")).toBe(false);
+  });
+
+  it("will not send an e-mail change without the password", async () => {
+    server({ getUserProfileNew: PROFILE, changeEmail: { status: "changed" } });
+    renderWithProviders(<AccountPage />, { route: "/profile" });
+    await screen.findByText("Dana Lee");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
+    await screen.findByLabelText("Your password");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Please type your password.")).toBeInTheDocument();
+    expect(m.rpc.mock.calls.some(([name]) => name === "changeEmail")).toBe(false);
+  });
+
+  it("says when the password is wrong, without claiming it saved", async () => {
+    server({ getUserProfileNew: PROFILE, changeEmail: { status: "wrong_password" } });
+    renderWithProviders(<AccountPage />, { route: "/profile" });
+    await screen.findByText("Dana Lee");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
+    fireEvent.change(await screen.findByLabelText("Your password"), { target: { value: "nope" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("That password isn't right.")).toBeInTheDocument();
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
   });
 
   it("offers to try again when the account can't load", async () => {
