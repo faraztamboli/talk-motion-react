@@ -55,6 +55,27 @@ export function clearTokens() {
   write(REFRESH_TOKEN_KEY, null);
 }
 
+/**
+ * Sign this device out on the API server too (D-13): its refresh and access tokens stop working
+ * there, not only here. Give it the tokens read BEFORE clearTokens(). Never rejects: an older
+ * API without /auth/logout (404), or no network, just leaves the tokens to expire.
+ */
+export async function signOutOnServer({ accessToken, refreshToken, timeoutMs = 3000 } = {}) {
+  if (!accessToken && !refreshToken) return false;
+  try {
+    await rawFetch("/auth/logout", {
+      method: "POST",
+      body: refreshToken ? { refresh_token: refreshToken } : {},
+      auth: false,
+      token: accessToken || undefined,
+      timeoutMs,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function rawFetch(
   path,
   { method = "GET", body, auth = true, token, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}

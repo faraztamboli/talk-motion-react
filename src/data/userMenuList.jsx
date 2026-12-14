@@ -8,24 +8,24 @@ import {
 } from "@ant-design/icons";
 import UserMenuProfileItem from "../components/ui/UserMenuProfileItem";
 import { rpc, sessionToken } from "../api/rpc";
-import { clearTokens } from "../api/http";
+import { clearTokens, getAccessToken, getRefreshToken, signOutOnServer } from "../api/http";
 
 export const handleLogout = () => {
   const token = sessionToken();
-  // The TalkMotion 2.0 API session is client-side JWTs: drop them right away.
+  const accessToken = getAccessToken();
+  const refreshToken = getRefreshToken();
+  // Drop the API tokens here right away, then tell both servers so the tokens and the classic
+  // session stop working there as well (D-13). Never keep someone waiting to sign out: each
+  // call gives up after 3 seconds (a server may be unreachable).
   clearTokens();
   const finish = () => {
     window.localStorage.removeItem("token");
     window.location.href = "/login";
   };
-  if (!token) {
-    finish();
-    return;
-  }
-  // Tell the classic server, but never keep someone waiting to sign out (it may be unreachable).
-  rpc("SessionServer.logOut", [token], { raw: true, timeoutMs: 3000 })
-    .catch(() => {})
-    .finally(finish);
+  const classic = token
+    ? rpc("SessionServer.logOut", [token], { raw: true, timeoutMs: 3000 }).catch(() => {})
+    : Promise.resolve();
+  Promise.allSettled([classic, signOutOnServer({ accessToken, refreshToken })]).finally(finish);
 };
 
 const userMenu = [
