@@ -110,6 +110,7 @@ export default function ComposeTray({
   };
 
   const items = suggestions?.items || [];
+  const notices = suggestions?.notices || [];
 
   const voicePicker = voices.length > 1 && onVoiceChange && (
     <Select
@@ -152,19 +153,46 @@ export default function ComposeTray({
 
   return (
     <div className="conv-tray">
-      {items.length > 0 && (
+      {(items.length > 0 || notices.length > 0) && (
         <div className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
           {tapToSpeak && (
             <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
           )}
+          {notices.map((code) => {
+            // Each code the API sends has its own words; an unknown code is not shown with
+            // another code's message.
+            const text = {
+              note_conflict: t("speaking.noteConflict", "Your About me note says two different things about this. Check it before you answer."),
+              note_stale: t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true."),
+              note_skipped: t(
+                "speaking.noteSkipped",
+                "Your About me note has other lines about this that are not offered here (only sentences that start with I or My are). Check your note before you answer.",
+              ),
+              note_withheld: t(
+                "speaking.noteWithheld",
+                "Your About me note is not offered here, because this asks you to agree to something or decide now. Answer in your own words.",
+              ),
+            }[code];
+            return text ? (
+              <p key={code} className="conv-chips-notice" role="status">
+                {text}
+              </p>
+            ) : null;
+          })}
           {items.map((item) => (
             <Button
               key={item.text}
-              className="conv-chip"
+              className={`conv-chip${item.source === "note" ? " conv-chip-note" : ""}`}
               icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
               onClick={() => pickSuggestion(item)}
             >
               {item.text}
+              {item.source === "note" && (
+                <span className="conv-chip-source">
+                  {t("speaking.fromNote", "From your note")}
+                  {item.note_updated ? ` (${item.note_updated})` : ""}
+                </span>
+              )}
             </Button>
           ))}
           <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>

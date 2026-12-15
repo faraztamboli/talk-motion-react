@@ -7,7 +7,7 @@ import useFlag from "../../hooks/useFlag";
 import FingerspellPanel from "./fingerspell/FingerspellPanel";
 import useSignModels, { fingerspellingModel } from "./fingerspell/useSignModels";
 import SignWordsPanel from "./SignWordsPanel";
-import { CONFIDENCE_FIRM } from "./sentence";
+import { CONFIDENCE_FIRM, clearEnough } from "./sentence";
 import "./signInput.css";
 
 /**
@@ -18,9 +18,10 @@ import "./signInput.css";
  *   Spell  fingerspelling with the shared on-device model from the registry (modality
  *          "fingerspell"; needs the `fingerspelling` flag and a published model)
  *
- * A draft is spoken without a tap only when "Speak automatically when my signs are clear" is on
- * (the default) and every recognized sign was clear (meta.minConfidence, else meta.confidence, at or
- * above CONFIDENCE_FIRM): a countdown of AUTO_SPEAK_SECONDS shows first, with Cancel, so the signer
+ * A draft is spoken without a tap only when the person has turned on "Speak automatically when my
+ * signs are clear" (off unless they chose it, D-01), every recognized sign was clear
+ * (meta.minConfidence, else meta.confidence, at or above CONFIDENCE_FIRM) and the English was not
+ * written by the computer (writtenByAI): a countdown of AUTO_SPEAK_SECONDS shows first, with Cancel, so the signer
  * can still stop it. An unclear draft always waits for a tap. Every way out of a draft is reported
  * with the same draft object, so acceptance can be measured (doc 13, M0):
  *   onSpeak({ text, draft })  Speak, or say it as signed / spelled (counted as an edit)
@@ -34,18 +35,28 @@ import "./signInput.css";
 export const AUTO_SPEAK_SECONDS = 3;
 export const AUTO_SPEAK_KEY = "tm_conv_sign_autospeak";
 
+// Off unless the person turned it on (TM-INV-001, Deaf-first program §10.3): recognition is never
+// spoken just because it was produced. "1" is only ever written by the person's own switch.
 function readAutoSpeak() {
   try {
-    return globalThis.localStorage?.getItem(AUTO_SPEAK_KEY) !== "0";
+    return globalThis.localStorage?.getItem(AUTO_SPEAK_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
 /** A draft clear enough to speak by itself: every sign (or the spelled word) was recognized firmly. */
-export function clearEnough(meta) {
-  const value = typeof meta?.minConfidence === "number" ? meta.minConfidence : meta?.confidence;
-  return typeof value === "number" && value >= CONFIDENCE_FIRM;
+export { clearEnough };
+
+const plain = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * English that the language model wrote from the signs (it differs from the signs themselves).
+ * AI-written words are never spoken by themselves (owner decision D-01), only after a tap.
+ * Spelled words differ only when the signer picked a completion, which is their own choice.
+ */
+export function writtenByAI(draft) {
+  return Boolean(draft) && draft.modality === "sign" && plain(draft.text) !== plain(draft.alt);
 }
 
 export default function SignDraftTray({
@@ -118,7 +129,7 @@ export default function SignDraftTray({
   // A new clear draft starts the countdown; anything else waits for a tap.
   useEffect(() => {
     const { autoSpeak: on, disabled: off } = autoRef.current;
-    setCountdown(draft && on && !off && clearEnough(draft.meta) ? AUTO_SPEAK_SECONDS : null);
+    setCountdown(draft && on && !off && clearEnough(draft.meta) && !writtenByAI(draft) ? AUTO_SPEAK_SECONDS : null);
   }, [draft]);
 
   useEffect(() => {
@@ -189,6 +200,14 @@ export default function SignDraftTray({
         <Switch size="small" checked={autoSpeak} onChange={setAutoSpeak} />
         <span>{t("signInput.autoSpeak", "Speak automatically when my signs are clear")}</span>
       </label>
+      {autoSpeak && (
+        <Typography.Text type="secondary" className="tm-si-autospeak-note">
+          {t(
+            "signInput.autoSpeakNote",
+            "Only when every sign was recognized clearly and nothing was reworded by the computer, after a 3-second countdown you can cancel. Recognition can still be wrong."
+          )}
+        </Typography.Text>
+      )}
 
       <div className="tm-si-draft" aria-live="polite">
         {draft && (
@@ -197,6 +216,14 @@ export default function SignDraftTray({
               <Typography.Text type="secondary">{t("signInput.draftLabel", "Ready to say")}</Typography.Text>
               {unsure && <Tag color="gold">{t("signInput.unsure", "Not sure; check before speaking")}</Tag>}
             </div>
+            {autoSpeak && writtenByAI(draft) && (
+              <Typography.Text type="secondary" className="tm-si-ai-note">
+                {t(
+                  "signInput.aiWrittenWaits",
+                  "Not spoken by itself: the English was written by the computer from your signs. Check it, then tap Speak."
+                )}
+              </Typography.Text>
+            )}
             {countdown !== null && (
               <div className="tm-si-countdown" role="status">
                 <span>{t("signInput.speakingIn", "Speaking in {{n}}…", { n: Math.max(countdown, 0) })}</span>

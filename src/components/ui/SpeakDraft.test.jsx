@@ -12,8 +12,11 @@ function Harness({ speak }) {
   const s = useConfirmToSpeak(speak);
   return (
     <>
-      <button type="button" onClick={() => s.offer("HELLO", 0.5)}>
+      <button type="button" onClick={() => s.offer("HELLO", 0.5, { clear: true })}>
         recognize
+      </button>
+      <button type="button" onClick={() => s.offer("MAYBE", 0.5, { clear: false })}>
+        recognize unclear
       </button>
       <SpeakDraft {...s} volume={0.7} />
     </>
@@ -49,6 +52,24 @@ describe("confirm to speak in the Translator", () => {
     fireEvent.click(screen.getByText("recognize"));
     expect(speak).toHaveBeenCalledWith("HELLO", 0.5);
     expect(localStorage.getItem(AUTO_SPEAK_KEY)).toBe("1");
+  });
+
+  it("never speaks an unclear sentence by itself, even with the switch on (TM-INV-003)", () => {
+    const speak = vi.fn();
+    render(<Harness speak={speak} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Speak automatically" }));
+    fireEvent.click(screen.getByText("recognize unclear"));
+    expect(speak).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Recognized sign, not spoken yet" })).toBeInTheDocument();
+  });
+
+  it("treats unknown confidence as unclear", () => {
+    localStorage.setItem(AUTO_SPEAK_KEY, "1");
+    const speak = vi.fn();
+    const { result } = renderHook(() => useConfirmToSpeak(speak));
+    act(() => result.current.offer("HELLO", 1));
+    expect(speak).not.toHaveBeenCalled();
+    expect(result.current.draft).toBe("HELLO");
   });
 
   it("drops a pending draft when the switch changes", () => {

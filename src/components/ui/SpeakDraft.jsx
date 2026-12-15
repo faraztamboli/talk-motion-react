@@ -9,7 +9,8 @@ import { MdVolumeUp } from "react-icons/md";
 export function SpeakDraft({ draft, confirm, dismiss, autoSpeak, setAutoSpeak, volume }) {
   return (
     <div className="speak-draft" style={{ marginTop: "var(--spacing-sm)" }}>
-      {draft && !autoSpeak && (
+      {/* With "Speak automatically" on, only unclear sentences wait here; they must stay visible. */}
+      {draft && (
         <div
           role="region"
           aria-live="polite"
@@ -38,7 +39,7 @@ export function SpeakDraft({ draft, confirm, dismiss, autoSpeak, setAutoSpeak, v
         <Switch checked={autoSpeak} onChange={setAutoSpeak} size="small" aria-label="Speak automatically" />
         <Typography.Text type="secondary" style={{ fontSize: "0.85rem" }}>
           {autoSpeak
-            ? "Speak automatically is on: recognized signs are spoken right away."
+            ? "Speak automatically is on: clear signs are spoken right away; unclear ones wait for you."
             : "Recognized signs wait for you to tap Speak."}
         </Typography.Text>
       </Space>

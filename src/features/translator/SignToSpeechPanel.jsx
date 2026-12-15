@@ -122,9 +122,9 @@ function SignToSpeechWorking({
   const [now, setNow] = useState(Date.now());
 
   const handleSentence = useCallback(
-    (text, gloss) => {
+    (text, gloss, meta) => {
       setLastSentence({ text, gloss, at: Date.now() });
-      onSentence?.(text, gloss);
+      onSentence?.(text, gloss, meta);
     },
     [onSentence]
   );

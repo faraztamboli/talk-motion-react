@@ -33,6 +33,9 @@ export default defineConfig(({ mode }) => {
       globals: true,
       setupFiles: "./src/test/setup.js",
       include: ["src/**/*.test.{js,jsx}"],
+      // On small CI machines the signBoard, designer and account suites time out when every
+      // file runs at once (they pass alone), so CI runs two files at a time.
+      ...(process.env.CI ? { maxThreads: 2, minThreads: 1 } : {}),
     },
     //  build: {
     //    rollupOptions: {
