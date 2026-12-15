@@ -13,12 +13,12 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import { Link, useLocation } from "react-router-dom";
-import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { accountFlags, buildSidebarItems } from "../../data/sidebarNav";
-import { useFlags } from "../../hooks/useFlag";
+import { buildSidebarItems } from "../../data/sidebarNav";
+import { DESTINATIONS, destinationForPath } from "../../features/registry/features";
+import useNavFlags from "../../features/registry/useNavFlags";
+import { featureIcon } from "../../features/launcher/icons";
 import useWaitingRequests from "../../features/teach/useWaitingRequests";
-import useSignBoardRole from "../../features/signBoard/useSignBoardRole";
 import LanguageSelector from "../ui/LanguageSelector";
 import ThemeSwitch from "../../theme/ThemeSwitch";
 import "./mobile.css";
@@ -39,8 +39,21 @@ export function phoneTabs(flags = {}) {
   ];
 }
 
+/**
+ * With the `destinations` flag: the five destinations, each one tap away. Me takes the place of
+ * More (its page holds the account, pinned items, language and theme), so there is no sheet.
+ */
+export function destinationTabs() {
+  return DESTINATIONS.map((d) => ({ key: d.id, to: d.route, label: d.name, icon: featureIcon(d.icon) }));
+}
+
 // A video or course opened from somewhere else keeps that place's tab lit (see useNavState).
 const SHARED_PAGES = /^\/(video-subtitles\/library|courses)\/[^/]+/;
+
+/** The destination tab for the current page, or null on a page outside all five. */
+export function activeDestinationTab(pathname, navFrom = null) {
+  return destinationForPath(navFrom && SHARED_PAGES.test(pathname) ? navFrom : pathname);
+}
 
 /** The tab for the current page: "home", "talk", ... or "more" for everything else. */
 export function activePhoneTab(tabs, pathname, navFrom = null) {
@@ -145,20 +158,20 @@ export function MoreSheet({ open, onClose, groups, cart, pathname }) {
 /** Bottom tab bar for the phone layout (see usePhone). */
 export default function MobileTabBar() {
   const { t } = useTranslation();
-  const flags = useFlags();
+  const flags = useNavFlags();
   const location = useLocation();
-  const apiUser = useSelector((state) => state.apiAuth?.user);
   const waiting = useWaitingRequests().length;
-  const signBoard = Boolean(useSignBoardRole());
   const typing = useTyping();
   const [moreOpen, setMoreOpen] = useState(false);
+  const destinations = Boolean(flags.destinations);
 
-  const tabs = useMemo(() => phoneTabs(flags), [flags]);
-  const groups = useMemo(
-    () => buildSidebarItems({ ...flags, ...accountFlags(apiUser), sign_board: signBoard }).filter((e) => e.children),
-    [flags, apiUser, signBoard]
-  );
-  const active = activePhoneTab(tabs, location.pathname, location.state?.navFrom);
+  const tabs = useMemo(() => (destinations ? destinationTabs() : phoneTabs(flags)), [flags, destinations]);
+  const groups = useMemo(() => buildSidebarItems(flags).filter((e) => e.children), [flags]);
+  const active = destinations
+    ? activeDestinationTab(location.pathname, location.state?.navFrom)
+    : activePhoneTab(tabs, location.pathname, location.state?.navFrom);
+  // Waiting join requests show on the tab that holds classrooms.
+  const waitingTab = destinations ? "learn" : "classes";
   const hidden = hidesTabBar(location.pathname) || typing;
 
   // Leaving a page closes the sheet (a row was tapped, or the browser went back).
@@ -174,7 +187,7 @@ export default function MobileTabBar() {
     <>
       <nav className={`tm-tabbar${hidden ? " tm-tabbar--hidden" : ""}`} aria-label={t("nav.tabs", "Main")} aria-hidden={hidden || undefined}>
         {tabs.map((tab) => {
-          const count = tab.key === "classes" ? waiting : 0;
+          const count = tab.key === waitingTab ? waiting : 0;
           const current = active === tab.key && !moreOpen;
           return (
             <Link
@@ -192,6 +205,7 @@ export default function MobileTabBar() {
             </Link>
           );
         })}
+        {!destinations && (
         <button
           type="button"
           className="tm-tabbar__tab"
@@ -204,14 +218,17 @@ export default function MobileTabBar() {
           <span className="tm-tabbar__icon" aria-hidden="true"><AppstoreOutlined /></span>
           <span className="tm-tabbar__label">{t("nav.tab.more", "More")}</span>
         </button>
+        )}
       </nav>
-      <MoreSheet
-        open={moreOpen}
-        onClose={() => setMoreOpen(false)}
-        groups={groups}
-        cart={Boolean(flags.legacy_models_visible)}
-        pathname={location.pathname}
-      />
+      {!destinations && (
+        <MoreSheet
+          open={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          groups={groups}
+          cart={Boolean(flags.legacy_models_visible)}
+          pathname={location.pathname}
+        />
+      )}
     </>
   );
 }

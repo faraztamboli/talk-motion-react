@@ -10,11 +10,13 @@ import {
   FontSizeOutlined,
   HeartOutlined,
   HistoryOutlined,
+  HomeOutlined,
   LineChartOutlined,
   MailOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   ShopOutlined,
+  ShoppingCartOutlined,
   SoundOutlined,
   TeamOutlined,
   TranslationOutlined,
@@ -49,6 +51,8 @@ const ICONS = {
   chart: <LineChartOutlined />,
   mail: <MailOutlined />,
   audio: <AudioOutlined />,
+  home: <HomeOutlined />,
+  cart: <ShoppingCartOutlined />,
 };
 
 export function featureIcon(key) {

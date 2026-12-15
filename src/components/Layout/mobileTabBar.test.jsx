@@ -1,8 +1,8 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
-import MobileTabBar, { activePhoneTab, hidesTabBar, phoneTabs } from "./MobileTabBar";
+import MobileTabBar, { activeDestinationTab, activePhoneTab, destinationTabs, hidesTabBar, phoneTabs } from "./MobileTabBar";
 
 const waiting = vi.hoisted(() => ({ list: [] }));
 vi.mock("../../features/teach/useWaitingRequests", () => ({ default: () => waiting.list }));
@@ -101,5 +101,39 @@ describe("MobileTabBar", () => {
   it("is not shown in a live conversation", () => {
     renderBar("/conversation/abc123");
     expect(screen.getByRole("navigation", { hidden: true })).toHaveClass("tm-tabbar--hidden");
+  });
+});
+
+describe("MobileTabBar with the five destinations", () => {
+  it("has a tab per destination and lights the one the page belongs to", () => {
+    expect(destinationTabs().map((t) => [t.key, t.to])).toEqual([
+      ["home", "/dashboard"],
+      ["communicate", "/communicate"],
+      ["learn", "/learning"],
+      ["community", "/community"],
+      ["me", "/me"],
+    ]);
+    expect(activeDestinationTab("/conversation/history")).toBe("communicate");
+    expect(activeDestinationTab("/classroom/18")).toBe("learn");
+    expect(activeDestinationTab("/video-subtitles/library/400")).toBe("community");
+    expect(activeDestinationTab("/video-subtitles/library/400", "/courses")).toBe("learn");
+    expect(activeDestinationTab("/video-subtitles/mylibrary", "/courses")).toBe("community");
+    expect(activeDestinationTab("/profile")).toBe("me");
+  });
+
+  it("shows Me instead of More, with no sheet, and the waiting count on Learn", () => {
+    waiting.list = [{ id: 1 }];
+    renderBar("/classroom/18", { conversation_v2: true, destinations: true });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("link").map((a) => a.querySelector(".tm-tabbar__label").textContent)).toEqual([
+      "Home",
+      "Communicate",
+      "Learn",
+      "Community",
+      "Me",
+    ]);
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Learn\s*, 1 waiting/ })).toHaveAttribute("aria-current", "page");
+    waiting.list = [];
   });
 });

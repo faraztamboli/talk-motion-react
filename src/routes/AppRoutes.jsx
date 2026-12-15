@@ -70,6 +70,7 @@ const ResetPasswordPage = React.lazy(() =>
   import("../features/account/PasswordPages").then((m) => ({ default: m.ResetPasswordPage }))
 );
 const ContactUs = React.lazy(() => import("../pages/ContactUs"));
+const HubPage = React.lazy(() => import("../features/destinations/HubPage"));
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
 // TalkMotion 2.0 Conversation Mode
 const ConversationStart = React.lazy(() =>
@@ -389,6 +390,48 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <ConversationPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* Deaf-first WP4: the destinations' own pages, behind the destinations flag. */}
+      <Route path="/communicate" element={<FlagRoute flag="destinations" fallback="404" />}>
+        <Route
+          path="/communicate"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <HubPage destination="communicate" />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      <Route path="/learning" element={<FlagRoute flag="destinations" fallback="404" />}>
+        <Route
+          path="/learning"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <HubPage destination="learn" />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      <Route path="/community" element={<FlagRoute flag="destinations" fallback="404" />}>
+        <Route
+          path="/community"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <HubPage destination="community" />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      <Route path="/me" element={<FlagRoute flag="destinations" fallback="404" />}>
+        <Route
+          path="/me"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <HubPage destination="me" />
             </React.Suspense>
           }
         />

@@ -1,7 +1,9 @@
 /**
  * The feature registry (Deaf-first WP4): one list of everything a person can do, in plain words.
- * The launcher and search read it now; the sidebar, tab bar and Home move onto it next, so a
- * feature is described once and every way of finding it agrees.
+ * The launcher, Home's cards, the hub pages and (with the `destinations` flag) the sidebar and
+ * phone tab bar all read it, so a feature is described once and every way of finding it agrees.
+ * The classic sidebar (flag off) is still its own list, but a test holds it to this registry:
+ * it may only link to features listed here, under the same flags.
  *
  * Rules:
  * - Only what exists. A feature that is not built is not listed; one behind a flag is listed
@@ -16,15 +18,35 @@
  *
  * Fields: id, name, description, route, destination (see DESTINATIONS), icon (key in
  * launcher/icons.jsx), kind ("feature" | "setting" | "help"), flag (optional), synonyms,
- * intents, hint (optional).
+ * intents, hint (optional), nav (false: not a menu item, e.g. a second way into a page the
+ * menu already lists), home (optional: Home card { order, label, hint, color }).
  */
 
+/** The five places everything lives. `route` is the destination's own page (a hub, or Home). */
 export const DESTINATIONS = [
-  { id: "home", name: "Home", route: "/dashboard" },
-  { id: "communicate", name: "Communicate", route: "/conversation" },
-  { id: "learn", name: "Learn", route: "/classrooms" },
-  { id: "community", name: "Community", route: "/video-subtitles/library" },
-  { id: "me", name: "Me", route: "/profile" },
+  { id: "home", name: "Home", route: "/dashboard", icon: "home", description: "Start here." },
+  {
+    id: "communicate",
+    name: "Communicate",
+    route: "/communicate",
+    icon: "message",
+    description: "Talk with someone, have your words spoken, and understand letters and forms.",
+  },
+  {
+    id: "learn",
+    name: "Learn",
+    route: "/learning",
+    icon: "book",
+    description: "Classrooms, courses and signs to practise.",
+  },
+  {
+    id: "community",
+    name: "Community",
+    route: "/community",
+    icon: "compass",
+    description: "Videos people made and shared, and signs the community still needs.",
+  },
+  { id: "me", name: "Me", route: "/me", icon: "user", description: "Your account, what you pinned, and your settings." },
 ];
 
 export const FEATURES = [
@@ -38,6 +60,13 @@ export const FEATURES = [
     icon: "message",
     kind: "feature",
     flag: "conversation_v2",
+    home: {
+      key: "talk",
+      order: 1,
+      label: "Talk with someone",
+      hint: "Start a live chat. Speech becomes text, and your typing can be spoken out loud.",
+      color: "#1677ff",
+    },
     synonyms: ["talk", "conversation", "chat", "captions", "caption", "live", "subtitles", "transcribe", "transcript", "hearing", "speech to text"],
     intents: [
       "someone is talking to me",
@@ -99,6 +128,7 @@ export const FEATURES = [
     icon: "phrases",
     kind: "feature",
     flag: "conversation_v2",
+    nav: false,
     synonyms: ["phrases", "phrase", "quick phrases", "saved", "favorites", "favourites", "shortcuts"],
     intents: ["find my saved phrases", "my phrases", "edit my phrases", "add a phrase"],
   },
@@ -123,6 +153,12 @@ export const FEATURES = [
     icon: "document",
     kind: "feature",
     flag: "conversation_v2",
+    home: {
+      order: 3,
+      label: "Understand a letter or form",
+      hint: "Take a photo of a letter, bill or form and read it in plain English, with what to do and by when.",
+      color: "#2f54eb",
+    },
     synonyms: ["letter", "form", "bill", "document", "mail", "explain", "plain english", "read", "photo", "paperwork"],
     intents: ["understand this letter", "what does this letter mean", "explain this form", "help me read this", "i got a letter"],
   },
@@ -134,6 +170,12 @@ export const FEATURES = [
     destination: "communicate",
     icon: "translate",
     kind: "feature",
+    home: {
+      order: 2,
+      label: "Translate signs and speech",
+      hint: "Sign to the camera to hear it, or speak to see it signed.",
+      color: "#fa8c16",
+    },
     synonyms: ["translate", "translator", "sign to speech", "speech to sign", "camera", "avatar", "recognise", "recognize"],
     intents: ["translate my signs", "turn my signs into speech", "show speech in sign", "sign to the camera"],
   },
@@ -148,6 +190,12 @@ export const FEATURES = [
     icon: "heart",
     kind: "feature",
     flag: "conversation_v2",
+    home: {
+      order: 8,
+      label: "Learn to sign with your family",
+      hint: "Practice everyday signs like milk, more and all done, a few minutes a day.",
+      color: "#f5222d",
+    },
     synonyms: ["learn", "practice", "practise", "lesson", "sign for", "how to sign", "family", "words", "vocabulary", "asl"],
     intents: ["learn the sign for", "how do i sign", "teach me signs", "learn to sign", "practice signs"],
   },
@@ -159,6 +207,7 @@ export const FEATURES = [
     destination: "learn",
     icon: "team",
     kind: "feature",
+    home: { order: 6, label: "Go to my classrooms", hint: "See your classes, join one, or start your own.", color: "#52c41a" },
     synonyms: ["classroom", "classrooms", "class", "classes", "school", "teacher", "students", "teach"],
     intents: ["go to my class", "my classes", "start a classroom", "teach a class"],
   },
@@ -181,6 +230,7 @@ export const FEATURES = [
     destination: "learn",
     icon: "book",
     kind: "feature",
+    home: { order: 7, label: "Open my courses", hint: "Lessons organised in folders, ready to learn or teach.", color: "#13a8a8" },
     synonyms: ["course", "courses", "lessons", "folders", "curriculum"],
     intents: ["open my courses", "my lessons"],
   },
@@ -205,6 +255,7 @@ export const FEATURES = [
     destination: "community",
     icon: "play",
     kind: "feature",
+    home: { key: "videos", order: 5, label: "Watch my videos", hint: "Everything you made or that was shared with you.", color: "#722ed1" },
     synonyms: ["my videos", "uploads", "recordings", "shared with me"],
     intents: ["watch my videos", "videos shared with me"],
   },
@@ -216,6 +267,12 @@ export const FEATURES = [
     destination: "community",
     icon: "camera",
     kind: "feature",
+    home: {
+      order: 4,
+      label: "Make a captioned video",
+      hint: "Pick a YouTube video, add your signing and captions, and share it.",
+      color: "#eb2f96",
+    },
     synonyms: ["make", "create", "record", "studio", "caption a video", "subtitle", "youtube", "edit video"],
     intents: ["make a video", "caption a youtube video", "add signing to a video", "record myself signing"],
   },
@@ -230,6 +287,19 @@ export const FEATURES = [
     flag: "sign_board",
     synonyms: ["record signs", "contribute", "sign board", "help", "volunteer", "missing signs"],
     intents: ["help record signs", "which signs are missing"],
+  },
+
+  {
+    id: "store-models",
+    name: "Find sign models",
+    description: "Sign models other people made and shared.",
+    route: "/store/models",
+    destination: "community",
+    icon: "compass",
+    kind: "feature",
+    flag: "legacy_models_visible",
+    synonyms: ["store", "shop", "sign models", "marketplace"],
+    intents: ["find a sign model", "browse sign models"],
   },
 
   // ---------------------------------------------------------------- Me
@@ -253,8 +323,38 @@ export const FEATURES = [
     icon: "model",
     kind: "feature",
     flag: "legacy_models_visible",
+    home: {
+      order: 9,
+      label: "Teach the app a new sign",
+      hint: "Record a sign a few times and train your own sign model.",
+      color: "#d46b08",
+    },
     synonyms: ["model", "models", "train", "training", "teach the app"],
     intents: ["teach the app a new sign", "train a sign"],
+  },
+  {
+    id: "models-trainable",
+    name: "Models I can train",
+    description: "Sign models other people let you add signs to.",
+    route: "/models?show=trainable",
+    destination: "me",
+    icon: "model",
+    kind: "feature",
+    flag: "legacy_models_visible",
+    synonyms: ["trainable", "shared models", "help train"],
+    intents: ["models i can train", "help train a model"],
+  },
+  {
+    id: "cart",
+    name: "Cart",
+    description: "Sign models you chose to buy.",
+    route: "/store/cart",
+    destination: "me",
+    icon: "cart",
+    kind: "feature",
+    flag: "legacy_models_visible",
+    synonyms: ["cart", "basket", "checkout", "buy"],
+    intents: ["my cart"],
   },
   {
     id: "locations",
@@ -305,4 +405,62 @@ export function availableFeatures(flags = {}) {
 
 export function featureById(id) {
   return FEATURES.find((f) => f.id === id) || null;
+}
+
+export function destinationById(id) {
+  return DESTINATIONS.find((d) => d.id === id) || null;
+}
+
+/** Features that are menu items: real pages, each listed once (not settings or help). */
+export function navFeatures(flags = {}) {
+  return availableFeatures(flags).filter((f) => f.kind === "feature" && f.nav !== false);
+}
+
+// Pages that belong to a destination without sitting under one of its features' addresses.
+const PATH_ALIASES = [
+  [/^\/classroom\//, "learn"],
+  [/^\/video-subtitles(\/|$)/, "community"],
+  [/^\/store(\/|$)/, "community"],
+  [/^\/profile(\/|$)/, "me"],
+];
+
+/**
+ * The destination a page belongs to: "home", "communicate", ... or null for a page outside all
+ * five (sign-up, a guest conversation, an error page). The longest feature address the page
+ * sits under wins, so /store/cart is Me while /store/models/3 is Community.
+ */
+export function destinationForPath(pathname = "") {
+  const path = pathname.split(/[?#]/)[0] || "/";
+  if (path === "/" || path === "/dashboard" || path.startsWith("/dashboard/")) return "home";
+  let best = null;
+  let bestLength = -1;
+  const consider = (route, destination) => {
+    const base = route.split(/[?#]/)[0];
+    const under = path === base || path.startsWith(base + "/");
+    if (under && base.length > bestLength) {
+      best = destination;
+      bestLength = base.length;
+    }
+  };
+  DESTINATIONS.forEach((d) => consider(d.route, d.id));
+  FEATURES.forEach((f) => consider(f.route, f.destination));
+  if (best) return best;
+  const alias = PATH_ALIASES.find(([pattern]) => pattern.test(path));
+  return alias ? alias[1] : null;
+}
+
+/** Home's cards, in their order: features with a `home` entry that this person can open. */
+export function homeTasks(flags = {}) {
+  return availableFeatures(flags)
+    .filter((f) => f.home)
+    .sort((a, b) => a.home.order - b.home.order)
+    .map((f) => ({
+      key: f.home.key || f.id,
+      label: f.home.label,
+      hint: f.home.hint,
+      path: f.route,
+      icon: f.icon,
+      color: f.home.color,
+      flag: f.flag,
+    }));
 }

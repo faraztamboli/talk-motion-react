@@ -24,6 +24,9 @@ export const FLAG_NAMES = [
   "theme_choice",
   // Deaf-first WP4: "What do you want to do?" (Ctrl/Cmd+K) over the feature registry.
   "launcher",
+  // Deaf-first WP4 part 2: five destinations (Home, Communicate, Learn, Community, Me) in the
+  // sidebar and phone tab bar, their hub pages, and pinned favourites on Home.
+  "destinations",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -44,6 +47,7 @@ export function envDefaults(env = import.meta.env) {
     sign_input: envBool(env.VITE_FLAG_SIGN_INPUT, false),
     theme_choice: envBool(env.VITE_FLAG_THEME_CHOICE, false),
     launcher: envBool(env.VITE_FLAG_LAUNCHER, false),
+    destinations: envBool(env.VITE_FLAG_DESTINATIONS, false),
   };
 }
 

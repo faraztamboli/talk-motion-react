@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { accountFlags, buildSidebarItems, collapsedSidebarItems, selectedSidebarKey, sidebarKeys, withCounts } from "./sidebarNav";
+import {
+  accountFlags,
+  buildDestinationItems,
+  buildSidebarItems,
+  collapsedSidebarItems,
+  destinationOpenKey,
+  selectedSidebarKey,
+  sidebarKeys,
+  withCounts,
+} from "./sidebarNav";
 import { buildUserMenu } from "./userMenuList";
 import { noAuthLayoutPages } from "../config/layoutConfig";
 import { HOME_TASKS } from "../features/home/tasks";
@@ -172,5 +181,67 @@ describe("app chrome", () => {
 
   it("keeps the sidebar on every page a Home card opens", () => {
     for (const task of HOME_TASKS) expect(noAuthLayoutPages, task.path).toContain(firstSegment(task.path));
+  });
+});
+
+describe("destination sidebar", () => {
+  const every = { conversation_v2: true, legacy_models_visible: true, sign_board: true, has_locations: true, platform_admin: true };
+
+  it("is Home and four sections, each starting with its own page", () => {
+    const built = buildDestinationItems(every);
+    expect(built.map((e) => e.key)).toEqual(["/dashboard", "d-communicate", "d-learn", "d-community", "d-me"]);
+    expect(built.slice(1).map((e) => e.children[0].key)).toEqual(["/communicate", "/learning", "/community", "/me"]);
+    expect(built.slice(1).map((e) => e.children[0].label)).toEqual([
+      "Everything in Communicate",
+      "Everything in Learn",
+      "Everything in Community",
+      "Everything in Me",
+    ]);
+    expect(built.every((entry) => !("flag" in entry))).toBe(true);
+  });
+
+  it("leaves out what the flags hide, and settings and help", () => {
+    const keys = sidebarKeys(buildDestinationItems({}));
+    expect(keys).not.toContain("/conversation");
+    expect(keys).not.toContain("/models");
+    expect(keys).not.toContain("/admin/analytics");
+    expect(keys).toEqual(expect.arrayContaining(["/converter", "/classrooms", "/video-subtitles/library", "/profile"]));
+    expect(keys).not.toContain("/contact-us");
+  });
+
+  it("opens the section you are in", () => {
+    expect(destinationOpenKey("learn")).toBe("d-learn");
+    expect(destinationOpenKey("home")).toBeNull();
+    expect(destinationOpenKey(null)).toBeNull();
+  });
+
+  it("highlights the page, and the item you came from on a shared page", () => {
+    const built = buildDestinationItems(every);
+    expect(selectedSidebarKey(built, "/learning")).toBe("/learning");
+    expect(selectedSidebarKey(built, "/classroom/12")).toBe("/classrooms");
+    expect(selectedSidebarKey(built, "/profile")).toBe("/profile");
+    expect(selectedSidebarKey(built, "/video-subtitles/library/444", "", "/courses")).toBe("/courses");
+  });
+
+  it("collapsed, keeps sections as pop-outs", () => {
+    const built = buildDestinationItems(every);
+    expect(collapsedSidebarItems(built)).toEqual(built);
+  });
+
+  it("puts the waiting count on the item and on its section, which may be closed", () => {
+    const built = buildDestinationItems({});
+    const marked = withCounts(built, { "/classrooms": 2 });
+    const learn = marked.find((e) => e.key === "d-learn");
+    expect(learn.className).toBe("tm-sidebar-alert");
+    render(<div>{learn.label}</div>);
+    expect(screen.getByText(", 2 waiting")).toBeInTheDocument();
+    expect(learn.children.find((c) => c.key === "/classrooms").className).toBe("tm-sidebar-alert");
+    expect(sidebarKeys(marked)).toEqual(sidebarKeys(built));
+    expect(withCounts(built, {})).toEqual(built);
+  });
+
+  it("only links to pages that keep the sidebar", () => {
+    const first = (path) => path.split("?")[0].split("/")[1] || "";
+    for (const key of sidebarKeys(buildDestinationItems(every))) expect(noAuthLayoutPages, key).toContain(first(key));
   });
 });
