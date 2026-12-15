@@ -68,3 +68,18 @@
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-sidebar-menu {
   border-inline-end: 1px solid var(--tm-border-subtle) !important;
 }
+
+/* Destination sections (Deaf-first WP4, flag `destinations`): their items sit further in, so a
+   long name wraps onto a second line instead of being cut off. The classic menu has no sub-menus. */
+.tm-sidebar-menu .ant-menu-sub .ant-menu-item {
+  height: auto;
+  min-height: 44px;
+  line-height: 1.3;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.tm-sidebar-menu .ant-menu-sub .ant-menu-title-content {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}

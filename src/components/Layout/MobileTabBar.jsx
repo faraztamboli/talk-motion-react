@@ -44,7 +44,7 @@ export function phoneTabs(flags = {}) {
  * More (its page holds the account, pinned items, language and theme), so there is no sheet.
  */
 export function destinationTabs() {
-  return DESTINATIONS.map((d) => ({ key: d.id, to: d.route, label: d.name, icon: featureIcon(d.icon) }));
+  return DESTINATIONS.map((d) => ({ key: d.id, to: d.route, label: d.tab || d.name, icon: featureIcon(d.icon) }));
 }
 
 // A video or course opened from somewhere else keeps that place's tab lit (see useNavState).

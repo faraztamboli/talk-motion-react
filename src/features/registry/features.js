@@ -22,13 +22,19 @@
  * menu already lists), home (optional: Home card { order, label, hint, color }).
  */
 
-/** The five places everything lives. `route` is the destination's own page (a hub, or Home). */
+/**
+ * The five places everything lives. `route` is the destination's own page (a hub, or Home).
+ * `tab` is a shorter name for the phone tab bar, where "Communicate" and "Community" do not fit
+ * (measured: 82 and 69 px in a 58 px tab at 320 px wide). The short names are the ones today's
+ * phone tabs already use (Talk, Videos). Proposed owner decision D-26.
+ */
 export const DESTINATIONS = [
   { id: "home", name: "Home", route: "/dashboard", icon: "home", description: "Start here." },
   {
     id: "communicate",
     name: "Communicate",
     route: "/communicate",
+    tab: "Talk",
     icon: "message",
     description: "Talk with someone, have your words spoken, and understand letters and forms.",
   },
@@ -43,6 +49,7 @@ export const DESTINATIONS = [
     id: "community",
     name: "Community",
     route: "/community",
+    tab: "Videos",
     icon: "compass",
     description: "Videos people made and shared, and signs the community still needs.",
   },

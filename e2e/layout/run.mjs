@@ -7,6 +7,7 @@
 //   node e2e/layout/run.mjs phone      (only the phone check)
 //   node e2e/layout/run.mjs themes     (only the theme check: light, dark, high contrast)
 //   node e2e/layout/run.mjs launcher   (only the launcher check)
+//   node e2e/layout/run.mjs destinations (only the five-destinations check)
 //
 // Needs Google Chrome (or CHROME_PATH). Screenshots and results.json go to e2e/layout/.output/.
 import fs from "node:fs";
@@ -90,6 +91,8 @@ try {
     code = await runChecks("theme-checks.mjs");
   } else if (process.argv[2] === "launcher") {
     code = await runChecks("launcher-checks.mjs");
+  } else if (process.argv[2] === "destinations") {
+    code = await runChecks("destinations-checks.mjs");
   } else {
     const layout = await runChecks("checks.mjs");
     console.log("");

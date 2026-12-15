@@ -127,9 +127,9 @@ describe("MobileTabBar with the five destinations", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.querySelector(".tm-tabbar__label").textContent)).toEqual([
       "Home",
-      "Communicate",
+      "Talk",
       "Learn",
-      "Community",
+      "Videos",
       "Me",
     ]);
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
