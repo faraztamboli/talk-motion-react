@@ -118,6 +118,8 @@ export default function AccountPage() {
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [photoBroken, setPhotoBroken] = useState(false);
+  // When the name is saved but the e-mail is not (WB-2): says which is which, until the next save.
+  const [partial, setPartial] = useState(null);
   const typedEmail = Form.useWatch("email", form);
   const emailChanging = Boolean(profile) && typeof typedEmail === "string" && !sameEmail(typedEmail, profile.email);
 
@@ -142,6 +144,8 @@ export default function AccountPage() {
 
   const save = async (values) => {
     setSaving(true);
+    setPartial(null);
+    let nameSaved = false;
     try {
       const email = values.email.trim();
       const emailChanged = !sameEmail(email, profile.email);
@@ -150,6 +154,7 @@ export default function AccountPage() {
       if (nameChanged || !emailChanged) {
         await rpc("SessionServer.updateUserProfile", profileUpdateArgs(sessionToken(), profile, values), { timeoutMs: TIMEOUT_MS });
         setProfile((p) => ({ ...p, first: values.first?.trim() || null, last: values.last?.trim() || null }));
+        nameSaved = nameChanged;
       }
       if (emailChanged) {
         // The e-mail is where password-reset links go, so changing it needs the password (TM-F-029).
@@ -157,6 +162,9 @@ export default function AccountPage() {
         const problem = emailChangeProblem(res?.status, t);
         if (problem) {
           form.setFields([{ name: problem.name, errors: [problem.text] }]);
+          if (nameSaved) {
+            setPartial(`${t("account.nameSavedEmailNot", "Your name is saved. Your email is not changed:")} ${problem.text}`);
+          }
           return;
         }
       }
@@ -164,7 +172,13 @@ export default function AccountPage() {
       messageApi.success(t("account.saved", "Saved."));
       await load();
     } catch {
-      messageApi.error(t("account.saveFailed", "We couldn't save that. Please try again."));
+      if (nameSaved) {
+        setPartial(
+          t("account.nameSavedEmailFailed", "Your name is saved. We couldn't change your email. Please try again.")
+        );
+      } else {
+        messageApi.error(t("account.saveFailed", "We couldn't save that. Please try again."));
+      }
     } finally {
       setSaving(false);
     }
@@ -280,6 +294,7 @@ export default function AccountPage() {
               <Input.Password autoComplete="current-password" />
             </Form.Item>
           )}
+          {partial && <Alert type="warning" showIcon className="tm-acct__partial" message={partial} />}
           <Button type="primary" htmlType="submit" size="large" loading={saving} disabled={!dirty} {...keepFocus}>
             {t("account.save", "Save changes")}
           </Button>

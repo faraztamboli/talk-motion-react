@@ -364,3 +364,8 @@
     padding: 18px;
   }
 }
+
+/* Name saved, e-mail not (WB-2): sits right above Save, where the person is looking. */
+.tm-acct__partial {
+  margin-bottom: 16px;
+}

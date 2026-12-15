@@ -51,6 +51,16 @@ function server(answers) {
   });
 }
 
+/*
+ * WB-3: on My account, one getByRole("button", { name }) costs about 1.7 to 2.2 s (it works out
+ * the accessible name of every element in the page's large antd tree); measured 2026-12-15 on
+ * this machine with the test file alone. Under full-suite load that pushed the following findBy
+ * past its 1 s default. Buttons are found by their text instead (a few ms), and the waits after
+ * Save, whose real work measured about 0.6 s alone, get an explicit budget.
+ */
+const button = (text) => screen.getByText(text).closest("button");
+const AFTER_SAVE = { timeout: 5000 };
+
 const type = (label, value) => {
   const input = screen.getByLabelText(label);
   fireEvent.change(input, { target: { value } });
@@ -217,20 +227,21 @@ describe("My account", () => {
     expect(screen.getByText("dana")).toBeInTheDocument();
     expect(screen.queryByText("pro")).not.toBeInTheDocument();
     expect(screen.getByText("Change photo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Log out$/ })).toBeInTheDocument();
+    expect(button(/Log out$/)).toBeInTheDocument();
   });
 
   it("saves a new name without touching the photo or address", async () => {
     server({ getUserProfileNew: PROFILE, "SessionServer.updateUserProfile": { status: "ok" } });
     renderWithProviders(<AccountPage />, { route: "/profile" });
     await screen.findByText("Dana Lee");
-    const save = screen.getByRole("button", { name: "Save changes" });
+    const save = button("Save changes");
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Dee" } });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    await waitFor(() =>
-      expect(m.rpc).toHaveBeenCalledWith("SessionServer.updateUserProfile", expect.any(Array), expect.anything())
+    await waitFor(
+      () => expect(m.rpc).toHaveBeenCalledWith("SessionServer.updateUserProfile", expect.any(Array), expect.anything()),
+      AFTER_SAVE
     );
     const args = m.rpc.mock.calls.find(([name]) => name === "SessionServer.updateUserProfile")[1];
     expect(args[1]).toBe("Dee");
@@ -246,9 +257,10 @@ describe("My account", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
     const password = await screen.findByLabelText("Your password");
     fireEvent.change(password, { target: { value: "secret pw" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() =>
-      expect(m.rpc).toHaveBeenCalledWith("changeEmail", ["sid-1", "secret pw", "dee@example.com"], expect.anything())
+    fireEvent.click(button("Save changes"));
+    await waitFor(
+      () => expect(m.rpc).toHaveBeenCalledWith("changeEmail", ["sid-1", "secret pw", "dee@example.com"], expect.anything()),
+      AFTER_SAVE
     );
     // the name did not change, so the profile write (which can't change the e-mail) is skipped
     expect(m.rpc.mock.calls.some(([name]) => name === "SessionServer.updateUserProfile")).toBe(false);
@@ -260,8 +272,8 @@ describe("My account", () => {
     await screen.findByText("Dana Lee");
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
     await screen.findByLabelText("Your password");
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Please type your password.")).toBeInTheDocument();
+    fireEvent.click(button("Save changes"));
+    expect(await screen.findByText("Please type your password.", {}, AFTER_SAVE)).toBeInTheDocument();
     expect(m.rpc.mock.calls.some(([name]) => name === "changeEmail")).toBe(false);
   });
 
@@ -271,15 +283,62 @@ describe("My account", () => {
     await screen.findByText("Dana Lee");
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
     fireEvent.change(await screen.findByLabelText("Your password"), { target: { value: "nope" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("That password isn't right.")).toBeInTheDocument();
+    fireEvent.click(button("Save changes"));
+    expect(await screen.findByText("That password isn't right.", {}, AFTER_SAVE)).toBeInTheDocument();
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    // only the e-mail changed, so there is no "name is saved" notice
+    expect(screen.queryByText(/Your name is saved/)).not.toBeInTheDocument();
+  });
+
+  // WB-2: the name and the e-mail change together, and only the name goes through.
+  const changeBoth = async (answers) => {
+    server({ getUserProfileNew: PROFILE, "SessionServer.updateUserProfile": { status: "ok" }, ...answers });
+    renderWithProviders(<AccountPage />, { route: "/profile" });
+    await screen.findByText("Dana Lee");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Dee" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dee@example.com" } });
+    fireEvent.change(await screen.findByLabelText("Your password"), { target: { value: "nope" } });
+    fireEvent.click(button("Save changes"));
+  };
+
+  it("says the name is saved and the e-mail is not when the password is wrong", async () => {
+    await changeBoth({ changeEmail: { status: "wrong_password" } });
+    expect(
+      await screen.findByText("Your name is saved. Your email is not changed: That password isn't right.", {}, AFTER_SAVE)
+    ).toBeInTheDocument();
+    expect(await screen.findByText("That password isn't right.", {}, AFTER_SAVE)).toBeInTheDocument(); // by the password box
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    const args = m.rpc.mock.calls.find(([name]) => name === "SessionServer.updateUserProfile")[1];
+    expect(args[1]).toBe("Dee");
+    expect(args[4]).toBe("dana@example.com"); // the profile write never carries the new e-mail
+  });
+
+  it("says the same when the e-mail is taken", async () => {
+    await changeBoth({ changeEmail: { status: "taken" } });
+    expect(
+      await screen.findByText("Your name is saved. Your email is not changed: Another account already uses this email.", {}, AFTER_SAVE)
+    ).toBeInTheDocument();
+  });
+
+  it("says the name is saved when the e-mail change fails outright", async () => {
+    await changeBoth({ changeEmail: new Error("disconnected") });
+    expect(
+      await screen.findByText("Your name is saved. We couldn't change your email. Please try again.", {}, AFTER_SAVE)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't save that. Please try again.")).not.toBeInTheDocument();
+  });
+
+  it("says nothing was saved when the name write itself fails", async () => {
+    await changeBoth({ "SessionServer.updateUserProfile": new Error("timeout"), changeEmail: { status: "changed" } });
+    expect(await screen.findByText("We couldn't save that. Please try again.", {}, AFTER_SAVE)).toBeInTheDocument();
+    expect(screen.queryByText(/Your name is saved/)).not.toBeInTheDocument();
+    expect(m.rpc.mock.calls.some(([name]) => name === "changeEmail")).toBe(false);
   });
 
   it("offers to try again when the account can't load", async () => {
     server({ getUserProfileNew: new Error("timeout") });
     renderWithProviders(<AccountPage />, { route: "/profile" });
     expect(await screen.findByText("We couldn't load your account.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(button("Try again")).toBeInTheDocument();
   });
 });
