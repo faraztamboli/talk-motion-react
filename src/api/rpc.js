@@ -81,6 +81,9 @@ export const hasRpc = (name) => JS2Py.has(fullName(name));
 /** Resolves when the server's function library is loaded. */
 export const rpcReady = (timeoutMs) => JS2Py.ready(timeoutMs);
 
+/** Whether the socket is open and the server's function library is loaded right now. */
+export const rpcIsReady = () => Boolean(JS2Py.libraryLoaded && JS2Py.isOpen);
+
 /** A sentence for people, for any error an rpc() call can reject with. */
 export function rpcErrorMessage(err, fallback = "Something went wrong. Please try again.") {
   if (!err) return fallback;
