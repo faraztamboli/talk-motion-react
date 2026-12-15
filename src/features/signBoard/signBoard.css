@@ -127,7 +127,8 @@
   height: 44px;
   border-radius: 50%;
   background: #eef4ff;
-  color: var(--tm-board-accent);
+  /* The board accent is 3.7:1 on this tint; the link blue is 6.4:1. */
+  color: var(--tm-action-secondary-fg, #0b57d0);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -135,7 +136,8 @@
 }
 .tm-board-row.is-done .tm-board-row-rank {
   background: #dcfce7;
-  color: var(--tm-board-ok);
+  /* The done tick: the board green is 2.9:1 on this tint. */
+  color: var(--tm-status-success-fg, #166534);
   font-size: 22px;
 }
 .tm-board-row-head {
@@ -458,4 +460,52 @@
     max-width: none;
     width: 100%;
   }
+}
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above. The board's own colours follow the tokens; the avatar stage and
+ * clip videos stay dark. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board {
+  --tm-board-accent: var(--tm-action-secondary-fg);
+  --tm-board-muted: var(--tm-text-muted);
+  --tm-board-line: var(--tm-border-subtle);
+  --tm-board-ok: var(--tm-status-success-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-stat,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-clip {
+  background: var(--tm-surface-primary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-tools {
+  background: var(--tm-bg-app);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-row.is-done.ant-card {
+  background: var(--tm-status-success-bg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-row.is-claimed:not(.is-mine).ant-card {
+  background: var(--tm-surface-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-row.is-mine.ant-card,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-clip.is-chosen {
+  border-color: var(--tm-focus-ring);
+  box-shadow: 0 0 0 1px var(--tm-focus-ring);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-row-rank {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-row.is-done .tm-board-row-rank {
+  background: var(--tm-surface-primary);
+  color: var(--tm-status-success-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-example,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-tips {
+  color: var(--tm-text-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-example mark {
+  background: var(--tm-status-warning-bg);
+  color: var(--tm-status-warning-fg);
+  outline: 1px solid var(--tm-status-warning-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-board-clip-time {
+  color: var(--tm-text-muted);
 }
