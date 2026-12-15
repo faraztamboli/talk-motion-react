@@ -286,6 +286,19 @@ describe("ComposeTray", () => {
     expect(statuses[0]).toHaveTextContent(/only sentences that start with I or My/);
     expect(statuses[0]).not.toHaveTextContent(/last changed a while ago/);
   });
+
+  it("says why the note was held back when the other person asks the person to agree", () => {
+    setup({
+      suggestions: {
+        draftId: "d5",
+        items: [{ text: "Let me check my notes.", source: "safe" }],
+        notices: ["note_withheld"],
+      },
+    });
+    const statuses = screen.getAllByRole("status");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toHaveTextContent(/agree to something or decide now/);
+  });
 });
 
 // ---------------------------------------------------------------------------- audio

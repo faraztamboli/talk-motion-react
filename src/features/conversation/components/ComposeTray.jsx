@@ -168,6 +168,10 @@ export default function ComposeTray({
                 "speaking.noteSkipped",
                 "Your About me note has other lines about this that are not offered here (only sentences that start with I or My are). Check your note before you answer.",
               ),
+              note_withheld: t(
+                "speaking.noteWithheld",
+                "Your About me note is not offered here, because this asks you to agree to something or decide now. Answer in your own words.",
+              ),
             }[code];
             return text ? (
               <p key={code} className="conv-chips-notice" role="status">
