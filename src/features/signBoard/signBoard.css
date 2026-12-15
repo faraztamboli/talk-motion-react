@@ -127,7 +127,7 @@
   height: 44px;
   border-radius: 50%;
   background: #eef4ff;
-  /* The board accent is 3.7:1 on this tint; the link blue is 6.4:1. */
+  /* The board accent is 3.7:1 on this tint; the link blue is 5.8:1. */
   color: var(--tm-action-secondary-fg, #0b57d0);
   display: grid;
   place-items: center;
@@ -136,7 +136,7 @@
 }
 .tm-board-row.is-done .tm-board-row-rank {
   background: #dcfce7;
-  /* The done tick: the board green is 2.9:1 on this tint. */
+  /* The done tick: the board green is 3.0:1 on this tint, the success text colour 6.5:1. */
   color: var(--tm-status-success-fg, #166534);
   font-size: 22px;
 }
