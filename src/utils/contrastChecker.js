@@ -7,7 +7,10 @@
  * Convert hex color to RGB
  */
 const hexToRgb = (hex) => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  // #abc is #aabbcc (the design audit found 3-digit values scored as 0 before).
+  const short = /^#?([a-f\d])([a-f\d])([a-f\d])$/i.exec(hex ?? "");
+  if (short) hex = `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex ?? "");
   return result ? {
     r: parseInt(result[1], 16),
     g: parseInt(result[2], 16),
