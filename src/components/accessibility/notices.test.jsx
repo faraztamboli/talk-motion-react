@@ -8,8 +8,18 @@ vi.mock("./announcer", async (importOriginal) => ({
   announce: (text, politeness) => said.push([text, politeness]),
 }));
 
-import { noticeSeconds, setNoticePolicy, showNotice, wrapMessageApi } from "./notices";
+import {
+  REPEAT_MS,
+  getNoticeHistory,
+  getUnreadNotices,
+  noticeSeconds,
+  resetNoticesForTests,
+  setNoticePolicy,
+  showNotice,
+  wrapMessageApi,
+} from "./notices";
 import { readingSeconds } from "./announcer";
+import NoticeHistory from "./NoticeHistory";
 
 function fakeApi() {
   const open = [];
@@ -29,6 +39,7 @@ function fakeApi() {
 
 beforeEach(() => {
   said.length = 0;
+  resetNoticesForTests();
 });
 afterEach(() => setNoticePolicy({ keep: false, untilClosed: false }));
 
@@ -127,5 +138,56 @@ describe("notices with the preferences flag (WP3)", () => {
     showNotice(fakeApi(), "success", "Saved.");
     showNotice(fakeApi(), "error", "Not saved.");
     expect(said).toEqual([["Saved.", "polite"], ["Not saved.", "assertive"]]);
+  });
+
+  it("reads the same notice once when two parts of a screen report it together, and again later", () => {
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    showNotice(fakeApi(), "error", "Not saved.");
+    showNotice(fakeApi(), "error", "Not saved.");
+    expect(said).toEqual([["Not saved.", "assertive"]]);
+    now.mockReturnValue(1_000_000 + REPEAT_MS + 1); // a retry that failed again is news
+    showNotice(fakeApi(), "error", "Not saved.");
+    expect(said).toHaveLength(2);
+    now.mockRestore();
+  });
+
+  it("keeps the recent notices for this visit, newest first, a repeat counted on its entry", () => {
+    showNotice(fakeApi(), "success", "Saved.");
+    showNotice(fakeApi(), "error", "Not sent.");
+    showNotice(fakeApi(), "error", "Not sent.");
+    const [first, second] = getNoticeHistory();
+    expect(first).toMatchObject({ type: "error", text: "Not sent.", count: 2 });
+    expect(second).toMatchObject({ type: "success", text: "Saved.", count: 1 });
+    expect(getNoticeHistory()).toHaveLength(2);
+    expect(getUnreadNotices()).toBe(3);
+  });
+});
+
+describe("the Notices button: notices can be read again with the keyboard (review P2-5)", () => {
+  beforeEach(() => setNoticePolicy({ keep: true, untilClosed: false }));
+
+  it("lists the recent notices with their kind in words; Escape closes the list", async () => {
+    render(<NoticeHistory />);
+    showNotice(fakeApi(), "error", "We couldn't send that.");
+    showNotice(fakeApi(), "success", "Saved.");
+    const button = await screen.findByRole("button", { name: "Notices, 2 new" });
+    button.focus();
+    expect(document.activeElement).toBe(button); // a plain button: reached with Tab
+    fireEvent.click(button);
+    const items = await screen.findAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Done");
+    expect(items[0]).toHaveTextContent("Saved.");
+    expect(items[1]).toHaveTextContent("Problem");
+    expect(items[1]).toHaveTextContent("We couldn't send that.");
+    expect(screen.getByRole("button", { name: "Notices" })).toBeInTheDocument(); // read now
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
+    await vi.waitFor(() => expect(document.querySelector(".ant-drawer-open")).toBeNull());
+  });
+
+  it("keeps nothing without the preferences flag", () => {
+    setNoticePolicy({ keep: false });
+    showNotice(fakeApi(), "error", "Not saved.");
+    expect(getNoticeHistory()).toEqual([]);
   });
 });

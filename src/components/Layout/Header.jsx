@@ -7,6 +7,7 @@ import HeaderCartButton from "../../features/store/HeaderCartButton";
 import FeatureGate from "../flags/FeatureGate";
 import LauncherButton from "../../features/launcher/LauncherButton";
 import AccessibilityButton from "../../features/preferences/AccessibilityButton";
+import NoticeHistory from "../accessibility/NoticeHistory";
 import { Link } from "react-router-dom";
 import logoSmall from "../../media/images/logo-small.png";
 import "./mobile.css";
@@ -29,6 +30,7 @@ function PhoneHeader() {
         </FeatureGate>
         <FeatureGate flag="preferences">
           <AccessibilityButton compact />
+          <NoticeHistory compact />
         </FeatureGate>
         <UserMenu />
       </div>
@@ -103,6 +105,7 @@ const Header = (props) => {
           </FeatureGate>
           <FeatureGate flag="preferences">
             <AccessibilityButton />
+            <NoticeHistory />
           </FeatureGate>
           <LanguageSelector size="default" />
           <FeatureGate flag="legacy_models_visible">
