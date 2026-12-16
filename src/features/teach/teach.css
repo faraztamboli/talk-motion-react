@@ -1207,7 +1207,9 @@ a.tm-card--pictured:hover {
 .tm-banner__actions .ant-btn-default:not(:disabled):hover {
   background: rgba(255, 255, 255, 0.12);
 }
-.tm-banner__actions .ant-btn:focus-visible {
+/* White on the banner's dark cover colour; repeated classes so the shared focus ring
+   (src/theme/components.css, blue, 1.8:1 on #312e81) does not replace it. */
+.tm-banner__actions .ant-btn.ant-btn.ant-btn:not(:disabled):focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
