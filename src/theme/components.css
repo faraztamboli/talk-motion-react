@@ -13,9 +13,11 @@
  *   3. Empty-state text: muted text, 7:1 (antd: disabled grey, 1.8:1).
  *   4. Segmented controls: the chosen option has a 2px edge, not only a lighter background
  *      (review finding P1-3).
- *   5. Keyboard focus on antd buttons, menu items, segmented options, tabs, collapse headers,
- *      checkboxes, radios and switches: a 2px ring in the focus token, 3:1 or more (antd: a pale
- *      4px tint, 1.6:1; finding P2-4).
+ *   5. Keyboard focus on antd buttons, menus and menu items, segmented options, tabs, collapse
+ *      headers, checkboxes, radios, switches, breadcrumb links, dialog close buttons, slider
+ *      handles, text boxes, selects, number boxes and date pickers: a 2px ring in the focus
+ *      token, 3:1 or more (antd: a pale 4px tint, 1.6:1, or a border colour and 1.1:1 glow;
+ *      finding P2-4 and the browser re-check of 2026-12-16).
  *   6. Forced colours (Windows contrast themes): the same controls and antd inputs and selects
  *      show focus with a system-colour outline (antd draws focus with box-shadow, which forced
  *      colours removes).
@@ -80,30 +82,56 @@
   outline-offset: 1px;
 }
 
-/* 5. Keyboard focus: the focus token, not antd's pale tint. */
+/* 5. Keyboard focus: the focus token, not antd's pale tint. antd's own rules are as specific as
+   four classes (".ant-collapse > .ant-collapse-item > .ant-collapse-header:focus" sets no
+   outline), so some selectors repeat a class to win. */
 .ant-btn.ant-btn:not(:disabled):focus-visible,
 .ant-tabs .ant-tabs-tab .ant-tabs-tab-btn:focus-visible,
-.ant-collapse .ant-collapse-header:focus-visible,
+.ant-collapse .ant-collapse-item > .ant-collapse-header.ant-collapse-header:focus-visible,
 .ant-pagination .ant-pagination-item:focus-visible,
 .ant-switch.ant-switch:focus-visible,
 .ant-checkbox-wrapper .ant-checkbox-input:focus-visible + .ant-checkbox-inner,
-.ant-radio-wrapper .ant-radio-input:focus-visible + .ant-radio-inner {
+.ant-radio-wrapper .ant-radio-input:focus-visible + .ant-radio-inner,
+.ant-radio-button-wrapper.ant-radio-button-wrapper:has(:focus-visible),
+.ant-breadcrumb.ant-breadcrumb a:focus-visible,
+.ant-modal .ant-modal-close.ant-modal-close:focus-visible,
+.ant-slider .ant-slider-handle.ant-slider-handle:focus-visible {
   outline: 2px solid var(--tm-focus-ring);
   outline-offset: 2px;
+}
+/* Text boxes, selects, number boxes and date pickers: antd marks focus with a border colour and a
+   faint 2px glow (1.1:1). The ring goes on the box people see; for a select or a box with an icon
+   that is the wrapper around the focused input. antd sets "outline: 0" on a focused select's box
+   with five classes and is injected after this file, so the select rule repeats classes. */
+.ant-input.ant-input:focus-visible,
+.ant-input-affix-wrapper.ant-input-affix-wrapper:has(:focus-visible),
+.ant-input-number.ant-input-number:has(:focus-visible),
+.ant-picker.ant-picker:has(:focus-visible),
+.ant-select.ant-select.ant-select:has(.ant-select-selection-search-input:focus-visible) .ant-select-selector.ant-select-selector {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 1px;
+}
+/* The inner input of a wrapped box does not draw a second ring. */
+.ant-input-affix-wrapper.ant-input-affix-wrapper > input.ant-input:focus-visible {
+  outline: none;
 }
 /* Menu items sit edge to edge in a scrolling list, so the ring goes inside them. The sidebar is
    antd's dark (navy) menu in the light theme, where the blue token is under 3:1: it gets white. */
 .ant-menu .ant-menu-item.ant-menu-item:focus-visible,
-.ant-menu .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible {
+.ant-menu .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+.ant-menu.ant-menu:focus-visible {
   outline: 2px solid var(--tm-focus-ring);
   outline-offset: -2px;
+  box-shadow: none;
 }
 .ant-menu.ant-menu-dark .ant-menu-item.ant-menu-item:focus-visible,
-.ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible {
+.ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+.ant-menu.ant-menu-dark.ant-menu-dark:focus-visible {
   outline-color: #ffffff;
 }
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark .ant-menu-item.ant-menu-item:focus-visible,
-:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible {
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark.ant-menu-dark:focus-visible {
   outline-color: var(--tm-focus-ring);
 }
 /* The selected sidebar item is filled with the action colour in dark and high contrast, the
@@ -129,14 +157,16 @@
   .ant-menu-submenu-title:focus-visible,
   .ant-segmented-item:has(.ant-segmented-item-input:focus-visible),
   .ant-tabs-tab-btn:focus-visible,
-  .ant-collapse-header:focus-visible,
+  .ant-collapse .ant-collapse-item > .ant-collapse-header.ant-collapse-header:focus-visible,
   .ant-switch:focus-visible,
-  .ant-input:focus,
-  .ant-input-affix-wrapper-focused,
-  .ant-input-number-focused,
-  .ant-select-focused .ant-select-selector,
-  .ant-picker-focused,
-  .ant-slider-handle:focus-visible {
+  .ant-menu.ant-menu:focus-visible,
+  .ant-breadcrumb.ant-breadcrumb a:focus-visible,
+  .ant-input.ant-input:focus,
+  .ant-input-affix-wrapper.ant-input-affix-wrapper-focused,
+  .ant-input-number.ant-input-number-focused,
+  .ant-select.ant-select.ant-select-focused .ant-select-selector.ant-select-selector,
+  .ant-picker.ant-picker-focused,
+  .ant-slider .ant-slider-handle.ant-slider-handle:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
