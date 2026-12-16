@@ -253,6 +253,7 @@ D-10 allows narrowly scoped, application-wide accessibility corrections through 
 | Keyboard focus ring on text boxes, selects, number boxes and date pickers (on the visible box) | `theme/components.css` | border colour plus a 1.1:1 glow -> 2px focus token outside the box |
 | Home task cards, Translator transcript: focus ring colour | `features/home/home.css`, `features/translator/translator.css` | the card's own accent (1.9:1 on some cards), fixed #0b57d0 -> focus token (same colour in light) |
 | Focus in forced colours (Windows contrast themes) on those controls and antd inputs, selects, pickers, sliders | `theme/components.css` | none -> system Highlight outline |
+| Danger buttons ("Discard", "Delete", about 80 uses): filled and outlined | `theme/components.css` | white on #ff4d4f 3.27:1 (2.56:1 on hover), #ff4d4f on white 3.27:1 -> error token pair, 5.8:1 filled, 6.6:1 outlined (dark 9.6:1, high contrast 10.4:1 filled); hover underlines instead of lightening |
 | Studio record bar below 860 px: the record button takes its own row | `features/videoSubtitles/studio.css` | 768-830 px with the sidebar scrolled sideways (782 px of content) -> fits; the only layout change in this list |
 | Language selector edge | `components/ui/LanguageSelector.css` | 1.32:1 -> 4.8:1 (P3-9) |
 | Contact page intro | `pages/ContactUs.jsx` | `#666` (5.7:1) -> muted text token (7:1) (P2-7) |
