@@ -61,7 +61,8 @@ let unread = 0;
 const listeners = new Set();
 const emit = () => listeners.forEach((fn) => fn());
 
-/** The recent notices, newest first: [{ id, type, text, at, count }]. */
+/** The recent notices, newest first: [{ id, type, text, at, count, fresh }]. "New" counts entries
+ * not yet seen, so a notice repeated three times is one new entry (browser check, 2026-12-16). */
 export const getNoticeHistory = () => history;
 export const getUnreadNotices = () => unread;
 export function subscribeNoticeHistory(fn) {
@@ -71,6 +72,7 @@ export function subscribeNoticeHistory(fn) {
 export function markNoticesRead() {
   if (!unread) return;
   unread = 0;
+  history = history.map((h) => (h.fresh ? { ...h, fresh: false } : h));
   emit();
 }
 export function clearNoticeHistory() {
@@ -81,9 +83,13 @@ export function clearNoticeHistory() {
 
 function remember(type, text, now) {
   const [top, ...rest] = history;
-  if (top && top.type === type && top.text === text) history = [{ ...top, at: now, count: top.count + 1 }, ...rest];
-  else history = [{ id: ++counter, type, text, at: now, count: 1 }, ...history].slice(0, HISTORY_SIZE);
-  unread += 1;
+  if (top && top.type === type && top.text === text) {
+    if (!top.fresh) unread += 1;
+    history = [{ ...top, at: now, count: top.count + 1, fresh: true }, ...rest];
+  } else {
+    history = [{ id: ++counter, type, text, at: now, count: 1, fresh: true }, ...history].slice(0, HISTORY_SIZE);
+    unread = history.filter((h) => h.fresh).length;
+  }
   emit();
 }
 
@@ -141,8 +147,9 @@ export function showNotice(api, type, content, options = {}) {
     api.open({ type: kind, content, ...(seconds === undefined ? {} : { duration: seconds }) });
   } else {
     const stays = seconds === 0;
-    // The same important notice again replaces the open one.
-    const key = stays && text ? `tm-notice:${kind}:${text}` : `tm-notice-${++counter}`;
+    // The same notice again replaces the open one (and restarts its time) instead of stacking a
+    // copy under it.
+    const key = text ? `tm-notice:${kind}:${text}` : `tm-notice-${++counter}`;
     api.open({ key, type: kind, content: stays || action ? body(api, key, content, action, stays) : content, duration: seconds });
   }
   const now = Date.now();

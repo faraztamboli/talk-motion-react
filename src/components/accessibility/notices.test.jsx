@@ -12,6 +12,7 @@ import {
   REPEAT_MS,
   getNoticeHistory,
   getUnreadNotices,
+  markNoticesRead,
   noticeSeconds,
   resetNoticesForTests,
   setNoticePolicy,
@@ -160,7 +161,30 @@ describe("notices with the preferences flag (WP3)", () => {
     expect(first).toMatchObject({ type: "error", text: "Not sent.", count: 2 });
     expect(second).toMatchObject({ type: "success", text: "Saved.", count: 1 });
     expect(getNoticeHistory()).toHaveLength(2);
-    expect(getUnreadNotices()).toBe(3);
+    expect(getUnreadNotices()).toBe(2); // entries not yet seen, not notices shown
+  });
+
+  it("counts a notice repeated after the list was read as new again", () => {
+    showNotice(fakeApi(), "success", "Request sent.");
+    showNotice(fakeApi(), "success", "Request sent.");
+    expect(getUnreadNotices()).toBe(1);
+    markNoticesRead();
+    expect(getUnreadNotices()).toBe(0);
+    showNotice(fakeApi(), "success", "Request sent.");
+    expect(getUnreadNotices()).toBe(1);
+    expect(getNoticeHistory()[0]).toMatchObject({ count: 3 });
+  });
+
+  it("replaces an open notice with the same words instead of stacking a copy (browser check)", () => {
+    const api = fakeApi();
+    showNotice(api, "success", "Request sent to the teacher.");
+    showNotice(api, "success", "Request sent to the teacher.");
+    const keys = () => api.open.mock.calls.map(([cfg]) => cfg.key);
+    expect(keys()[0]).toBe(keys()[1]);
+    expect(api.shown).toHaveLength(1);
+    showNotice(api, "success", "Something else.");
+    expect(keys()[2]).not.toBe(keys()[0]);
+    expect(api.shown).toHaveLength(2);
   });
 });
 
