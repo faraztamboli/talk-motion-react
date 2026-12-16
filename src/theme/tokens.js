@@ -41,7 +41,8 @@ export const COLOR_TOKENS = {
   "status-error-fg": { light: "#b42318", dark: "#f6aea9", "high-contrast": "#ff9b9b" },
   "status-error-bg": { light: "#fdeceb", dark: "#2c1312", "high-contrast": "#000000" },
   // The current place (tab, row) and quiet information tints: always with a second cue too
-  "selected-bg": { light: "#e6efff", dark: "#1c2b4a", "high-contrast": "#000000" },
+  // High contrast: a grey a step off the black surface (it was #000, the same as the surface).
+  "selected-bg": { light: "#e6efff", dark: "#1c2b4a", "high-contrast": "#1f1f1f" },
   // Focus and borders
   "focus-ring": { light: "#0b57d0", dark: "#8ab4f8", "high-contrast": "#ffff00" },
   "border-subtle": { light: "#d7dce3", dark: "#343a46", "high-contrast": "#ffffff" },
@@ -146,6 +147,15 @@ export function antdComponents(theme) {
       groupTitleColor: v("text-muted"),
       itemSelectedBg: v("action-primary-bg"),
       itemSelectedColor: v("action-primary-fg"),
+    },
+    // The chosen option also gets a 2px edge (components.css); the selected tint differs from
+    // the track in every theme (finding P1-3: it was black on near-black in high contrast).
+    Segmented: {
+      itemColor: v("text-secondary"),
+      itemHoverColor: v("text-primary"),
+      itemHoverBg: v("surface-secondary"),
+      itemActiveBg: v("surface-secondary"),
+      itemSelectedBg: v("selected-bg"),
     },
   };
 }
