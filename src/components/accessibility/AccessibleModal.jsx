@@ -15,7 +15,9 @@ import { useTranslation } from "react-i18next";
  *   opening, so typing went nowhere ("Make a course", independent review).
  * - Unsaved information is never lost by accident. Once something was typed or changed in the
  *   dialog (or `dirty` is true), a click outside does nothing, and Escape, the X and Cancel ask
- *   "Discard what you entered?" in a second dialog whose first focus is "Keep editing".
+ *   "Discard what you entered?" in a second dialog whose first focus is "Keep editing". Keep
+ *   editing puts focus back on the field the person was in (antd left it on the dialog box, so
+ *   the next key typed went nowhere: browser check 2026-12-16).
  * - A dialog with nothing typed into it (read-only, or untouched) closes as before: Escape, the X,
  *   Cancel, and a click outside unless `maskClosable` is false.
  *
@@ -64,6 +66,8 @@ export default function AccessibleModal({
   // Set by Discard: the dialog closes once the question has closed and handed focus back, so the
   // dialog then returns focus to the control that opened it (not to a field being hidden).
   const discarded = useRef(null);
+  // The field focus was in when the question opened; Keep editing returns there.
+  const returnTo = useRef(null);
   const unsaved = dirty ?? touched;
   const close = onCancel || onClose;
 
@@ -92,8 +96,11 @@ export default function AccessibleModal({
 
   const requestClose = useCallback(
     (event) => {
-      if (unsaved) setConfirming(true);
-      else close?.(event);
+      if (unsaved) {
+        const active = document.activeElement;
+        returnTo.current = bodyRef.current?.contains(active) ? active : null;
+        setConfirming(true);
+      } else close?.(event);
     },
     [unsaved, close]
   );
@@ -136,7 +143,14 @@ export default function AccessibleModal({
         }}
         onCancel={() => setConfirming(false)}
         afterClose={() => {
-          if (!discarded.current) return;
+          if (!discarded.current) {
+            // Keep editing: back to the field (antd hands focus to the dialog box first).
+            const target = returnTo.current?.isConnected ? returnTo.current : firstField(bodyRef.current);
+            returnTo.current = null;
+            setTimeout(() => target?.focus(), 0);
+            return;
+          }
+          returnTo.current = null;
           const { event } = discarded.current;
           discarded.current = null;
           setTouched(false);

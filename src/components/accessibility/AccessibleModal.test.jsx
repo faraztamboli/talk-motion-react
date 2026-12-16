@@ -101,6 +101,7 @@ describe("AccessibleModal", () => {
     const onClose = vi.fn();
     const { dialog } = await openPage({ onClose });
     const field = screen.getByLabelText("Course name");
+    field.focus();
     fireEvent.change(field, { target: { value: "Signs at work" } });
     escape(dialog);
     expect(onClose).not.toHaveBeenCalled();
@@ -110,6 +111,10 @@ describe("AccessibleModal", () => {
     await waitFor(() => expect(question.closest(".ant-modal-wrap")).toHaveStyle({ display: "none" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(field).toHaveValue("Signs at work");
+    // Focus is back in the field, so the next key typed lands there. jsdom does not reproduce
+    // antd moving focus to the dialog box, so this also passes on the old component; the browser
+    // check (deaf-first-evidence/closure/scripts/dialoglive.mjs) is the evidence for the fix.
+    await waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it("closes after the person chooses Discard, and focus goes back to the opener", async () => {
