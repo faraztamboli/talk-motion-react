@@ -22,7 +22,10 @@ import { useTranslation } from "react-i18next";
  *   Cancel, and a click outside unless `maskClosable` is false.
  *
  * `dirty`: true or false when the screen knows; left out, the dialog notices typing (input and
- * change events inside it) and forgets it when it closes. Contents stay mounted when closed, as
+ * change events inside it) and a choice made in an antd select or date picker (their option lists
+ * are portals, but React passes their clicks up through the dialog; Enter on an open select picks
+ * an option), and forgets it when it closes. A select alone fires no input or change event: the
+ * Move dialog's choice was lost on Escape (independent review, 2026-12-16). Contents stay mounted when closed, as
  * antd's default, unless the screen passes destroyOnClose.
  */
 
@@ -34,6 +37,9 @@ const FIELD = [
   "select:not([disabled])",
   ".ant-select:not(.ant-select-disabled) input",
 ].join(",");
+
+/** Items of antd option lists (rendered in portals); a click on one is a choice made in the dialog. */
+const OPTION = ".ant-select-item-option, .ant-picker-cell, .ant-cascader-menu-item";
 
 /** The field a dialog should start in, or null. */
 export function firstField(root) {
@@ -111,6 +117,16 @@ export default function AccessibleModal({
     setTouched(true);
   }, []);
 
+  // A choice from an antd select, picker or cascader list (clicked, or Enter on an open select).
+  const markChosen = useCallback((event) => {
+    const target = event.target;
+    if (!target?.closest) return;
+    if (event.type === "click" && target.closest(OPTION)) setTouched(true);
+    if (event.type === "keydown" && event.key === "Enter" && target.closest(".ant-select") && target.getAttribute("aria-expanded") === "true") {
+      setTouched(true);
+    }
+  }, []);
+
   return (
     <>
       <Modal
@@ -125,7 +141,7 @@ export default function AccessibleModal({
           afterOpenChange?.(isOpen);
         }}
       >
-        <div ref={bodyRef} className="tm-dialog-body" onInput={markTouched} onChange={markTouched}>
+        <div ref={bodyRef} className="tm-dialog-body" onInput={markTouched} onChange={markTouched} onClick={markChosen} onKeyDown={markChosen}>
           {children}
         </div>
       </Modal>

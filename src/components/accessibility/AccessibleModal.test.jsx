@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Select } from "antd";
 import AccessibleModal, { firstField } from "./AccessibleModal";
 
 const escape = (el) => fireEvent.keyDown(el, { key: "Escape", keyCode: 27 });
@@ -147,5 +148,29 @@ describe("AccessibleModal", () => {
     const again = await screen.findByRole("dialog", { name: "New course" });
     escape(again);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+  it("counts a choice made in a select as unsaved (Move dialog, independent review)", async () => {
+    const onClose = vi.fn();
+    function MovePage() {
+      const [value, setValue] = useState(null);
+      return (
+        <AccessibleModal open title="Move it" onCancel={onClose}>
+          <Select
+            aria-label="Where to"
+            virtual={false}
+            value={value}
+            onChange={setValue}
+            options={[{ value: 1, label: "Week 1" }, { value: 2, label: "Week 2" }]}
+          />
+        </AccessibleModal>
+      );
+    }
+    render(<MovePage />);
+    const dialog = await screen.findByRole("dialog", { name: "Move it" });
+    fireEvent.mouseDown(dialog.querySelector(".ant-select-selector"));
+    fireEvent.click(await screen.findByText("Week 2", { selector: ".ant-select-item-option-content" }));
+    escape(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText("Discard what you entered?")).toBeTruthy();
   });
 });
