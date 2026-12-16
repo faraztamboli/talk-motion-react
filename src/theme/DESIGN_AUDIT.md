@@ -182,7 +182,7 @@ There are 78 in total. Grouped by area:
 | Step | State |
 |---|---|
 | 1. Tokens, antd mapping, undefined variables defined | Done: `tokens.js` (`antdTokens`, `antdComponents`), `index.css` aliases. `PHONE_THEME` still nested; antd merges it with the root theme |
-| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed; the high-contrast media block stays for people whose device asks for it until the theme ships |
+| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed. The "no flash" claim was wrong until 2026-12-16: see section 10. The old `prefers-contrast: high` block never matched any browser and is removed (section 10) |
 | 3. Surfaces read tokens | Done. Part 1: shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. Part 2: the video page's About box, the studio (steps, timeline, playhead, hints, save status), Signs to record, and every antd preset tag and off switch. Classrooms, courses, the library, My videos, folders, My sign models and the store already read correctly through the shared cards and the mapped `--color-*` variables; the browser check confirms it. The flag stays off until the owner releases it |
 | 4. Contrast test | Done: every pair, every theme (`theme.contrast.test.js`); `themeCss.test.js` guards the CSS |
 | 5. Video stages stay dark | Done for the surfaces above (stage, captions and hints untouched) |
@@ -210,9 +210,52 @@ Deliberate light changes, visible with the flag off:
 | Piece | What it does | Tests |
 |---|---|---|
 | `components/accessibility/announcer.js` | Two lasting live regions (polite, assertive), created empty at start-up (`main.jsx`); `announce()` changes their text, clearing it first so a repeat is read again. `announceToScreenReader` now uses it: it used to add a region already holding its text, which screen readers often skip | `announcer.test.js` (9) |
-| `hooks/useMessageApi.js` (41 screens) | A notice stays up for its reading time (4 s, 8 s for errors and warnings, up to 20 s for long sentences; antd pauses it under the pointer), not a fixed 2.5 s. Only text is announced | `useMessageApi.test.jsx` (3; 2 fail on the old hook) |
-| `components/accessibility/AccessibleModal.jsx` | antd's Modal with the defaults every dialog here should have: one close handler, no close on a click outside, contents removed when closed. antd already traps focus, closes on Escape and returns focus; the old wrapper's own trap took the first dialog on the page and added a hidden duplicate title with a fixed id | `AccessibleModal.test.jsx` (3; 2 fail on the old component) |
+| `hooks/useMessageApi.js` (correction 2026-12-16: on #76 only the routed Contact and Dashboard pages used it, not 41 screens; the live screens moved in WP3, #77) | A notice stays up for its reading time (4 s, 8 s for errors and warnings, up to 20 s for long sentences; antd pauses it under the pointer), not a fixed 2.5 s. Only text is announced | `useMessageApi.test.jsx` (3; 2 fail on the old hook) |
+| `components/accessibility/AccessibleModal.jsx` (correction 2026-12-16: imported by no live screen on #76; dialogs are migrated in the closure work, section 10) | antd's Modal with the defaults every dialog here should have: one close handler, no close on a click outside, contents removed when closed. antd already traps focus, closes on Escape and returns focus; the old wrapper's own trap took the first dialog on the page and added a hidden duplicate title with a fixed id | `AccessibleModal.test.jsx` (3; 2 fail on the old component) |
 | `utils/contrastChecker.js` | The one contrast calculation (`utils/accessibility.js` re-exports it); reads 3-digit colours | `contrastChecker.test.js` (4) |
 | `VisualNotification.jsx` | Removed: unused, closed itself after 5 s even for errors, and duplicated the notices above | — |
 
 Not built, on purpose: a shared button, tabs or search component. antd's are used directly and the registry launcher (#70) is the search; a wrapper would add a second way to do the same thing.
+
+## 10. Review corrections (2026-12-16)
+
+The independent review of #76 at a8b132e (`talkmotion-review-evidence/web76-a8b132e/REVIEW.md`) found statements here that were not true. Corrected:
+
+- **"Light keeps the values above" does not mean the light theme is unchanged by the flag.** Each CSS file's dark/high-contrast block leaves that file's light rules alone, which is true. But turning `theme_choice` on also passes the token theme to antd in light, so antd parts change (primary buttons go from 4.10:1 to passing contrast). The flag is not light-neutral.
+- **"No flash" was not true.** With the flag coming from `/me`, every load painted dark (first-paint script), then light (React started with the flag still off), then dark again when `/me` answered: 0.5 to 1.8 s. With a build-wide flag the page was white for about 200 ms because the token CSS was injected by JavaScript. Fixed (finding P1-2):
+  - the token variables are a static stylesheet (`tokens.css`, generated from `tokens.js` by `node scripts/gen-theme-css.mjs`, checked by `themeCss.test.js`), so the build puts them in a `<link>` in `<head>` and the first paint has them;
+  - `tm_theme_resolved` is `{"t": theme, "u": account id or null}`; the first-paint script uses it only for the account whose session is stored on the device (`startupTheme.js`; `startupTheme.test.js` runs the inline script itself);
+  - `ThemeProvider` keeps the theme already on the page while a stored session is being checked or the API cannot be reached, and writes the record only once the user's flags are known;
+  - antd always gets a theme object, so the flags arriving no longer remounts the app.
+- **Shared components:** `useMessageApi` and `AccessibleModal` existed and were tested in isolation, but live screens did not use them (section 9 corrected).
+
+### First paint and a Content-Security-Policy
+
+There is no CSP today. A CSP that blocks inline scripts must allow the first-paint script in `index.html` by its hash, computed from the built file (line endings change the hash, so compute it on the build machine):
+
+```
+node -e "const h=require('fs').readFileSync('dist/index.html','utf8');const s=[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(x=>x.includes('tm_theme_resolved'));console.log(\"'sha256-\"+require('crypto').createHash('sha256').update(s).digest('base64')+\"'\")"
+```
+
+and add the printed value to `script-src`. Any edit to the script changes the hash.
+
+### What changes with the flags off (owner decision D-10, revised 2026-12-16)
+
+D-10 allows narrowly scoped, application-wide accessibility corrections through the shared design system when they improve existing controls, flag or not, and does not allow global overrides that force a theme onto existing pages. Everything below applies to every user in the light theme as soon as #69/#76 merge. Each is one component and one defect; nothing changes layout.
+
+| Change | Where | Before -> after (light) |
+|---|---|---|
+| Off switches: visible edge, dark label | `theme/components.css` (moved from `index.css`) | track 1.8:1, white label -> edge 4.8:1, label 15.7:1 |
+| Status tags (green, orange/gold, red) | `theme/components.css` (moved from `index.css`) | about 3.4:1 -> 4.5:1 or more |
+| Empty-state text | `theme/components.css` (moved from `index.css`) | 1.8:1 -> 7:1 |
+| Segmented controls: chosen option has a 2px edge | `theme/components.css` | background tint only -> tint plus edge (P1-3) |
+| Keyboard focus ring on antd buttons, menu items, segmented options, tabs, collapse headers, pagination, switches, checkboxes, radios | `theme/components.css` | antd's pale 4px tint, 1.6:1 -> 2px focus token, 6.4:1 on white (white ring on the navy sidebar) (P2-4) |
+| Focus in forced colours (Windows contrast themes) on those controls and antd inputs, selects, pickers, sliders | `theme/components.css` | none -> system Highlight outline |
+| Language selector edge | `components/ui/LanguageSelector.css` | 1.32:1 -> 4.8:1 (P3-9) |
+| Contact page intro | `pages/ContactUs.jsx` | `#666` (5.7:1) -> muted text token (7:1) (P2-7) |
+| Skip link, Signs to record rank and tick, studio save status, classes count | as section 8 | as section 8 |
+| Screen-reader announcer: no empty alert on load | `components/accessibility/announcer.js` | one empty alert event per page load -> none (P3-10) |
+| `prefers-contrast: high` block removed | `index.css` | never matched any browser: no visible change |
+| `.converter-btns` edge when the device asks for more contrast | `index.css` | the query used `high` and never matched -> `more` |
+
+Not changed with the flag off: page surfaces, text colours outside the rows above, antd's own token values, the sidebar and header colours.

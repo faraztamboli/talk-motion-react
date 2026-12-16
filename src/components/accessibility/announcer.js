@@ -23,8 +23,11 @@ function region(doc, priority) {
   if (!el) {
     el = doc.createElement("div");
     el.id = ANNOUNCER_IDS[priority];
-    // role=alert interrupts; role=status waits for a pause. aria-live repeats it for older readers.
-    el.setAttribute("role", priority === "assertive" ? "alert" : "status");
+    // aria-live="assertive" interrupts, "polite" waits for a pause. The assertive region has no
+    // role="alert": browsers raise an alert event when such an element is created, even empty,
+    // so every page load announced an empty alert (review finding P3-10). role="status" raises
+    // nothing on creation.
+    if (priority !== "assertive") el.setAttribute("role", "status");
     el.setAttribute("aria-live", priority);
     el.setAttribute("aria-atomic", "true");
     el.className = "sr-only";
