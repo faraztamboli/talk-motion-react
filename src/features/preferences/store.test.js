@@ -96,11 +96,18 @@ function fakeServer() {
   return server;
 }
 
+/** A refresh token whose payload names `user` (the store reads only "sub", never the signature). */
+const jwt = (user) => `${btoa(JSON.stringify({ alg: "none" }))}.${btoa(JSON.stringify({ sub: user, type: "refresh" })).replace(/=+$/, "")}.sig`;
+function storeSession(user) {
+  http.stored = true;
+  localStorage.setItem("tm_refresh_token", jwt(user));
+}
+
 const idle = () => vi.waitFor(() => expect(["saved", "offline", "unavailable", "device"]).toContain(getPreferencesStatus().state));
 
 function signIn(server, user) {
   http.token = `token-${user}`;
-  http.stored = true;
+  storeSession(user);
   server.user = user;
   setAccountUser(user);
 }
@@ -108,6 +115,7 @@ function signIn(server, user) {
 function signOut(server) {
   http.token = null;
   http.stored = false;
+  localStorage.removeItem("tm_refresh_token");
   server.user = null;
   setAccountUser(null);
 }
@@ -286,9 +294,39 @@ describe("outages and connectivity", () => {
       ACCOUNT_KEY,
       JSON.stringify({ user: "ana", base: withChanges(defaultPrefs(), { "accessibility.text_size": "xl" }), stamp: null, saved: true, pending: {} })
     );
-    http.stored = true; // a stored sign-in; the API has not answered (or is down)
+    storeSession("ana"); // a stored sign-in; the API has not answered (or is down)
     resetPreferencesForTests();
     expect(getPreferences().accessibility.text_size).toBe("xl");
+  });
+
+  it("never shows or writes another account's kept copy while a stored sign-in is checked (review S1/S2)", async () => {
+    // Ana signed out with an unsent change, so the device keeps her copy for her next sign-in.
+    const anas = { user: "ana", base: withChanges(defaultPrefs(), {}), stamp: null, saved: true, pending: { "accessibility.text_size": "xl" } };
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(anas));
+    // Ben's sign-in is stored; /me has not answered, or answers 503.
+    storeSession("ben");
+    resetPreferencesForTests();
+    setPreferencesEnabled(true);
+    expect(getPreferences().accessibility.text_size).toBe("m"); // not Ana's xl (S1)
+    setPreference("accessibility.line_spacing", "loose"); // Ben saves on the settings page (S2)
+    expect(getPreferences().accessibility.line_spacing).toBe("loose");
+    expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY))).toEqual(anas); // Ana's copy untouched
+    expect(JSON.parse(localStorage.getItem("tm_prefs")).accessibility.line_spacing).toBe("loose"); // this device's copy
+    // Ben's sign-in ends; Ana signs in on the same device: only her own change reaches her account.
+    signOut(server);
+    server.seed("ana", {});
+    signIn(server, "ana");
+    await vi.waitFor(() => expect(server.doc("ana").accessibility.text_size).toBe("xl"));
+    await idle();
+    expect(server.doc("ana").accessibility.line_spacing).not.toBe("loose");
+  });
+
+  it("uses no kept copy while a stored sign-in without a readable account is checked", () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ user: "ana", base: withChanges(defaultPrefs(), { "accessibility.text_size": "xl" }), stamp: null, saved: true, pending: {} }));
+    http.stored = true;
+    localStorage.setItem("tm_refresh_token", "not-a-jwt");
+    resetPreferencesForTests();
+    expect(getPreferences().accessibility.text_size).toBe("m");
   });
 
   it("keeps the choices on this device when the account does not have preferences (404)", async () => {
@@ -357,7 +395,7 @@ describe("accounts on one device", () => {
       ACCOUNT_KEY,
       JSON.stringify({ user: "ana", base: withChanges(defaultPrefs(), { "accessibility.text_size": "xl" }), stamp: null, saved: true, pending: {} })
     );
-    http.stored = true;
+    storeSession("ben");
     resetPreferencesForTests();
     setPreferencesEnabled(true);
     server.seed("ben", {});

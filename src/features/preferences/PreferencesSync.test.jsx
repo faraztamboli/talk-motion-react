@@ -92,6 +92,8 @@ describe("PreferencesSync", () => {
     http.apiFetch.mockRejectedValue(Object.assign(new Error("Service Unavailable"), { status: 503 }));
     http.token = "t";
     http.stored = true;
+    // Her sign-in is the one stored (the copy is used only for the account the refresh token names).
+    localStorage.setItem("tm_refresh_token", `${btoa("{}")}.${btoa(JSON.stringify({ sub: "ana" })).replace(/=+$/, "")}.sig`);
     const store = makeStore({ preferences: true }, { status: "authenticating", user: null });
     mount(store);
     // While sign-in is checked: her settings already, not a flash of the defaults.
