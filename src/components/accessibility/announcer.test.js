@@ -20,7 +20,9 @@ describe("announcer", () => {
     expect(polite().getAttribute("aria-live")).toBe("polite");
     expect(polite().getAttribute("role")).toBe("status");
     expect(assertive().getAttribute("aria-live")).toBe("assertive");
-    expect(assertive().getAttribute("role")).toBe("alert");
+    // No role="alert" on the empty region: it would raise an empty alert on every page load.
+    expect(assertive().getAttribute("role")).toBeNull();
+    expect(assertive().getAttribute("aria-live")).toBe("assertive");
     ensureAnnouncer();
     expect(document.querySelectorAll(`#${ANNOUNCER_IDS.polite}`)).toHaveLength(1);
   });
