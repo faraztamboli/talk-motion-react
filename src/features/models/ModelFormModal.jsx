@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import PropTypes from "prop-types";
-import { Form, Input, Modal, Radio, Typography } from "antd";
+import { Form, Input, Radio, Typography } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -27,7 +28,7 @@ export default function ModelFormModal({ open, initial, onCancel, onSubmit, subm
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       title={editing ? t("models.form.editTitle", "Edit model") : t("models.form.createTitle", "Create a model")}
       okText={editing ? t("models.form.save", "Save") : t("models.form.create", "Create model")}
@@ -62,7 +63,7 @@ export default function ModelFormModal({ open, initial, onCancel, onSubmit, subm
           </Typography.Text>
         )}
       </Form>
-    </Modal>
+    </AccessibleModal>
   );
 }
 

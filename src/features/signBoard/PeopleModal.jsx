@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, AutoComplete, Avatar, Button, Input, List, Modal, Popconfirm, Select, Space, Typography } from "antd";
+import { Alert, AutoComplete, Avatar, Button, Input, List, Popconfirm, Select, Space, Typography } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { initials } from "./boardLogic";
@@ -56,7 +57,7 @@ export default function PeopleModal({ open, onClose, me }) {
     .map((p) => ({ value: p.username, label: <Person {...p} />, person: p }));
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       footer={<Button onClick={onClose}>{t("common.done", "Done")}</Button>}
@@ -126,7 +127,7 @@ export default function PeopleModal({ open, onClose, me }) {
           </List.Item>
         )}
       />
-    </Modal>
+    </AccessibleModal>
   );
 }
 

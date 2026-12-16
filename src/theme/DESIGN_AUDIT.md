@@ -259,3 +259,25 @@ D-10 allows narrowly scoped, application-wide accessibility corrections through 
 | `.converter-btns` edge when the device asks for more contrast | `index.css` | the query used `high` and never matched -> `more` |
 
 Not changed with the flag off: page surfaces, text colours outside the rows above, antd's own token values, the sidebar and header colours.
+
+## 11. Dialogs on live screens (2026-12-16, review finding P2-6)
+
+The review counted 36 files with dialogs, none using `AccessibleModal`. Every one was read and sorted by what it holds.
+
+**Holds typed or chosen information: moved to `AccessibleModal` (22 files, 27 dialogs).** First focus goes to the first field. Once something is typed or changed, a click outside does nothing, and Escape, the X and Cancel ask "Discard what you entered?" with first focus on "Keep editing". Nothing typed yet: they close as before.
+
+| Workflow | Files |
+|---|---|
+| Teacher: classrooms | `components/ui/CreateClassroomModal`, `NewClassroom`, `UpdateClassroom`, `AddStudentToClass`, `AddTeacherToClass`, `RemoveStudentFromClass`, `RemoveTeacherFromClass`; `features/teach/ClassroomPage` (3 dialogs) |
+| Teacher: courses | `features/teach/CoursesPage` (Make a course, `NameModal`), `features/teach/courseModals` (add videos, share, move), `components/ui/NewCourseModal`, `EditCourseModal`, `AddContentModal` |
+| Creator: videos and folders | `components/ui/NewFolder`, `SaveFolderContent`, `FolderPermissionsModal`; `features/videoSubtitles/captions/CaptionStudio` (2 dialogs) |
+| Sign models | `features/models/ModelFormModal`, `ConceptsTab`, `ConceptVideoModal`, `SettingsTab` |
+| Signs to record (admins) | `features/signBoard/PeopleModal` |
+
+**Read-only: kept on antd `Modal` (4 files).** They hold nothing that can be lost, so Escape, the X and a click outside close them straight away, as before: `features/conversation/components/ShareCodeModal` (join code), `components/ui/RequestClassroomAccess` (student asks to join), `components/ui/DeleteCourseModal`, `components/ui/CopyMoveFolderModal` (a choice made with one click, then a button).
+
+**Confirmations: `Modal.confirm` (9 files, 12 calls).** Yes/no questions with no fields ("Remove this trainer?", "Make this recording public?"): Escape answers "no", which is the safe answer. `features/models/ConceptSamples`, `ConceptsTab` (3), `TrainTab`, `TrainersTab`; `features/store/PurchasesPage`; `features/teach/CourseLessons`, `CoursePage`; `features/videoSubtitles/designer/PublishStep`, `SubtitleDesigner`; `pages/CourseTreeManager` (2).
+
+The 36th file is `AccessibleModal` itself.
+
+Tests: `components/accessibility/AccessibleModal.test.jsx` (the component, 10) and `dialogWorkflows.test.jsx` (7, on the live components: Make a course, Create a model, new folder, the join-code dialog, ask to join). An explicit Cancel button inside a dialog's own footer still closes without asking: the person chose it. Not tested here: a real screen reader announcing the question (needs the owner's Narrator/NVDA session).

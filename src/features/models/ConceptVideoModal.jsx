@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, Button, Input, Modal, Progress, Space, Tabs, Typography, Upload } from "antd";
+import { Alert, Button, Input, Progress, Space, Tabs, Typography, Upload } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { InboxOutlined, VideoCameraOutlined, StopOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -166,7 +167,7 @@ export default function ConceptVideoModal({ open, modelId, concept, onClose }) {
   );
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       title={t("models.video.title", "Reference video for “{{label}}”", { label: concept.label })}
       onCancel={() => (busy ? uploader.cancel() : onClose(false))}
@@ -249,7 +250,7 @@ export default function ConceptVideoModal({ open, modelId, concept, onClose }) {
           </Space>
         </div>
       )}
-    </Modal>
+    </AccessibleModal>
   );
 }
 

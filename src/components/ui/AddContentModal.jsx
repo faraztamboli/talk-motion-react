@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Modal,
   Form,
   Input,
   Button,
@@ -14,6 +13,7 @@ import {
   Spin,
   Alert,
 } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import {
   PlayCircleOutlined,
   RobotOutlined,
@@ -352,7 +352,7 @@ const AddContentModal = (props) => {
         Add Content
       </Button>
 
-      <Modal
+      <AccessibleModal
         open={open}
         title={
           <Space>
@@ -437,7 +437,7 @@ const AddContentModal = (props) => {
             Add to Course
           </Button>
         </div>
-      </Modal>
+      </AccessibleModal>
     </>
   );
 };

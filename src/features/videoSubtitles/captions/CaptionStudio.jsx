@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Modal, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import AccessibleModal from "../../../components/accessibility/AccessibleModal";
 import {
   AudioOutlined,
   CheckCircleFilled,
@@ -284,7 +285,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
   return (
     <div className="tm-cc">
       {contextHolder}
-      <Modal
+      <AccessibleModal
         open={Boolean(mergePrompt)}
         title={t("subtitles.captions.mergeTitle", "You already have captions")}
         onCancel={() => setMergePrompt(null)}
@@ -305,9 +306,9 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
             existing: cues.length,
             count: mergePrompt.incoming.length,
           })}
-      </Modal>
+      </AccessibleModal>
 
-      <Modal
+      <AccessibleModal
         open={Boolean(paste)}
         title={t("subtitles.captions.pasteTitle", "Paste the YouTube transcript")}
         onCancel={() => setPaste(null)}
@@ -333,7 +334,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
           {t("subtitles.captions.pasteCheck", "YouTube's automatic captions can have mistakes. Read them through afterwards.")}
         </Typography.Paragraph>
         {paste?.error && <Alert type="error" showIcon message={paste.error} />}
-      </Modal>
+      </AccessibleModal>
 
       <div className="tm-cc-head">
         <div>

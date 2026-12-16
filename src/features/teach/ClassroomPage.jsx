@@ -9,13 +9,13 @@ import {
   Form,
   Input,
   List,
-  Modal,
   Popconfirm,
   Segmented,
   Skeleton,
   Tag,
   Typography,
 } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import {
   BookOutlined,
   CheckOutlined,
@@ -221,7 +221,7 @@ function AddPeopleModal({ classroom, open, onClose }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       title={t("teach.people.addTitle", "Add people to {{name}}", { name: classroom.name })}
@@ -269,7 +269,7 @@ function AddPeopleModal({ classroom, open, onClose }) {
           </Input.Group>
         </div>
       )}
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -296,7 +296,7 @@ function ShareCourseModal({ classroom, open, onClose }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       title={t("teach.share.title", "Share a course with {{name}}", { name: classroom.name })}
@@ -351,7 +351,7 @@ function ShareCourseModal({ classroom, open, onClose }) {
           )}
         />
       )}
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -529,7 +529,7 @@ function WelcomeVideoModal({ classroom, open, onClose }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       title={t("teach.welcome.pickTitle", "Choose a welcome video")}
@@ -612,7 +612,7 @@ function WelcomeVideoModal({ classroom, open, onClose }) {
           }}
         />
       )}
-    </Modal>
+    </AccessibleModal>
   );
 }
 

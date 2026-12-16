@@ -17,6 +17,7 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { MoreOutlined, PlayCircleOutlined, PlusOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -344,7 +345,7 @@ export default function ConceptsTab() {
 
       <ConceptVideoModal open={Boolean(videoFor)} modelId={modelId} concept={videoFor} onClose={() => setVideoFor(null)} />
 
-      <Modal
+      <AccessibleModal
         open={Boolean(renaming)}
         title={t("models.concepts.renameTitle", "Rename “{{label}}”", { label: renaming?.label })}
         okText={t("models.concepts.renameOk", "Rename")}
@@ -361,7 +362,7 @@ export default function ConceptsTab() {
             <Input autoFocus />
           </Form.Item>
         </Form>
-      </Modal>
+      </AccessibleModal>
     </div>
   );
 }

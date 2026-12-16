@@ -1,7 +1,8 @@
 /** Dialogs used on the course page: add videos, share, move. */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Checkbox, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import { Alert, Button, Checkbox, Empty, Input, List, Popconfirm, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { CheckOutlined, PlayCircleOutlined, SearchOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -58,7 +59,7 @@ export function AddVideosModal({ course, open, onClose }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={() => onClose(0)}
       title={t("teach.addVideos.title", "Add videos to “{{name}}”", { name: course.name })}
@@ -146,7 +147,7 @@ export function AddVideosModal({ course, open, onClose }) {
         />
       )}
       {error && <Alert type="error" showIcon message={error} className="tm-gap-sm" />}
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -186,7 +187,7 @@ export function ShareCourseModal({ course, open, onClose }) {
   const teaching = classrooms?.rows || [];
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       title={t("teach.shareCourse.title", "Share “{{name}}”", { name: course.name })}
@@ -286,7 +287,7 @@ export function ShareCourseModal({ course, open, onClose }) {
           </Button>
         )}
       />
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -321,7 +322,7 @@ export function MoveModal({ item, open, onClose, onMoved }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       onOk={submit}
@@ -349,6 +350,6 @@ export function MoveModal({ item, open, onClose, onMoved }) {
         aria-label={t("teach.move.placeholder", "Choose a course or section")}
       />
       {error && <Alert type="error" showIcon message={error} className="tm-gap-sm" />}
-    </Modal>
+    </AccessibleModal>
   );
 }

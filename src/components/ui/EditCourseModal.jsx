@@ -3,7 +3,6 @@ import {
   Button,
   Form,
   Input,
-  Modal,
   Radio,
   Upload,
   Space,
@@ -11,6 +10,7 @@ import {
   Divider,
   Alert,
 } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import {
   FolderOutlined,
   InboxOutlined,
@@ -143,7 +143,7 @@ const EditCourseModal = (props) => {
         Edit
       </Button>
 
-      <Modal
+      <AccessibleModal
         open={open}
         title={
           <Space>
@@ -344,7 +344,7 @@ const EditCourseModal = (props) => {
             </Space>
           </Form.Item>
         </Form>
-      </Modal>
+      </AccessibleModal>
     </>
   );
 };

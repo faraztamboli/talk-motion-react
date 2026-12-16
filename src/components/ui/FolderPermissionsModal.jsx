@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Modal,
   Button,
   Space,
   Typography,
@@ -15,6 +14,7 @@ import {
   Avatar,
   Popconfirm,
 } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import {
   UserOutlined,
   TeamOutlined,
@@ -340,7 +340,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
         Permissions
       </Button>
 
-      <Modal
+      <AccessibleModal
         open={open}
         title={
           <Space>
@@ -367,7 +367,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
         />
 
         <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
-      </Modal>
+      </AccessibleModal>
     </>
   );
 };
