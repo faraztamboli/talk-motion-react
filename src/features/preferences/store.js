@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { apiFetch, getAccessToken, hasStoredSession } from "../../api/http";
+import { storedAccount } from "../../theme/startupTheme";
 import {
   PREFS_KEY,
   getPath,
@@ -110,13 +111,20 @@ const pendingCount = (acct) => (acct ? Object.keys(acct.pending).length : 0);
 
 /**
  * The account copy in use: the signed-in account's; or, while a stored sign-in is still being
- * checked (or the API is unreachable), the copy kept for that stored sign-in.
+ * checked (or the API is unreachable), the copy kept for that stored sign-in, and only if it is
+ * that account's (the "sub" of the stored refresh token). A copy another account left on this
+ * device is never shown or written then: before this check, B's sign-in being checked showed A's
+ * settings, and a change B saved went into A's unsent changes and reached A's account at A's next
+ * sign-in (independent review of #78, 2026-12-16).
  */
 function activeAccount() {
   if (typeof s.user === "string") return s.account?.user === s.user ? s.account : null;
   if (s.user === undefined && hasStoredSession()) {
-    if (!s.account) s.account = loadAccount();
-    return s.account;
+    const who = storedAccount();
+    const kept = s.account || loadAccount();
+    if (!who || !kept || kept.user !== who) return null;
+    s.account = kept;
+    return kept;
   }
   return null;
 }
