@@ -177,13 +177,13 @@ There are 78 in total. Grouped by area:
    - AAA target in high contrast
 5. **Video stages and caption overlays stay dark in all themes**, with their own tokens (`--tm-video-*`, `--tm-caption-*`).
 
-## 8. Progress (2026-12-13)
+## 8. Progress (2026-12-13, part 2 on 2026-12-15)
 
 | Step | State |
 |---|---|
 | 1. Tokens, antd mapping, undefined variables defined | Done: `tokens.js` (`antdTokens`, `antdComponents`), `index.css` aliases. `PHONE_THEME` still nested; antd merges it with the root theme |
 | 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed; the high-contrast media block stays for people whose device asks for it until the theme ships |
-| 3. Surfaces read tokens | Shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. **Not yet:** classroom, course and video pages beyond shared cards, studio, sign board, store, `videoSubtitles.css`. The flag stays off |
+| 3. Surfaces read tokens | Done. Part 1: shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. Part 2: the video page's About box, the studio (steps, timeline, playhead, hints, save status), Signs to record, and every antd preset tag and off switch. Classrooms, courses, the library, My videos, folders, My sign models and the store already read correctly through the shared cards and the mapped `--color-*` variables; the browser check confirms it. The flag stays off until the owner releases it |
 | 4. Contrast test | Done: every pair, every theme (`theme.contrast.test.js`); `themeCss.test.js` guards the CSS |
 | 5. Video stages stay dark | Done for the surfaces above (stage, captions and hints untouched) |
 
@@ -193,6 +193,26 @@ Browser check: `node e2e/layout/run.mjs themes`, which covers Home, Talk, Transl
 - The check runs in desktop Chrome with device emulation, not on phones.
 - It skips text over pictures and gradients, so the screenshots were looked at too.
 
+Part 2 (2026-12-15): the same check over 24 pages (the 5 above plus My classrooms, a classroom, Find a classroom, join requests, New classroom, My courses, a course, the video library, a video, My videos, Make a video (new and an existing one), folders, Signs to record, My sign models, the store, cart, purchases, Learn signs at home) at 320, 390 and 1440 px in 3 themes. Pass the page list as `THEME_PAGES` and widths as `THEME_WIDTHS` (JSON).
+- First pass over the new pages: 40 low-contrast items in dark and high contrast on the pages that rendered, and the studio editor, sign board and store had not rendered (wrong video, no board data in the mock, store flag off). With those fixed in the check, the sign board added 17 per view.
+- After the fixes: 219 page views, 0 failed, 0 low-contrast items in dark and high contrast. In light, 3 (the classes count, 4.47:1) before the last fix, then 0.
+- The check now blends semi-transparent backgrounds and skips text clipped out of view (an antd switch keeps its other label there). The "1:00" duration badges over thumbnails were false positives before that.
+
 Deliberate light changes, visible with the flag off:
 - the skip link (7:1, was 4.1:1);
-- antd empty-state text (7:1, was 1.8:1).
+- antd empty-state text (7:1, was 1.8:1);
+- antd preset tags in green, orange, gold and red ("Public", "Needs a signer", "You can watch this course") use the status token pairs (was about 3.4:1);
+- off switches get a pale track with a visible edge and dark label (antd's was a 1.8:1 grey track with a white label);
+- small fixes: Signs to record rank numbers (5.8:1, was 3.7:1) and done tick (6.5:1, was 3.0:1), the studio's save status (was 3.2:1), the classes count on Find a classroom (6.2:1, was 4.47:1).
+
+## 9. Shared accessible components (2026-12-15)
+
+| Piece | What it does | Tests |
+|---|---|---|
+| `components/accessibility/announcer.js` | Two lasting live regions (polite, assertive), created empty at start-up (`main.jsx`); `announce()` changes their text, clearing it first so a repeat is read again. `announceToScreenReader` now uses it: it used to add a region already holding its text, which screen readers often skip | `announcer.test.js` (9) |
+| `hooks/useMessageApi.js` (41 screens) | A notice stays up for its reading time (4 s, 8 s for errors and warnings, up to 20 s for long sentences; antd pauses it under the pointer), not a fixed 2.5 s. Only text is announced | `useMessageApi.test.jsx` (3; 2 fail on the old hook) |
+| `components/accessibility/AccessibleModal.jsx` | antd's Modal with the defaults every dialog here should have: one close handler, no close on a click outside, contents removed when closed. antd already traps focus, closes on Escape and returns focus; the old wrapper's own trap took the first dialog on the page and added a hidden duplicate title with a fixed id | `AccessibleModal.test.jsx` (3; 2 fail on the old component) |
+| `utils/contrastChecker.js` | The one contrast calculation (`utils/accessibility.js` re-exports it); reads 3-digit colours | `contrastChecker.test.js` (4) |
+| `VisualNotification.jsx` | Removed: unused, closed itself after 5 s even for errors, and duplicated the notices above | — |
+
+Not built, on purpose: a shared button, tabs or search component. antd's are used directly and the registry launcher (#70) is the search; a wrapper would add a second way to do the same thing.

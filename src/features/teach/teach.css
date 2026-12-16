@@ -63,7 +63,8 @@
   margin-bottom: 16px;
 }
 .tm-teach-muted {
-  color: #6b7280;
+  /* #6b7280 was 4.47:1 on the page background ("3 classes"); the muted token is 6.2:1. */
+  color: var(--tm-text-muted, #555d69);
 }
 .tm-visually-hidden {
   position: absolute !important;

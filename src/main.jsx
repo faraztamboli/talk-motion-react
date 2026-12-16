@@ -7,6 +7,10 @@ import { Provider } from "react-redux";
 import { BrowserRouter } from "react-router-dom";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import "./i18n/config"; // Initialize i18n
+import { ensureAnnouncer } from "./components/accessibility/announcer";
+
+// The screen-reader live regions must exist, empty, before the first announcement.
+ensureAnnouncer();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   //<React.StrictMode>

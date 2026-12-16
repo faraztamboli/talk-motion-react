@@ -12,6 +12,28 @@ const { WebSocketServer } = require("ws");
 
 const PORT = Number(process.argv[2] || 8793);
 const LIBRARY = JSON.parse(fs.readFileSync(new URL("../subtitle-designer/library.json", import.meta.url)));
+// Signs to record (newer than the designer's library): the theme check opens the board.
+LIBRARY["TalkMotionServer.getSignBoardAccess"] = ["self", "sessionid"];
+LIBRARY["TalkMotionServer.getSignBoard"] = ["self", "sessionid"];
+const boardRow = (key, rank, extra = {}) => ({
+  key, label: key.replace(/_/g, " "), words: key.split("_"), kind: key.includes("_") ? "phrase" : "word",
+  letters: key.replace(/_/g, "").length, uses: 12, videos: 2, seconds: 20, rank,
+  examples: [{ recording_id: 400, title: "Showcase lesson 1", text: `Today we talk about the ${key.replace(/_/g, " ")}.` }],
+  status: "todo", by: null, detail: null, mine: false, can_undo: false, versions: [], ...extra,
+});
+const BOARD = {
+  ok: true,
+  me: { username: "signer", role: "expert" },
+  rows: [
+    boardRow("planet", 1, { seconds: 69.7, uses: 43, videos: 3 }),
+    boardRow("water_cycle", 2, { seconds: 30 }),
+    boardRow("soil", 3, { status: "claimed", by: "pat", seconds: 12 }),
+    boardRow("earthworm", 4, { status: "done", by: "pat", detail: "approved:phone", seconds: 40 }),
+    boardRow("squeaks", 5, { status: "skipped", by: "signer", detail: "A name (person, place, show)", mine: true, can_undo: true }),
+  ],
+  summary: { videos: 15, words: 7540, signed_share: 0.506, spelling_seconds: 5280.7, done: 1, saved_seconds: 40, to_do: 3 },
+  people: { pat: { name: "Pat Signer", photo: null }, signer: { name: "Sam", photo: null } },
+};
 
 const room = (id, name, description, studentCount, covers = []) => ({
   id, name, description, is_public: true, owner: "talkmotionteam", role: "teacher", pending: null,
@@ -62,9 +84,13 @@ const H = {
     path: [{ id: Number(folder_id), name: "ASL Foundations" }], sections: [], shares: [],
     lessons: recordings.slice(0, 3).map((r, i) => ({ id: 900 + i, content_id: r.id, type: "recording", title: r.title, description: "", owner: "talkmotionteam", video_id: r.video_id, signed: r.shot_count > 0 })),
   }),
+  "TalkMotionServer.getSignBoardAccess": () => ({ ok: true, role: "expert" }),
+  "TalkMotionServer.getSignBoard": () => BOARD,
   "TalkMotionServer.getVideoRecordingDetails": ({ recording_id }) => {
     const rec = recordings.find((r) => r.id === Number(recording_id)) || recordings[0];
-    return { ok: true, recording: rec, video_id: rec.video_id, access: "public", can_edit: false,
+    // 401 is the signed-in person's own, so the studio opens it for editing (theme check).
+    const own = rec.id === 401;
+    return { ok: true, recording: rec, video_id: rec.video_id, access: own ? "owner" : "public", can_edit: own,
       creator: { username: "talkmotionteam", fullname: "TalkMotion Team", sm_img: null }, shots: [], captions: [], captions_available: true };
   },
 };

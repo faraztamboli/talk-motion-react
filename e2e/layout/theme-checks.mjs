@@ -3,8 +3,9 @@
 // dark and high-contrast themes, at 320-1440 px, and for each one:
 //   - takes a screenshot (theme-<theme>-<page>-<width>.png);
 //   - counts visible text whose colour against the background behind it is under 4.5:1 (3:1 for
-//     large text), walking up to the first element with an opaque background; semi-transparent
-//     text is blended over it and disabled controls are skipped. This is an
+//     large text), walking up to the first element with an opaque background and blending any
+//     semi-transparent backgrounds on the way (a dark badge over a thumbnail) and semi-transparent
+//     text over the result; disabled controls and text clipped out of view are skipped. This is an
 //     approximation: it ignores images and gradients behind text, so read the screenshots too.
 // Simulated in desktop Chrome (device emulation for the phone widths), not real phones.
 // Usage: node theme-checks.mjs <webUrl> <outDir>    (or: node run.mjs themes)
@@ -41,7 +42,8 @@ const WIDTHS = process.env.THEME_WIDTHS ? JSON.parse(process.env.THEME_WIDTHS) :
   [320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900],
 ];
 const THEMES = process.env.THEME_THEMES ? JSON.parse(process.env.THEME_THEMES) : ["light", "dark", "high-contrast"];
-const FLAGS = { conversation_v2: true, theme_choice: true };
+// legacy_models_visible: the store and My sign models are checked too (WP2 part 2).
+const FLAGS = { conversation_v2: true, theme_choice: true, legacy_models_visible: true };
 const ME = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags: FLAGS, orgs: [] };
 
 function apiStub(route) {
@@ -69,14 +71,31 @@ function measure() {
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
   };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const over = (top, under) => ({
+    r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1,
+  });
   const backgroundOf = (el) => {
-    for (let n = el; n; n = n.parentElement) {
+    const layers = []; // semi-transparent backgrounds between the text and the first opaque one
+    let base = null;
+    for (let n = el; n && !base; n = n.parentElement) {
       const s = getComputedStyle(n);
       if (s.backgroundImage && s.backgroundImage !== "none") return null; // picture or gradient: skip
       const c = parse(s.backgroundColor);
-      if (c && c.a >= 0.95) return c;
+      if (c && c.a >= 0.95) base = c;
+      else if (c && c.a > 0) layers.push(c);
     }
-    return parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+    base = base || parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+    return layers.reduceRight((under, top) => over(top, under), base);
+  };
+  // Text scrolled or slid out of a clipping box (an antd switch keeps its other label there).
+  const clipped = (el, r) => {
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (!/hidden|clip/.test(`${s.overflow} ${s.overflowX} ${s.overflowY}`)) continue;
+      const p = n.getBoundingClientRect();
+      if (r.right <= p.left + 1 || r.left >= p.right - 1 || r.bottom <= p.top + 1 || r.top >= p.bottom - 1) return true;
+    }
+    return false;
   };
   const seen = new Set();
   const low = [];
@@ -90,6 +109,7 @@ function measure() {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) continue;
     if (el.closest("video, canvas, .tm-visually-hidden, .sr-only, [aria-hidden=true]")) continue;
+    if (clipped(el, r)) continue;
     // Disabled controls are exempt from contrast minimums (WCAG 1.4.3).
     if (el.closest("[disabled], [aria-disabled=true], .ant-btn-disabled, .ant-select-disabled, .ant-input-disabled")) continue;
     const raw = parse(s.color);

@@ -66,7 +66,7 @@ describe("theme CSS", () => {
     expect(literals).toEqual([]);
   });
 
-  it("has dark and high-contrast rules for the shell and daily-communication screens", () => {
+  it("has dark and high-contrast rules for every page area (DESIGN_AUDIT.md section 4)", () => {
     const themedFiles = files.filter(({ css }) => /data-theme="dark"/.test(css)).map((f) => f.name);
     expect(themedFiles).toEqual(
       expect.arrayContaining([
@@ -75,6 +75,12 @@ describe("theme CSS", () => {
         "features/conversation/conversation.css",
         "features/signInput/signInput.css",
         "features/home/home.css",
+        "features/translator/translator.css",
+        "features/account/auth.css",
+        "features/teach/teach.css",
+        "features/videoSubtitles/videoSubtitles.css",
+        "features/videoSubtitles/studio.css",
+        "features/signBoard/signBoard.css",
       ])
     );
   });

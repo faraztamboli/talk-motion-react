@@ -2,28 +2,16 @@
  * Accessibility Utilities
  * Helper functions for improving accessibility
  */
+import { announce } from "../components/accessibility/announcer";
 
 /**
  * Announce message to screen readers
  * @param {string} message - Message to announce
  * @param {string} priority - 'polite' or 'assertive'
  */
-export const announceToScreenReader = (message, priority = 'polite') => {
-  const announcement = document.createElement('div');
-  announcement.setAttribute('role', 'status');
-  announcement.setAttribute('aria-live', priority);
-  announcement.setAttribute('aria-atomic', 'true');
-  announcement.className = 'sr-only';
-  announcement.textContent = message;
-  document.body.appendChild(announcement);
-  
-  // Remove after announcement
-  setTimeout(() => {
-    if (document.body.contains(announcement)) {
-      document.body.removeChild(announcement);
-    }
-  }, 1000);
-};
+// A region added already holding its text is often not read at all, so this now writes into the
+// app's two lasting live regions (components/accessibility/announcer.js).
+export const announceToScreenReader = (message, priority = 'polite') => announce(message, priority);
 
 /**
  * Trap focus within an element (for modals)
@@ -152,54 +140,6 @@ export const getAccessibleName = (element) => {
   return '';
 };
 
-/**
- * Check color contrast ratio
- * @param {string} color1 - First color (hex)
- * @param {string} color2 - Second color (hex)
- */
-export const getContrastRatio = (color1, color2) => {
-  const getLuminance = (hex) => {
-    const rgb = hexToRgb(hex);
-    const [r, g, b] = [rgb.r, rgb.g, rgb.b].map(val => {
-      val = val / 255;
-      return val <= 0.03928 
-        ? val / 12.92 
-        : Math.pow((val + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  
-  const hexToRgb = (hex) => {
-    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    return result ? {
-      r: parseInt(result[1], 16),
-      g: parseInt(result[2], 16),
-      b: parseInt(result[3], 16)
-    } : null;
-  };
-  
-  const lum1 = getLuminance(color1);
-  const lum2 = getLuminance(color2);
-  const lighter = Math.max(lum1, lum2);
-  const darker = Math.min(lum1, lum2);
-  
-  return (lighter + 0.05) / (darker + 0.05);
-};
-
-/**
- * Check if contrast meets WCAG standards
- * @param {string} foreground - Foreground color
- * @param {string} background - Background color
- * @param {string} level - 'AA' or 'AAA'
- * @param {boolean} largeText - Is text large (18px+ or 14px+ bold)
- */
-export const meetsContrastStandard = (foreground, background, level = 'AA', largeText = false) => {
-  const ratio = getContrastRatio(foreground, background);
-  
-  if (largeText) {
-    return level === 'AA' ? ratio >= 3 : ratio >= 4.5;
-  }
-  
-  return level === 'AA' ? ratio >= 4.5 : ratio >= 7;
-};
+// One contrast calculation for the app (also used by src/theme/theme.contrast.test.js).
+export { getContrastRatio, meetsContrastStandard } from "./contrastChecker";
 

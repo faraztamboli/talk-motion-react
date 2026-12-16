@@ -786,6 +786,11 @@
   margin: 0 0 8px;
   font-size: 16px;
 }
+/* Dark and high contrast (src/theme, flag theme_choice): the video stage stays black. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-viewer-about {
+  background: var(--tm-surface-primary);
+  border-color: var(--tm-border-subtle);
+}
 .tm-viewer-more {
   margin-top: 28px;
 }
