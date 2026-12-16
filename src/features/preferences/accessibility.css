@@ -114,6 +114,7 @@
   left: 50%;
   bottom: 10%;
   transform: translateX(-50%);
+  z-index: 1; /* above the signer box, so the sample caption is never hidden */
   max-width: 90%;
   padding: 2px 6px;
   text-align: center;
