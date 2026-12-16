@@ -322,6 +322,21 @@ export const FEATURES = [
     intents: ["change my password", "edit my profile", "my account"],
   },
   {
+    // Review finding P3-12: the theme choice (WP2, #69/#76) had no entry, so search could not
+    // find it. It is listed only while theme_choice is on, like the switch itself.
+    id: "screen-colours",
+    name: "Screen colours",
+    description: "Light, dark or high contrast, or follow your device.",
+    hint: "Open the menu under your name and choose Screen colours. On a phone it is in More.",
+    route: "/me",
+    destination: "me",
+    icon: "colours",
+    kind: "setting",
+    flag: "theme_choice",
+    synonyms: ["dark mode", "dark", "night mode", "light mode", "high contrast", "contrast", "colours", "colors", "theme"],
+    intents: ["turn on dark mode", "make the screen dark", "change the colours", "change the colors", "more contrast"],
+  },
+  {
     id: "models",
     name: "My sign models",
     description: "Record signs and train your own sign model.",
