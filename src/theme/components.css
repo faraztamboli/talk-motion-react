@@ -21,6 +21,9 @@
  *   6. Forced colours (Windows contrast themes): the same controls and antd inputs and selects
  *      show focus with a system-colour outline (antd draws focus with box-shadow, which forced
  *      colours removes).
+ *   7. Danger buttons ("Discard", "Delete"): antd's red is 3.27:1 against white whichever way
+ *      round (2.56:1 on hover); with the themes on, antd put white text on the pale error token.
+ *      They use the error token pair instead (light 5.8:1 filled, 6.6:1 outlined).
  * Rules under :root[data-theme="dark" | "high-contrast"] apply only with theme_choice on.
  */
 
@@ -148,6 +151,29 @@
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: var(--tm-action-secondary-fg);
   font-weight: 600;
+}
+
+/* 7. Danger buttons. Filled: error colour behind, the error tint as text (a tested token pair, in
+   every theme). Outlined, text and link: error colour as text. Hover keeps the same colours and
+   adds an underline, so it never drops under 4.5:1. */
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled),
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled):hover,
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled):active {
+  background: var(--tm-status-error-fg);
+  border-color: var(--tm-status-error-fg);
+  color: var(--tm-status-error-bg);
+}
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled),
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):hover,
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):active {
+  color: var(--tm-status-error-fg);
+}
+.ant-btn.ant-btn-dangerous.ant-btn-default:not(:disabled),
+.ant-btn.ant-btn-dangerous.ant-btn-default:not(:disabled):hover {
+  border-color: var(--tm-status-error-fg);
+}
+.ant-btn.ant-btn-dangerous:not(:disabled):hover {
+  text-decoration: underline;
 }
 
 /* 6. Forced colours: system colours only; an outline survives where box-shadow does not. */
