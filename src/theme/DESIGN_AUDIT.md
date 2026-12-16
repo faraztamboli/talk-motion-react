@@ -249,8 +249,11 @@ D-10 allows narrowly scoped, application-wide accessibility corrections through 
 | Status tags (green, orange/gold, red) | `theme/components.css` (moved from `index.css`) | about 3.4:1 -> 4.5:1 or more |
 | Empty-state text | `theme/components.css` (moved from `index.css`) | 1.8:1 -> 7:1 |
 | Segmented controls: chosen option has a 2px edge | `theme/components.css` | background tint only -> tint plus edge (P1-3) |
-| Keyboard focus ring on antd buttons, menu items, segmented options, tabs, collapse headers, pagination, switches, checkboxes, radios | `theme/components.css` | antd's pale 4px tint, 1.6:1 -> 2px focus token, 6.4:1 on white (white ring on the navy sidebar) (P2-4) |
+| Keyboard focus ring on antd buttons, menus and menu items, segmented options, tabs, collapse headers, pagination, switches, checkboxes, radios, radio buttons, breadcrumb links, dialog close buttons, slider handles | `theme/components.css` | antd's pale 4px tint, 1.6:1 -> 2px focus token, 6.4:1 on white (white ring on the navy sidebar) (P2-4) |
+| Keyboard focus ring on text boxes, selects, number boxes and date pickers (on the visible box) | `theme/components.css` | border colour plus a 1.1:1 glow -> 2px focus token outside the box |
+| Home task cards, Translator transcript: focus ring colour | `features/home/home.css`, `features/translator/translator.css` | the card's own accent (1.9:1 on some cards), fixed #0b57d0 -> focus token (same colour in light) |
 | Focus in forced colours (Windows contrast themes) on those controls and antd inputs, selects, pickers, sliders | `theme/components.css` | none -> system Highlight outline |
+| Studio record bar below 860 px: the record button takes its own row | `features/videoSubtitles/studio.css` | 768-830 px with the sidebar scrolled sideways (782 px of content) -> fits; the only layout change in this list |
 | Language selector edge | `components/ui/LanguageSelector.css` | 1.32:1 -> 4.8:1 (P3-9) |
 | Contact page intro | `pages/ContactUs.jsx` | `#666` (5.7:1) -> muted text token (7:1) (P2-7) |
 | Skip link, Signs to record rank and tick, studio save status, classes count | as section 8 | as section 8 |
@@ -258,4 +261,8 @@ D-10 allows narrowly scoped, application-wide accessibility corrections through 
 | `prefers-contrast: high` block removed | `index.css` | never matched any browser: no visible change |
 | `.converter-btns` edge when the device asks for more contrast | `index.css` | the query used `high` and never matched -> `more` |
 
-Not changed with the flag off: page surfaces, text colours outside the rows above, antd's own token values, the sidebar and header colours.
+Not changed with the flag off: page surfaces, text colours outside the rows above, antd's own token values, the sidebar and header colours. "Nothing changes layout" above has one exception: the studio record bar row.
+
+**Specificity.** antd 5 injects its styles after ours and some of its rules are four or five classes deep (a focused select's box gets `outline: 0`; a collapse header `outline: none`). The shared rules repeat a class where needed to win. A page's own focus rule that must win over the shared one repeats classes too (the white ring on dark classroom banners, `teach.css`).
+
+**Browser re-check, 2026-12-16** (headless Chrome, build of the fixed tree, phones emulated; `deaf-first-evidence/closure/out-fix/fixcheck2.json`): 6 pages (Home, a course, Translate, account, Signs to record, models) x 4 settings (flag off, light, dark, high contrast) x 390 and 1440 px, 40 Tab stops each: 1836 focused stops, none with a ring under 3:1 against what is behind it, none without a ring. Forced colours (emulated), flag off and on: 288 stops, all with an outline. Studio at 641 to 1440 px: no sideways scroll.
