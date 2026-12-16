@@ -59,7 +59,7 @@ export function ForgotPasswordPage() {
         footer={<BackToLogin />}
       >
         <div className="tm-auth__done">
-          <MailOutlined className="tm-auth__done-icon" style={{ color: "#1677ff" }} aria-hidden="true" />
+          <MailOutlined className="tm-auth__done-icon" style={{ color: "var(--tm-action-secondary-fg)" }} aria-hidden="true" />
           <p className="tm-auth__lead">
             {t("auth.forgot.sentText", "We sent a link to reset your password. Open it on this device. It can take a few minutes, so check your spam folder too.")}
           </p>

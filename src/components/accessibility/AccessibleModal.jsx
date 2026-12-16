@@ -1,33 +1,159 @@
-import React from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Modal } from "antd";
+import { useTranslation } from "react-i18next";
 
 /**
- * A dialog (Deaf-first WP2, shared accessible components).
+ * A dialog (Deaf-first WP2, shared accessible components; closure work 2026-12-16).
  *
- * antd's Modal already does the hard parts: role="dialog" named by its title, focus moved into
- * the dialog and kept there while it is open, Escape to close, and focus returned to the control
- * that opened it. This wrapper only fixes the defaults every dialog here should have:
- * - one close handler for Escape, the X and Cancel (onClose), unless onCancel is given;
- * - closing on a click outside is off, so a stray tap does not lose what was typed;
- * - the contents are removed when closed, so a screen reader cannot reach a hidden dialog.
+ * antd's Modal already gives role="dialog" named by its title, keeps focus inside while open
+ * (nested dialogs included), closes on Escape and returns focus to the control that opened it.
+ * This wrapper adds what a dialog that holds typed information needs:
  *
- * The earlier version added its own focus trap on the first `.ant-modal-content` in the page
- * (the wrong dialog when two are open) and a hidden duplicate title with a fixed id.
+ * - First focus on the first field (an element with autoFocus or data-autofocus, else the first
+ *   text field, select or checkbox), not on the dialog box: antd moves focus to the box after
+ *   opening, so typing went nowhere ("Make a course", independent review).
+ * - Unsaved information is never lost by accident. Once something was typed or changed in the
+ *   dialog (or `dirty` is true), a click outside does nothing, and Escape, the X and Cancel ask
+ *   "Discard what you entered?" in a second dialog whose first focus is "Keep editing".
+ * - A dialog with nothing typed into it (read-only, or untouched) closes as before: Escape, the X,
+ *   Cancel, and a click outside unless `maskClosable` is false.
+ *
+ * `dirty`: true or false when the screen knows; left out, the dialog notices typing (input and
+ * change events inside it) and forgets it when it closes. Contents stay mounted when closed, as
+ * antd's default, unless the screen passes destroyOnClose.
  */
-export default function AccessibleModal({ open, onClose, onCancel, onOk, title, children, ...props }) {
+
+const FIELD = [
+  "[data-autofocus]",
+  "[autofocus]",
+  "input:not([type=hidden]):not([disabled]):not([readonly])",
+  "textarea:not([disabled]):not([readonly])",
+  "select:not([disabled])",
+  ".ant-select:not(.ant-select-disabled) input",
+].join(",");
+
+/** The field a dialog should start in, or null. */
+export function firstField(root) {
+  if (!root) return null;
+  for (const selector of ["[data-autofocus]", "[autofocus]"]) {
+    const el = root.querySelector(selector);
+    if (el) return el;
+  }
+  return root.querySelector(FIELD);
+}
+
+export default function AccessibleModal({
+  open,
+  onClose,
+  onCancel,
+  onOk,
+  title,
+  children,
+  dirty,
+  maskClosable = true,
+  discardTitle,
+  discardText,
+  afterOpenChange,
+  ...props
+}) {
+  const { t } = useTranslation();
+  const bodyRef = useRef(null);
+  const [touched, setTouched] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  // Set by Discard: the dialog closes once the question has closed and handed focus back, so the
+  // dialog then returns focus to the control that opened it (not to a field being hidden).
+  const discarded = useRef(null);
+  const unsaved = dirty ?? touched;
+  const close = onCancel || onClose;
+
+  // Forget typing when the dialog closes, so the next opening starts clean.
+  useEffect(() => {
+    if (!open) {
+      setTouched(false);
+      setConfirming(false);
+    }
+  }, [open]);
+
+  const focusFirstField = useCallback(() => {
+    const root = bodyRef.current;
+    if (!root) return;
+    // Leave focus alone if it is already in a field of this dialog.
+    if (root.contains(document.activeElement) && document.activeElement.matches?.(FIELD)) return;
+    firstField(root)?.focus();
+  }, []);
+
+  // antd focuses the dialog box when it opens; move on to the first field just after.
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = setTimeout(focusFirstField, 0);
+    return () => clearTimeout(timer);
+  }, [open, focusFirstField]);
+
+  const requestClose = useCallback(
+    (event) => {
+      if (unsaved) setConfirming(true);
+      else close?.(event);
+    },
+    [unsaved, close]
+  );
+
+  const markTouched = useCallback((event) => {
+    // Typing in the discard question itself does not count; neither does a read-only field.
+    if (event.target?.readOnly) return;
+    setTouched(true);
+  }, []);
+
   return (
-    <Modal
-      maskClosable={false}
-      destroyOnClose
-      {...props}
-      open={open}
-      title={title}
-      onCancel={onCancel || onClose}
-      onOk={onOk}
-    >
-      {children}
-    </Modal>
+    <>
+      <Modal
+        {...props}
+        open={open}
+        title={title}
+        maskClosable={maskClosable && !unsaved}
+        onCancel={requestClose}
+        onOk={onOk}
+        afterOpenChange={(isOpen) => {
+          if (isOpen) focusFirstField();
+          afterOpenChange?.(isOpen);
+        }}
+      >
+        <div ref={bodyRef} className="tm-dialog-body" onInput={markTouched} onChange={markTouched}>
+          {children}
+        </div>
+      </Modal>
+      <Modal
+        open={open && confirming}
+        title={discardTitle || t("dialog.discardTitle", "Discard what you entered?")}
+        okText={t("dialog.discard", "Discard")}
+        okButtonProps={{ danger: true }}
+        cancelText={t("dialog.keepEditing", "Keep editing")}
+        cancelButtonProps={{ autoFocus: true, "data-autofocus": true }}
+        maskClosable={false}
+        onOk={(event) => {
+          discarded.current = { event };
+          setConfirming(false);
+        }}
+        onCancel={() => setConfirming(false)}
+        afterClose={() => {
+          if (!discarded.current) return;
+          const { event } = discarded.current;
+          discarded.current = null;
+          setTouched(false);
+          close?.(event);
+        }}
+        afterOpenChange={(isOpen) => {
+          // Start on the safe choice.
+          if (isOpen) document.querySelector(".tm-dialog-discard [data-autofocus]")?.focus();
+        }}
+        wrapClassName="tm-dialog-discard"
+        width={420}
+      >
+        <p style={{ margin: 0 }}>
+          {discardText || t("dialog.discardText", "What you typed or changed in this window has not been saved.")}
+        </p>
+      </Modal>
+    </>
   );
 }
 
@@ -38,4 +164,9 @@ AccessibleModal.propTypes = {
   onOk: PropTypes.func,
   title: PropTypes.node,
   children: PropTypes.node,
+  dirty: PropTypes.bool,
+  maskClosable: PropTypes.bool,
+  discardTitle: PropTypes.node,
+  discardText: PropTypes.node,
+  afterOpenChange: PropTypes.func,
 };

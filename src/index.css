@@ -2492,6 +2492,17 @@ html[dir="rtl"] .ant-layout-footer {
 /* antd switches, status tags and empty-state text: shared component styles in
    src/theme/components.css (owner decision D-10). */
 
+/* The "page not found" page (pages/Errors/404Error.jsx): its own surface and text colours. */
+.tm-notfound {
+  background: var(--tm-bg-app);
+}
+.tm-notfound .ant-result-title {
+  color: var(--tm-text-primary);
+}
+.tm-notfound .ant-result-subtitle {
+  color: var(--tm-text-secondary);
+}
+
 /* ---------- Dark and high contrast: shell (src/theme, flag theme_choice) ---------- */
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items a {

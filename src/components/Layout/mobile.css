@@ -95,6 +95,11 @@ body.tm-has-tabbar #main-content {
 body.tm-has-tabbar {
   --tm-bottom-space: calc(var(--tm-tabbar-h) + env(safe-area-inset-bottom));
 }
+/* Keyboard focus is never hidden under the bar: when Tab moves to something behind it, the page
+   scrolls it clear (17-20 items per page were hidden at 390 px, independent review). */
+html:has(body.tm-has-tabbar) {
+  scroll-padding-bottom: calc(var(--tm-tabbar-h, 64px) + env(safe-area-inset-bottom) + 8px);
+}
 /* Floating buttons sit above the bar. */
 body.tm-has-tabbar .ant-float-btn-group,
 body.tm-has-tabbar .ant-float-btn {
