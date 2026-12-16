@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AppstoreOutlined,
+  BgColorsOutlined,
   BookOutlined,
   CameraOutlined,
   CommentOutlined,
@@ -44,6 +45,7 @@ const ICONS = {
   accessibility: <AccessibilityIcon />,
   message: <MessageOutlined />,
   fontSize: <FontSizeOutlined />,
+  colours: <BgColorsOutlined />,
   interpreter: <CustomerServiceOutlined />,
   sound: <SoundOutlined />,
   phrases: <CommentOutlined />,

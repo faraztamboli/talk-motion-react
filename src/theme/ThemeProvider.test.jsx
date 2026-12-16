@@ -5,6 +5,19 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import ThemeProvider, { RESOLVED_KEY, THEME_KEY, readingTokens, resolveTheme, useTheme } from "./ThemeProvider";
 import { getPreferences, resetPreferencesForTests, setPreference, setPreferencesEnabled } from "../features/preferences/store";
+import flagsReducer, { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
+import apiAuthReducer, {
+  apiAuthFailed,
+  apiAuthStarted,
+  apiAuthSucceeded,
+  apiAuthUnavailable,
+} from "../app/features/apiAuthSlice";
+
+const b64url = (obj) => btoa(JSON.stringify(obj)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const jwtFor = (sub) => `${b64url({ alg: "HS256" })}.${b64url({ sub, type: "refresh" })}.sig`;
+const ALICE = "6f1f7d3c-0000-4000-8000-00000000a11c";
+const BOB = "6f1f7d3c-0000-4000-8000-000000000b0b";
+const saved = () => JSON.parse(localStorage.getItem(RESOLVED_KEY) || "null");
 
 function storeWith(flags) {
   return configureStore({ reducer: { flags: () => ({ values: flags }) } });
@@ -26,6 +39,9 @@ function Probe() {
       <span data-testid="state">{`${choice}|${theme}|${available}`}</span>
       <button type="button" onClick={() => setChoice("high-contrast")}>
         contrast
+      </button>
+      <button type="button" onClick={() => setChoice("system")}>
+        reset
       </button>
     </div>
   );
@@ -64,7 +80,6 @@ describe("themes", () => {
     expect(screen.getByTestId("state")).toHaveTextContent("dark|light|false");
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem(RESOLVED_KEY)).toBeNull(); // nothing for the first-paint script to restore
-    expect(document.getElementById("tm-theme-tokens")).not.toBeNull();
   });
 
   it("follow the device when the person chose System", () => {
@@ -72,7 +87,7 @@ describe("themes", () => {
     renderTheme({ theme_choice: true });
     expect(screen.getByTestId("state")).toHaveTextContent("system|dark|true");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem(RESOLVED_KEY)).toBe("dark");
+    expect(saved()).toEqual({ t: "dark", u: null });
   });
 
   it("prefer high contrast over dark when the device asks for more contrast", () => {
@@ -85,8 +100,172 @@ describe("themes", () => {
     renderTheme({ theme_choice: true });
     act(() => screen.getByRole("button", { name: "contrast" }).click());
     expect(localStorage.getItem(THEME_KEY)).toBe("high-contrast");
-    expect(localStorage.getItem(RESOLVED_KEY)).toBe("high-contrast");
+    expect(saved()).toEqual({ t: "high-contrast", u: null });
     expect(document.documentElement.dataset.theme).toBe("high-contrast");
+  });
+});
+
+/**
+ * Start-up and sessions (finding P1-2): the real flags and apiAuth slices, driven the way
+ * useApiAuth drives them. Every data-theme the page gets is recorded, so a flash shows up as a
+ * "light" between two "dark"s.
+ */
+describe("themes while signing in and out", () => {
+  const original = window.matchMedia;
+  let painted;
+  let observer;
+
+  beforeEach(() => {
+    mockMedia();
+    painted = [];
+    observer = new MutationObserver(() => painted.push(document.documentElement.dataset.theme));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  afterEach(() => {
+    observer.disconnect();
+    window.matchMedia = original;
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+
+  // What index.html does before the app starts.
+  const firstPaint = (theme) => (document.documentElement.dataset.theme = theme);
+  const realStore = () => configureStore({ reducer: { flags: flagsReducer, apiAuth: apiAuthReducer } });
+
+  let mounts = 0;
+  function Counter() {
+    React.useEffect(() => {
+      mounts += 1;
+    }, []);
+    return <Probe />;
+  }
+
+  function start(store) {
+    mounts = 0;
+    render(
+      <Provider store={store}>
+        <ThemeProvider direction="ltr">
+          <Counter />
+        </ThemeProvider>
+      </Provider>
+    );
+    return store;
+  }
+
+  const signedIn = (store, id, flags) => {
+    act(() => {
+      store.dispatch(setServerFlags(flags));
+      store.dispatch(apiAuthSucceeded({ id, username: id }));
+    });
+  };
+
+  function aliceDarkOnThisDevice() {
+    localStorage.setItem("tm_refresh_token", jwtFor(ALICE));
+    localStorage.setItem(THEME_KEY, "dark");
+    localStorage.setItem(RESOLVED_KEY, JSON.stringify({ t: "dark", u: ALICE }));
+    firstPaint("dark");
+    painted = [];
+  }
+
+  it("keep the first-paint theme while a slow sign-in check runs: no dark, light, dark", () => {
+    aliceDarkOnThisDevice();
+    const store = start(realStore());
+    expect(store.getState().apiAuth.status).toBe("authenticating");
+    expect(screen.getByTestId("state")).toHaveTextContent("dark|dark|false");
+    expect(saved()).toEqual({ t: "dark", u: ALICE }); // not overwritten before the flags are known
+    signedIn(store, ALICE, { theme_choice: true });
+    expect(screen.getByTestId("state")).toHaveTextContent("dark|dark|true");
+    expect(painted.every((t) => t === "dark")).toBe(true);
+    expect(saved()).toEqual({ t: "dark", u: ALICE });
+  });
+
+  it("keep the theme when the API cannot be reached (failed), and do not rewrite the record", () => {
+    aliceDarkOnThisDevice();
+    const store = start(realStore());
+    act(() => store.dispatch(apiAuthFailed("offline")));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(painted).not.toContain("light");
+    expect(saved()).toEqual({ t: "dark", u: ALICE });
+  });
+
+  it("go to light when the stored session turns out to be expired (401): the record is removed", () => {
+    aliceDarkOnThisDevice();
+    const store = start(realStore());
+    act(() => {
+      localStorage.removeItem("tm_refresh_token");
+      store.dispatch(clearServerFlags());
+      store.dispatch(apiAuthUnavailable());
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(saved()).toBeNull();
+  });
+
+  it("go to light on sign-out when the build has the flag off", () => {
+    aliceDarkOnThisDevice();
+    const store = start(realStore());
+    signedIn(store, ALICE, { theme_choice: true });
+    act(() => {
+      localStorage.removeItem("tm_refresh_token");
+      store.dispatch(clearServerFlags());
+      store.dispatch(apiAuthUnavailable());
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(saved()).toBeNull();
+  });
+
+  it("never paint one account's theme for another account signing in on the same device", () => {
+    localStorage.setItem(RESOLVED_KEY, JSON.stringify({ t: "dark", u: ALICE }));
+    localStorage.setItem("tm_refresh_token", jwtFor(BOB));
+    firstPaint("light"); // index.html: the record is Alice's, the session is Bob's
+    painted = [];
+    const store = start(realStore());
+    expect(document.documentElement.dataset.theme).toBe("light");
+    signedIn(store, BOB, { theme_choice: false });
+    expect(painted).not.toContain("dark");
+    expect(saved()).toBeNull(); // Bob has no themes: Alice's record is gone
+  });
+
+  it("switch accounts in one visit: the record follows the account now signed in", () => {
+    localStorage.setItem("tm_refresh_token", jwtFor(ALICE));
+    localStorage.setItem(THEME_KEY, "high-contrast");
+    const store = start(realStore());
+    signedIn(store, ALICE, { theme_choice: true });
+    expect(saved()).toEqual({ t: "high-contrast", u: ALICE });
+    act(() => {
+      localStorage.removeItem("tm_refresh_token");
+      store.dispatch(clearServerFlags());
+      store.dispatch(apiAuthUnavailable());
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    act(() => {
+      localStorage.setItem("tm_refresh_token", jwtFor(BOB));
+      store.dispatch(apiAuthStarted());
+    });
+    expect(document.documentElement.dataset.theme).toBe("light"); // held, not Alice's
+    signedIn(store, BOB, { theme_choice: true });
+    expect(saved()).toEqual({ t: "high-contrast", u: BOB }); // the device's choice, now recorded for Bob
+  });
+
+  it("go back to the device's theme after a reset to System, and record that for the next visit", () => {
+    mockMedia({ "(prefers-color-scheme: dark)": true });
+    localStorage.setItem("tm_refresh_token", jwtFor(ALICE));
+    localStorage.setItem(THEME_KEY, "high-contrast");
+    const store = start(realStore());
+    signedIn(store, ALICE, { theme_choice: true });
+    expect(document.documentElement.dataset.theme).toBe("high-contrast");
+    act(() => screen.getByRole("button", { name: "reset" }).click());
+    expect(localStorage.getItem(THEME_KEY)).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(saved()).toEqual({ t: "dark", u: ALICE });
+  });
+
+  it("never remount the app when the flags arrive (antd always has a theme object)", () => {
+    aliceDarkOnThisDevice();
+    const store = start(realStore());
+    signedIn(store, ALICE, { theme_choice: true });
+    act(() => store.dispatch(clearServerFlags()));
+    act(() => store.dispatch(setServerFlags({ theme_choice: false })));
+    expect(mounts).toBe(1);
   });
 });
 
@@ -169,5 +348,20 @@ describe("themes and reading settings from saved preferences (WP3)", () => {
   it("give antd the reading sizes only when they differ from the defaults", () => {
     expect(readingTokens({ text_size: "m", line_spacing: "normal", reduced_motion: "system" })).toEqual({});
     expect(readingTokens({ text_size: "xl", line_spacing: "normal", reduced_motion: "on" })).toEqual({ fontSize: 18, motion: false });
+  });
+});
+
+describe("antd text follows the page's text size (WP3, review: antd ignored the browser font size)", () => {
+  it("scales antd's 14 px base with the root font size, which holds the setting and the browser size", () => {
+    // Browser at 16 px, text size Large (x1.15): root 18.4 px -> antd 16 px.
+    expect(readingTokens({ text_size: "l" }, 18.4).fontSize).toBe(16);
+    // Browser set to 24 px, text size Medium: root 24 px -> antd 21 px.
+    expect(readingTokens({ text_size: "m" }, 24).fontSize).toBe(21);
+    // Browser at 32 px and text size Extra large (x1.3): root 41.6 px -> antd 36 px.
+    expect(readingTokens({ text_size: "xl" }, 41.6).fontSize).toBe(36);
+    // Default everything: no token change.
+    expect(readingTokens({ text_size: "m" }, 16)).toEqual({});
+    // Root size unknown (tests): the fixed sizes.
+    expect(readingTokens({ text_size: "xl" }).fontSize).toBe(18);
   });
 });

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DESTINATIONS, FEATURES, availableFeatures } from "./features";
 import { normalize, searchFeatures } from "./match";
 
-const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true };
+const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true, theme_choice: true };
 const routes = readFileSync(join(__dirname, "..", "..", "routes", "AppRoutes.jsx"), "utf8");
 
 function routeExists(route) {
@@ -117,6 +117,13 @@ describe("launcher search", () => {
     expect(a).toEqual(b);
     expect(searchFeatures("   ", ALL_ON)).toEqual([]);
     expect(searchFeatures("zzzz qqqq", ALL_ON)).toEqual([]);
+  });
+
+  it("finds Screen colours for dark mode only while themes are released (P3-12)", () => {
+    expect(searchFeatures("dark mode", ALL_ON)[0].feature.id).toBe("screen-colours");
+    expect(searchFeatures("turn on dark mode", ALL_ON)[0].feature.id).toBe("screen-colours");
+    const off = { ...ALL_ON, theme_choice: false };
+    expect(searchFeatures("dark mode", off).map((r) => r.feature.id)).not.toContain("screen-colours");
   });
 
   it("normalizes punctuation and apostrophes", () => {

@@ -17,9 +17,12 @@
   box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1);
 }
 
+/* The control's edge uses the control-border token: 3:1 or more in every theme (it was 1.32:1
+   in light and 1.51:1 in dark, review finding P3-9). Changes the light look with flags off too:
+   a darker grey edge (D-10 shared design-system correction). */
 .language-selector .ant-select-selector {
   border-radius: var(--radius-md) !important;
-  border: 1px solid var(--color-neutral-300) !important;
+  border: 1px solid var(--tm-control-border) !important;
   transition: all var(--transition-base) !important;
 }
 
@@ -29,7 +32,9 @@
 
 .language-selector .ant-select-focused .ant-select-selector {
   border-color: var(--color-primary) !important;
-  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1) !important;
+  box-shadow: none !important;
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 2px;
 }
 
 .language-selector .ant-select-dropdown {

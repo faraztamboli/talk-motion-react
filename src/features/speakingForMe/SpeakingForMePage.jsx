@@ -95,6 +95,7 @@ function AboutCard() {
             onChange={(e) => setState((s) => ({ ...s, aboutMe: e.target.value }))}
             maxLength={state.max}
             showCount
+            className="sfm-about-input"
             autoSize={{ minRows: 3, maxRows: 8 }}
             placeholder={t("speaking.aboutPlaceholder", ABOUT_PLACEHOLDER)}
             aria-label={t("speaking.aboutTitle", "About me")}

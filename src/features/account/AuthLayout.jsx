@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MessageOutlined, PlayCircleFilled, SoundFilled, TeamOutlined } from "@ant-design/icons";
 import MetaDecorator from "../../components/MetaDecorator";
+import SkipLink from "../../components/accessibility/SkipLink";
 import logoImg from "../../media/images/logo.png";
 import "./auth.css";
 
@@ -61,6 +62,8 @@ export default function AuthLayout({ pageTitle, pageDescription, title, lead, ch
   const { t } = useTranslation();
   return (
     <div className="tm-auth">
+      {/* The story panel and logo come first on the page: keyboard users can jump to the form. */}
+      <SkipLink />
       <MetaDecorator title={pageTitle} description={pageDescription} />
       <aside className="tm-auth__story">
         <Link to="/" className="tm-auth__logo">

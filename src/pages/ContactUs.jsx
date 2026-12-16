@@ -60,9 +60,9 @@ export default function ContactUs(props) {
             <Card
               title={
                 <div style={{ textAlign: "center" }}>
-                  <MailOutlined style={{ fontSize: 32, marginBottom: 8, color: "#1890ff" }} />
+                  <MailOutlined style={{ fontSize: 32, marginBottom: 8, color: "var(--tm-action-secondary-fg)" }} />
                   <h2 style={{ margin: 0 }}>Contact Us</h2>
-                  <p style={{ marginTop: 8, color: "#666", fontWeight: "normal" }}>
+                  <p style={{ marginTop: 8, color: "var(--tm-text-muted)", fontWeight: "normal" }}>
                     We'd love to hear from you. Send us a message and we'll respond as soon as possible.
                   </p>
                 </div>

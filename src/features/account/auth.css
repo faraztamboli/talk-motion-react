@@ -377,6 +377,7 @@
   border-color: var(--tm-border-subtle);
 }
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth__title,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-auth .ant-form-item-label > label,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct .ant-form-item-label > label,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__title,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-acct__name,

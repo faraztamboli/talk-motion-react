@@ -155,7 +155,8 @@ try {
         localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
         localStorage.setItem("tm_flags", flags);
         localStorage.setItem("tm_theme", t);
-        localStorage.setItem("tm_theme_resolved", t);
+        // The stub refresh token is not a JWT, so the first-paint record belongs to no account.
+        localStorage.setItem("tm_theme_resolved", JSON.stringify({ t, u: null }));
       }, [theme, JSON.stringify(FLAGS)]);
       await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
       await context.route(/\/api\/v1\//, apiStub);

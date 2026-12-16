@@ -15,13 +15,25 @@
     <meta name="apple-mobile-web-app-title" content="TalkMotion" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Talk Motion</title>
-    <!-- Theme before the first paint, so the page never flashes the wrong one (src/theme/ThemeProvider.jsx). -->
+    <!-- Theme before the first paint, only for the account whose session is on this device
+         (src/theme/startupTheme.js; startupTheme.test.js runs this script). A Content-Security-Policy
+         must allow it by hash: see src/theme/DESIGN_AUDIT.md, "First paint". -->
     <script>
       (function () {
         var t = "light";
         try {
-          var saved = localStorage.getItem("tm_theme_resolved");
-          if (saved === "dark" || saved === "high-contrast") t = saved;
+          var saved = JSON.parse(localStorage.getItem("tm_theme_resolved") || "null");
+          var u = null;
+          var token = localStorage.getItem("tm_refresh_token");
+          if (token) {
+            try {
+              var p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+              while (p.length % 4) p += "=";
+              var sub = JSON.parse(atob(p)).sub;
+              if (typeof sub === "string" && sub) u = sub;
+            } catch (e) {}
+          }
+          if (saved && (saved.t === "dark" || saved.t === "high-contrast") && (saved.u || null) === u) t = saved.t;
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", t);
       })();

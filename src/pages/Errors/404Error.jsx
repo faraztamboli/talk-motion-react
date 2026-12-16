@@ -2,7 +2,8 @@ import React from "react";
 import { Button, Result } from "antd";
 import { Link } from "react-router-dom";
 const App = () => (
-  <div className="mh-100vh flex flex-center-center">
+  // Own surface and text colours: the page was 1.18:1 ("404") and 3.16:1 (sentence) before.
+  <div className="mh-100vh flex flex-center-center tm-notfound">
     <Result
       status="404"
       title="404"

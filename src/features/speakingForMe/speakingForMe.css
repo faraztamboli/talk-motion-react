@@ -63,3 +63,9 @@
   border-left: 3px solid #1677ff;
   padding-left: 12px;
 }
+
+/* antd draws the "0 / 1000" count below the box, outside its height, so on a narrow phone it sat
+   over the switch label underneath (independent review, 320 px). Room for it: */
+.sfm-about-input.ant-input-textarea-show-count {
+  margin-bottom: 24px;
+}
