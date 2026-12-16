@@ -52,8 +52,10 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
   transform: translateY(-1px);
 }
+/* The ring uses the focus token, not the card's own accent colour (some accents are pale: 1.9:1
+   on the page, browser re-check 2026-12-16). */
 .tm-task:focus-visible {
-  outline: 3px solid var(--tm-accent, #1677ff);
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
   outline-offset: 2px;
 }
 .tm-task__icon {
