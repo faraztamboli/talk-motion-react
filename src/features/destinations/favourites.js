@@ -1,9 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { availableFeatures, featureById } from "../registry/features";
+import { useFlag } from "../../hooks/useFlag";
+import usePreferences, { setPreference } from "../preferences/store";
 
 /**
  * Pinned features ("favourites", Deaf-first WP4): the things a person uses most, first on Home.
- * Kept on this device for now; WP3 moves them into the synced preferences document.
+ * Kept on this device (tm_favourites), or with the preferences flag in the preferences document,
+ * so they follow the person to every device they sign in on (WP3).
  *
  * Stored as registry ids, in the person's order. Only ids the registry knows are kept. A pinned
  * feature whose flag is off stays stored but is not shown (TM-INV-014), so it comes back when
@@ -97,7 +100,12 @@ function subscribe(onChange) {
  * navigation flags (useNavFlags).
  */
 export default function useFavourites(flags) {
-  const ids = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const prefsOn = useFlag("preferences");
+  const [prefs] = usePreferences();
+  const deviceIds = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const prefIds = useMemo(() => prefs.favourites.filter((id) => featureById(id)), [prefs.favourites]);
+  const ids = prefsOn ? prefIds : deviceIds;
+  const save = useCallback((next) => (prefsOn ? setPreference("favourites", next) : writeFavourites(next)), [prefsOn]);
   const visibleIds = useMemo(() => {
     const open = new Set(availableFeatures(flags).map((f) => f.id));
     return ids.filter((id) => open.has(id));
@@ -105,9 +113,9 @@ export default function useFavourites(flags) {
   const features = useMemo(() => visibleIds.map(featureById), [visibleIds]);
 
   const isPinned = useCallback((id) => ids.includes(id), [ids]);
-  const toggle = useCallback((id) => writeFavourites(ids.includes(id) ? unpinned(ids, id) : pinned(ids, id)), [ids]);
-  const move = useCallback((id, step) => writeFavourites(moved(ids, id, step, visibleIds)), [ids, visibleIds]);
-  const reset = useCallback(() => writeFavourites([]), []);
+  const toggle = useCallback((id) => save(ids.includes(id) ? unpinned(ids, id) : pinned(ids, id)), [ids, save]);
+  const move = useCallback((id, step) => save(moved(ids, id, step, visibleIds)), [ids, visibleIds, save]);
+  const reset = useCallback(() => save([]), [save]);
   const full = ids.length >= MAX_FAVOURITES;
 
   return { features, isPinned, toggle, move, reset, full };

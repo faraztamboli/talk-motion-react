@@ -7,6 +7,7 @@ import {
   CreditCardOutlined,
 } from "@ant-design/icons";
 import UserMenuProfileItem from "../components/ui/UserMenuProfileItem";
+import { AccessibilityIcon } from "../features/launcher/icons";
 import { rpc, sessionToken } from "../api/rpc";
 import { clearTokens } from "../api/http";
 
@@ -60,6 +61,21 @@ const userMenu = [
       </Link>
     ),
     icon: <CreditCardOutlined />,
+    style: {
+      paddingTop: ".8rem",
+      paddingBottom: ".8rem",
+    },
+  },
+  {
+    // Deaf-first WP3: also in the header of every page; here for people who look in the account menu.
+    key: "accessibility",
+    flag: "preferences",
+    label: (
+      <Link to="/me/accessibility" key={6}>
+        <div className="user-menu-items">Accessibility</div>
+      </Link>
+    ),
+    icon: <AccessibilityIcon />,
     style: {
       paddingTop: ".8rem",
       paddingBottom: ".8rem",

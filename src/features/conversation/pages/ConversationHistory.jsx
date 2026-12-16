@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Empty, List, Popconfirm, Skeleton, Space, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Empty, List, Popconfirm, Skeleton, Space, Tag, Typography } from "antd";
+import { notices } from "../../../components/accessibility/notices";
 import { DeleteOutlined, DownloadOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -35,7 +36,7 @@ export default function ConversationHistory() {
     try {
       await downloadTranscript(c.id, { startedAt: c.started_at });
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -43,9 +44,9 @@ export default function ConversationHistory() {
     try {
       await deleteConversation(c.id);
       setItems((rows) => rows.filter((r) => r.id !== c.id));
-      message.success(t("conversation.deleted", "Conversation deleted"));
+      notices.success(t("conversation.deleted", "Conversation deleted"));
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 

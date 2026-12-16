@@ -16,6 +16,8 @@ const SRC = join(__dirname, "..");
 const LOCAL = new Set([
   "accent", "muted", "ok", "err", "rec", "busy", "line", "panel", "banner", "path", "path-bg",
   "tabbar-h", "bottom-space", "board-muted", "board-line", "board-accent", "board-ok",
+  // Preferences (WP3): the app's text scale and the video caption scale, not colours.
+  "text-scale", "caption-scale",
 ]);
 
 function cssFiles(dir) {

@@ -1,0 +1,217 @@
+/* Accessibility settings (Deaf-first WP3). Tokens only, so light, dark and high contrast all work. */
+.tm-a11y {
+  padding: 24px 24px 120px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.tm-a11y__title {
+  margin: 0 0 4px;
+  font-size: 1.75rem;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__intro,
+.tm-a11y__status {
+  margin: 0 0 8px;
+  color: var(--tm-text-secondary, #3d4450);
+  max-width: 70ch;
+}
+.tm-a11y__status {
+  font-weight: 600;
+}
+.tm-a11y__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+  margin-top: 16px;
+}
+.tm-a11y__group {
+  margin: 24px 0 8px;
+  font-size: 1.2rem;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__group:first-child {
+  margin-top: 0;
+}
+.tm-a11y__setting {
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--tm-border-subtle, #d9dde3);
+  border-radius: 10px;
+  background: var(--tm-surface-primary, #ffffff);
+  scroll-margin-top: 80px;
+}
+.tm-a11y__setting:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
+.tm-a11y__setting-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tm-a11y__setting-title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__help {
+  margin: 4px 0 10px;
+  color: var(--tm-text-muted, #555d69);
+}
+.tm-a11y__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* antd joins button radios into one bar; on a phone they wrap, so each keeps its own edge. */
+.tm-a11y__choices .ant-radio-button-wrapper {
+  border-radius: 6px;
+  border-inline-start-width: 1px;
+  min-height: 40px;
+  height: auto;
+  line-height: 1.4;
+  padding-block: 8px;
+}
+.tm-a11y__choices .ant-radio-button-wrapper::before {
+  display: none;
+}
+.tm-a11y__aside {
+  position: sticky;
+  top: 80px;
+}
+.tm-a11y__preview {
+  padding: 16px;
+  border: 1px solid var(--tm-border-subtle, #d9dde3);
+  border-radius: 10px;
+  background: var(--tm-surface-secondary, #eef1f5);
+}
+.tm-a11y__preview-title {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__preview-text,
+.tm-a11y__preview-note {
+  margin: 0 0 10px;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__video {
+  display: flex;
+  gap: 6px;
+}
+.tm-a11y__video-stage {
+  position: relative;
+  flex: 1;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: var(--tm-text-primary, #16181d);
+  overflow: hidden;
+}
+.tm-a11y__caption {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 2px 6px;
+  text-align: center;
+  background: var(--tm-bg-app, #000000);
+  color: var(--tm-text-primary, #ffffff);
+  font-size: calc(0.8rem / var(--tm-text-scale, 1));
+  line-height: 1.4;
+}
+.tm-a11y__video[data-caption-size="s"] .tm-a11y__caption {
+  font-size: calc(0.68rem / var(--tm-text-scale, 1));
+}
+.tm-a11y__video[data-caption-size="l"] .tm-a11y__caption {
+  font-size: calc(1.04rem / var(--tm-text-scale, 1));
+}
+.tm-a11y__video[data-caption-size="xl"] .tm-a11y__caption {
+  font-size: calc(1.28rem / var(--tm-text-scale, 1));
+}
+.tm-a11y__video[data-caption-position="top"] .tm-a11y__caption {
+  top: 8%;
+  bottom: auto;
+}
+.tm-a11y__signer {
+  position: absolute;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  border: 2px solid var(--tm-surface-primary, #ffffff);
+  background: var(--tm-action-secondary-fg, #0b57d0);
+}
+.tm-a11y__signer.is-s {
+  width: 22%;
+}
+.tm-a11y__signer.is-m {
+  width: 32%;
+}
+.tm-a11y__signer.is-l {
+  width: 44%;
+}
+.tm-a11y__signer.is-br {
+  right: 4%;
+  bottom: 4%;
+}
+.tm-a11y__signer.is-bl {
+  left: 4%;
+  bottom: 4%;
+}
+.tm-a11y__signer.is-tr {
+  right: 4%;
+  top: 4%;
+}
+.tm-a11y__signer.is-tl {
+  left: 4%;
+  top: 4%;
+}
+.tm-a11y__signer.is-side {
+  position: static;
+  width: 32%;
+  align-self: center;
+}
+.tm-a11y__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--tm-border-subtle, #d9dde3);
+  border-radius: 10px;
+  background: var(--tm-surface-primary, #ffffff);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08);
+}
+.tm-a11y__bar-text {
+  margin: 0;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-a11y__bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Phone: one column, the preview after the settings would be far away, so it comes first. */
+@media (max-width: 860px) {
+  .tm-a11y {
+    padding: 16px 12px calc(140px + var(--tm-bottom-space, 0px));
+  }
+  .tm-a11y__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tm-a11y__aside {
+    position: static;
+    order: -1;
+  }
+  .tm-a11y__bar {
+    bottom: var(--tm-bottom-space, 0px);
+  }
+}
+

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Result, Segmented, Space, Switch, Typography, message } from "antd";
+import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
+import { notices } from "../../../components/accessibility/notices";
 import { AudioMutedOutlined, AudioOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -16,6 +17,7 @@ import useMicStream, { micStreamSupported } from "../hooks/useMicStream";
 import useTTSPlayer from "../hooks/useTTSPlayer";
 import useVoices from "../hooks/useVoices";
 import { useFlag } from "../../../hooks/useFlag";
+import usePreferences, { setPreference } from "../../preferences/store";
 import PhraseBoard from "../../speakingForMe/PhraseBoard";
 import useQuickPhrases from "../../speakingForMe/useQuickPhrases";
 import { isFromOtherPerson, useSpeakPrefs } from "../../speakingForMe/prefs";
@@ -117,15 +119,25 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   const dispatch = useDispatch();
   const conv = useSelector((state) => state.conversationV2);
   const [listen, setListen] = useState(false);
-  const [chosenSize, setChosenSize] = useState(readTextSize);
+  // Caption size and how their words show: the preferences document with the preferences flag
+  // (kept in the account, the same on every device), otherwise this device's older keys.
+  const prefsOn = useFlag("preferences");
+  const [userPrefs] = usePreferences();
+  const [legacySize, setLegacySize] = useState(readTextSize);
+  const chosenSize = prefsOn ? userPrefs.accessibility.caption_size : legacySize;
   const [plainChoice, setPlainChoice] = useState(null);
   const [share, setShare] = useState(initialShare?.joinCode ? initialShare : null);
   const [serverAsrFailed, setServerAsrFailed] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(false);
-  const [theirWords, setTheirWordsState] = useState(readTheirWords);
+  const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
+  const theirWords = prefsOn ? userPrefs.communication.their_words : legacyTheirWords;
   const setTheirWords = (value) => {
+    if (prefsOn) {
+      setPreference("communication.their_words", value);
+      return;
+    }
     setTheirWordsState(value);
     try {
       localStorage.setItem(THEIR_WORDS_KEY, value);
@@ -372,7 +384,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       const res = await shareConversation(conversationId);
       setShare({ joinCode: res.join_code, expiresAt: res.join_code_expires_at });
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -380,7 +392,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
     try {
       await endConversation(conversationId);
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -388,7 +400,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
     try {
       const res = await fetchTranscript(conversationId, { token: guest ? getToken() : undefined });
       if (res.words_deleted) {
-        message.info(t("conversation.wordsDeleted", "The words of this conversation have been deleted."));
+        notices.info(t("conversation.wordsDeleted", "The words of this conversation have been deleted."));
         return;
       }
       const blob = new Blob([transcriptToText(res.cues)], { type: "text/plain" });
@@ -399,12 +411,16 @@ export default function ConversationView({ conversationId, getToken, guest = fal
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
   const changeTextSize = (size) => {
-    setChosenSize(size);
+    if (prefsOn) {
+      setPreference("accessibility.caption_size", size);
+      return;
+    }
+    setLegacySize(size);
     try {
       localStorage.setItem(TEXT_SIZE_KEY, size);
     } catch {
@@ -425,6 +441,31 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         .map((u) => ({ id: u.id, text: u.text })),
     [conv.utterances, conv.info?.mode, meId]
   );
+  // A new message from the other person: a brief highlight and a vibration, only for people who
+  // chose them (accessibility.visual_alerts / vibration, both off by default). Not for messages
+  // already there when the conversation opened.
+  const [alerting, setAlerting] = useState(false);
+  const lastAlertRef = useRef(null);
+  const visualAlerts = prefsOn && userPrefs.accessibility.visual_alerts;
+  const vibration = prefsOn && userPrefs.accessibility.vibration;
+  const liveId = conv.lastLiveId ?? null;
+  const liveFromThem = useMemo(() => {
+    if (liveId === null) return null;
+    const u = conv.utterances.find((x) => x.id === liveId);
+    return u && isFromOtherPerson(u, { mode: conv.info?.mode, meId }) ? liveId : null;
+  }, [liveId, conv.utterances, conv.info?.mode, meId]);
+  const alertTimerRef = useRef(null);
+  useEffect(() => {
+    if (liveFromThem === null || liveFromThem === lastAlertRef.current) return;
+    lastAlertRef.current = liveFromThem;
+    if (vibration) globalThis.navigator?.vibrate?.(150);
+    if (!visualAlerts) return;
+    setAlerting(true);
+    // Its own timer, so changing a setting mid-highlight cannot leave the highlight on.
+    clearTimeout(alertTimerRef.current);
+    alertTimerRef.current = setTimeout(() => setAlerting(false), 1200);
+  }, [liveFromThem, visualAlerts, vibration]);
+  useEffect(() => () => clearTimeout(alertTimerRef.current), []);
   const talkingNames = others.filter((p) => conv.partials[p.participantId]).map((p) => p.displayName);
   const typingNames = others.filter((p) => conv.typing[p.participantId]).map((p) => p.displayName);
   const settings = conv.info?.settings || {};
@@ -479,7 +520,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
 
   return (
     <div
-      className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}`}
+      className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
       data-text-size={textSize}
     >
       <div className="conv-header">
@@ -516,7 +557,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
               { label: "A++", value: "l" },
               { label: "A+++", value: "xl" },
             ]}
-            aria-label={t("conversation.textSize", "Text size")}
+            aria-label={prefsOn ? t("conversation.captionSize", "Caption size") : t("conversation.textSize", "Text size")}
           />
           {isStudent && (
             <Space>

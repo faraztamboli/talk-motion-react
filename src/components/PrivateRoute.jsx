@@ -85,11 +85,28 @@ function ApiGuard() {
 }
 
 /**
+ * Pages for anyone signed in either way (the Accessibility settings): an API session or a classic
+ * one. A stored API sign-in that cannot be checked because the API is down still opens the page,
+ * which then works from the copy kept on this device.
+ */
+function AnySessionGuard() {
+  const location = useLocation();
+  const apiStatus = useSelector((state) => state.apiAuth.status);
+  const { checked, isLoggedIn } = useSelector((state) => state.login);
+  const { phase } = useSelector((state) => state.server);
+  if (isLoggedIn || apiStatus === "authenticated" || apiStatus === "failed") return <Outlet />;
+  if (apiStatus === "authenticating" || (!checked && phase !== "offline")) return <Skeleton active style={skeletonStyle} />;
+  return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
+}
+
+/**
  * Route guard.
- * @param {"remotepy"|"api"} auth which session the page needs (default: remotepy)
+ * @param {"remotepy"|"api"|"any"} auth which session the page needs (default: remotepy)
  */
 function PrivateRoute({ auth = "remotepy" }) {
-  return auth === "api" ? <ApiGuard /> : <RemotePyGuard />;
+  if (auth === "api") return <ApiGuard />;
+  if (auth === "any") return <AnySessionGuard />;
+  return <RemotePyGuard />;
 }
 
 export default PrivateRoute;

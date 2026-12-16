@@ -489,6 +489,11 @@
   transition: opacity 0.2s ease;
   z-index: 2;
 }
+/* Moved with the arrow keys as well as by dragging (preferences flag). */
+.tm-viewer-signer:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
 .tm-viewer-signer:active {
   cursor: grabbing;
 }
@@ -535,6 +540,19 @@
   opacity: 0;
   pointer-events: none;
 }
+.tm-viewer[data-caption-size="s"] {
+  --tm-caption-scale: 0.85;
+}
+.tm-viewer[data-caption-size="l"] {
+  --tm-caption-scale: 1.3;
+}
+.tm-viewer[data-caption-size="xl"] {
+  --tm-caption-scale: 1.6;
+}
+.tm-viewer[data-caption-position="top"] .tm-viewer-caption {
+  top: 6%;
+  bottom: auto;
+}
 .tm-viewer-caption {
   position: absolute;
   left: 50%;
@@ -549,7 +567,8 @@
   display: inline;
   padding: 2px 8px;
   line-height: 1.6;
-  font-size: clamp(0.9rem, 2.2vw, 1.5rem);
+  /* Caption size (preferences) scales this; the app's text scale is divided back out. */
+  font-size: calc(clamp(0.9rem, 2.2vw, 1.5rem) * var(--tm-caption-scale, 1) / var(--tm-text-scale, 1));
   color: #fff;
   background: rgba(0, 0, 0, 0.78);
   box-decoration-break: clone;

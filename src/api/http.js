@@ -57,9 +57,10 @@ export function clearTokens() {
 
 async function rawFetch(
   path,
-  { method = "GET", body, auth = true, token, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
+  { method = "GET", body, auth = true, token, signal, timeoutMs = DEFAULT_TIMEOUT_MS, headers: extraHeaders } = {}
 ) {
-  const headers = { Accept: "application/json" };
+  // Extra request headers (e.g. If-None-Match); they cannot replace the ones set below.
+  const headers = { ...(extraHeaders || {}), Accept: "application/json" };
   // FormData (file uploads) sets its own multipart Content-Type with the boundary.
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";

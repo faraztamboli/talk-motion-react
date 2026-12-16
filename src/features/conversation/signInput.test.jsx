@@ -12,6 +12,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import reducer from "./state/conversationV2Slice";
 import ConversationView, { draftTimings } from "./components/ConversationView";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
+import { getPreferences, resetPreferencesForTests, setPreferencesEnabled } from "../preferences/store";
 
 const recognizer = vi.hoisted(() => ({ props: null, api: null }));
 const speller = vi.hoisted(() => ({ props: null, api: null }));
@@ -74,12 +75,12 @@ const helloAck = env("hello.ack", {
   participants: [{ participant_id: "me", role: "primary", display_name: "Dana", online: true }],
 });
 
-function renderView({ signInput = true, fingerspelling = false, classic = true } = {}) {
+function renderView({ signInput = true, fingerspelling = false, classic = true, preferences = false } = {}) {
   registry.fingerspelling = fingerspelling;
   const store = configureStore({
     reducer: {
       conversationV2: reducer,
-      flags: () => ({ values: { sign_input: signInput, fingerspelling } }),
+      flags: () => ({ values: { sign_input: signInput, fingerspelling, preferences } }),
       login: () => ({ isLoggedIn: classic }),
     },
   });
@@ -158,6 +159,45 @@ describe("sign input in Conversation Mode", () => {
     tick(1);
     const [confirm] = sent(ws, "speak.confirm");
     expect(confirm.payload).toMatchObject({ text: "I would like some water.", modality: "sign", auto_spoken: true });
+  });
+
+  describe("with saved preferences (WP3)", () => {
+    beforeEach(() => {
+      localStorage.removeItem("tm_conv_sign_autospeak");
+      resetPreferencesForTests();
+      setPreferencesEnabled(true);
+    });
+    afterEach(() => {
+      setPreferencesEnabled(false);
+      resetPreferencesForTests();
+      localStorage.removeItem("tm_prefs");
+    });
+
+    it("never speaks by itself for someone who never chose it", async () => {
+      expect(getPreferences().communication.auto_speak_signs).toBeNull();
+      const ws = renderView({ preferences: true });
+      const tray = await openTray();
+      expect(within(tray).getByRole("switch")).not.toBeChecked();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      signSentence("I would like some water.", ["water", "like"], { confidence: 0.9, minConfidence: 0.8 });
+      expect(within(tray).queryByText(/Speaking in/)).toBeNull();
+      tick(5);
+      expect(sent(ws, "speak.confirm")).toHaveLength(0);
+    });
+
+    it("keeps an explicit choice made before, and saves a new one as a choice", async () => {
+      localStorage.setItem("tm_conv_sign_autospeak", "1");
+      resetPreferencesForTests();
+      setPreferencesEnabled(true);
+      expect(getPreferences().communication.auto_speak_signs).toBe(true);
+      renderView({ preferences: true });
+      const tray = await openTray();
+      const toggle = within(tray).getByRole("switch");
+      expect(toggle).toBeChecked();
+      fireEvent.click(toggle);
+      expect(getPreferences().communication.auto_speak_signs).toBe(false);
+      expect(localStorage.getItem("tm_conv_sign_autospeak")).toBe("1"); // the old key is left alone
+    });
   });
 
   it("waits for a tap when any sign was unclear, or after Cancel", async () => {

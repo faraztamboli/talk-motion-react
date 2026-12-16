@@ -18,10 +18,15 @@
   height: 100vh;
 }
 
-.conv-root[data-text-size="s"] { --conv-caption-size: 1.1rem; }
-.conv-root[data-text-size="m"] { --conv-caption-size: 1.35rem; }
-.conv-root[data-text-size="l"] { --conv-caption-size: 1.7rem; }
-.conv-root[data-text-size="xl"] { --conv-caption-size: 2.2rem; }
+/* Caption size is its own setting: dividing by the app's text scale (index.css) keeps it the
+   same when only the interface text size changes. Without that setting the scale is 1. */
+.conv-root[data-text-size="s"] { --conv-caption-size: calc(1.1rem / var(--tm-text-scale, 1)); }
+.conv-root[data-text-size="m"] { --conv-caption-size: calc(1.35rem / var(--tm-text-scale, 1)); }
+.conv-root[data-text-size="l"] { --conv-caption-size: calc(1.7rem / var(--tm-text-scale, 1)); }
+.conv-root[data-text-size="xl"] { --conv-caption-size: calc(2.2rem / var(--tm-text-scale, 1)); }
+.conv-root.conv-alert {
+  box-shadow: inset 0 0 0 4px var(--tm-focus-ring, #0b57d0);
+}
 
 .conv-header {
   display: flex;

@@ -6,6 +6,8 @@ const initialState = {
   conversationId: null,
   socket: "idle", // idle | connecting | open | reconnecting | closed
   ended: false,
+  // The last message that arrived live (not loaded from history), for new-message alerts.
+  lastLiveId: null,
   error: null, // { code, message } of the last server error
   me: null, // { participantId, role, displayName, isOwner }
   info: null, // { mode, spoken_language, sign_language, settings }
@@ -82,6 +84,7 @@ export const conversationV2Slice = createSlice({
     },
     utteranceFinal: (state, action) => {
       addUtterances(state, [action.payload]);
+      state.lastLiveId = action.payload.id ?? null;
       delete state.partials[action.payload.participant_id];
     },
     utterancesLoaded: (state, action) => {
