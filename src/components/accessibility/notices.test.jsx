@@ -8,7 +8,7 @@ vi.mock("./announcer", async (importOriginal) => ({
   announce: (text, politeness) => said.push([text, politeness]),
 }));
 
-import { noticeSeconds, setNoticePolicy, showNotice } from "./notices";
+import { noticeSeconds, setNoticePolicy, showNotice, wrapMessageApi } from "./notices";
 import { readingSeconds } from "./announcer";
 
 function fakeApi() {
@@ -40,6 +40,40 @@ describe("notices without the preferences flag", () => {
     showNotice(api, "success", "Saved.", { fallback: 4 });
     expect(api.open).toHaveBeenLastCalledWith({ type: "success", content: "Saved.", duration: 4 });
     expect(said).toEqual([]);
+  });
+});
+
+describe("screens with their own message.useMessage() (useNotices)", () => {
+  function rawApi() {
+    const calls = [];
+    const api = fakeApi();
+    for (const type of ["success", "info", "warning", "error"]) api[type] = (...args) => calls.push([type, ...args]);
+    return { api, calls };
+  }
+
+  it("pass every call to antd unchanged without the flag", () => {
+    const { api, calls } = rawApi();
+    const wrapped = wrapMessageApi(api);
+    wrapped.error("Could not save.", 6);
+    wrapped.open({ type: "warning", content: "Careful", duration: 2 });
+    expect(calls).toEqual([["error", "Could not save.", 6]]);
+    expect(api.open).toHaveBeenCalledWith({ type: "warning", content: "Careful", duration: 2 });
+    expect(said).toEqual([]);
+  });
+
+  it("follow the notice policy with the flag: errors stay until closed, and are read out", () => {
+    setNoticePolicy({ keep: true, untilClosed: false });
+    const { api, calls } = rawApi();
+    const wrapped = wrapMessageApi(api);
+    wrapped.error("Could not save.", 3);
+    wrapped.open({ type: "warning", content: "Signed out", duration: 2 });
+    wrapped.success({ content: "Saved.", key: "k" });
+    expect(calls).toEqual([]);
+    const [err, warn, ok] = api.shown;
+    expect(err.duration).toBe(0);
+    expect(warn.duration).toBe(0);
+    expect(ok.duration).toBeGreaterThan(0);
+    expect(said.map(([text]) => text)).toEqual(["Could not save.", "Signed out", "Saved."]);
   });
 });
 

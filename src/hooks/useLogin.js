@@ -1,6 +1,6 @@
 import { useState } from "react";
 import JS2Py from "../remotepyjs";
-import { message } from "antd";
+import {  } from "antd";
 import { useDispatch } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { login } from "../app/features/loginSlice";
@@ -15,6 +15,7 @@ import {
   signInToRemotePy,
 } from "../api/remotepyLogin";
 import { readLocalOverrides, resolveFlags } from "../config/flags";
+import { useNotices } from "../components/accessibility/notices";
 
 /** Conversation Mode is on for this API login (server flags, plus dev overrides). */
 const wantsConversation = (api) =>
@@ -30,7 +31,7 @@ export function safeReturnPath(from) {
 function useLogin() {
   const [loading, setLoading] = useState(false);
   const [, setToken] = useLocalStorage("token", "");
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const navigate = useNavigate();
   const location = useLocation();

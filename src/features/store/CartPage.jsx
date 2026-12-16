@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Alert, Button, Card, Empty, List, Space, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Empty, List, Space, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -9,6 +9,7 @@ import { formatPrice, formatTotals } from "./money";
 import TestModeNotice from "./TestModeNotice";
 import "../models/models.css";
 import "./store.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 export default function CartPage() {
   const { t } = useTranslation();
@@ -16,7 +17,7 @@ export default function CartPage() {
   const { data: cart, error, isLoading, refetch } = useGetMyCartQuery();
   const { data: config } = useGetPaymentConfigQuery();
   const [setCartItem, setState] = useSetCartItemMutation();
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const items = cart?.items || [];
   const buyable = items.filter((i) => !i.owned);
   const unavailable = buyable.filter((i) => !i.sellable);

@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { message } from "antd";
+
 import JS2Py from "../remotepyjs";
 import { rpc } from "../api/rpc";
 import useLocalStorage from "./useLocalStorage";
 import useLogin from "./useLogin";
+import { useNotices } from "../components/accessibility/notices";
 
 const TIMEOUT_MS = 20000;
 
@@ -43,7 +44,7 @@ function useSignup(form) {
   const [problem, setProblem] = useState(null);
   const [token] = useLocalStorage("token");
   const navigate = useNavigate();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const { onFinish: logIn, contextHolder: loginHolder } = useLogin();
 
   const markField = ({ field, text }) => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Breadcrumb, Button, Input, Pagination, Skeleton, Tag, Typography, message } from "antd";
+import { Breadcrumb, Button, Input, Pagination, Skeleton, Tag, Typography } from "antd";
 import { ClockCircleOutlined, InfoCircleOutlined, PlayCircleOutlined, SearchOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
@@ -8,6 +8,7 @@ import { rpcErrorMessage } from "../../api/rpc";
 import { useBrowseClassroomsQuery, useRequestToJoinMutation } from "./teachApi";
 import { LoadError, RoleTag, ServerUpdateNotice, TeachPage, useDebounced } from "./components";
 import { CoverMosaic, SignedVideoPicture, SignerChip, mediaSummary } from "./pictures";
+import { useNotices } from "../../components/accessibility/notices";
 
 const PAGE_SIZE = 24;
 
@@ -21,7 +22,7 @@ export function joinState(classroom) {
 function JoinButton({ classroom }) {
   const { t } = useTranslation();
   const [requestToJoin, { isLoading }] = useRequestToJoinMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const state = joinState(classroom);
 
   const ask = async () => {

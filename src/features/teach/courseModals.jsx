@@ -1,7 +1,7 @@
 /** Dialogs used on the course page: add videos, share, move. */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Checkbox, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Skeleton, Tag, Typography, message } from "antd";
+import { Alert, Button, Checkbox, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Skeleton, Tag, Typography } from "antd";
 import { CheckOutlined, PlayCircleOutlined, SearchOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -16,6 +16,7 @@ import {
   useUnshareCourseMutation,
 } from "./teachApi";
 import { PeopleSearch, SectionTitle, useDebounced } from "./components";
+import { useNotices } from "../../components/accessibility/notices";
 
 export function AddVideosModal({ course, open, onClose }) {
   const { t } = useTranslation();
@@ -153,7 +154,7 @@ export function ShareCourseModal({ course, open, onClose }) {
   const { t } = useTranslation();
   const [canEdit, setCanEdit] = useState(false);
   const [busy, setBusy] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const { data: classrooms, isLoading } = useListMyClassroomsQuery({ show: "teaching", limit: 200 }, { skip: !open });
   const [share] = useShareCourseMutation();
   const [unshare] = useUnshareCourseMutation();

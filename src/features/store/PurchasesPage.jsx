@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Button, Card, Empty, Modal, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Empty, Modal, Space, Table, Tag, Typography } from "antd";
 import { CreditCardOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
@@ -16,6 +16,7 @@ import { formatPrice } from "./money";
 import TestModeNotice from "./TestModeNotice";
 import "../models/models.css";
 import "./store.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 const STATUS = {
   active: { color: "success", label: "Active" },
@@ -42,7 +43,7 @@ export default function PurchasesPage() {
   const [resumePurchase] = useResumePurchaseMutation();
   const [getPortal, portalState] = useGetBillingPortalUrlMutation();
   const [busy, setBusy] = useState(null); // product_id being changed
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const [modal, modalHolder] = Modal.useModal();
   const paidBefore = purchases.some((p) => p.stripe_subscription_id);
 

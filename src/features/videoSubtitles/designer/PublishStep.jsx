@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
-import { Alert, Button, Collapse, Input, Modal, Typography, message } from "antd";
+import { Alert, Button, Collapse, Input, Modal, Typography } from "antd";
 import { CheckCircleFilled, GlobalOutlined, LoadingOutlined, LockOutlined, RobotOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "../viewer/SubtitledVideoPlayer";
@@ -10,6 +10,7 @@ import { rpcErrorMessage } from "../../../api/rpc";
 import ErrorBoundary from "../../../components/ErrorBoundary";
 import AIContentGenerator from "../../../components/ui/AIContentGenerator";
 import { formatDuration } from "./takes";
+import { useNotices } from "../../../components/accessibility/notices";
 
 const DETAILS_SAVE_MS = 900;
 
@@ -19,7 +20,7 @@ const DETAILS_SAVE_MS = 900;
  */
 export default function PublishStep({ recording, details, takeCount, signedSeconds, preparing, pendingUploads, captionCount, onDirtyChange }) {
   const { t } = useTranslation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const savedTitle = details?.recording?.ownTitle || details?.recording?.title || "";
   const savedDescription = details?.recording?.description || "";
   const [title, setTitle] = useState(savedTitle);

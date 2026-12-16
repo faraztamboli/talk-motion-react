@@ -94,6 +94,37 @@ export function showNotice(api, type, content, options = {}) {
   if (text && (options.announce ?? policy.keep)) announce(text, kind === "error" ? "assertive" : "polite");
 }
 
+/** A config object such as { content, key, duration } rather than the content itself. */
+const isConfig = (arg) => arg !== null && typeof arg === "object" && !React.isValidElement(arg) && "content" in arg;
+
+/**
+ * Wrap a message.useMessage() api: without the flag every call goes to antd unchanged; with it,
+ * success/info/warning/error/open follow the notice policy above. Other methods pass through.
+ */
+export function wrapMessageApi(raw) {
+  const route = (type, first, rest) => {
+    if (!policy.keep) return raw[type](first, ...rest);
+    const content = isConfig(first) ? first.content : first;
+    return showNotice(raw, type, content);
+  };
+  const api = Object.create(raw);
+  TYPES.forEach((type) => {
+    api[type] = (first, ...rest) => route(type, first, rest);
+  });
+  api.open = (cfg) => {
+    if (!policy.keep || !cfg || !TYPES.includes(cfg.type)) return raw.open(cfg);
+    return showNotice(raw, cfg.type, cfg.content);
+  };
+  return api;
+}
+
+/** Drop-in for antd's message.useMessage(): [api, contextHolder]. */
+export function useNotices(config) {
+  const [raw, holder] = message.useMessage(config);
+  const api = React.useMemo(() => wrapMessageApi(raw), [raw]);
+  return [api, holder];
+}
+
 /** Drop-in for antd's static message.success/info/warning/error. */
 export const notices = Object.fromEntries(
   TYPES.map((type) => [type, (content, options) => showNotice(message, type, content, options)])

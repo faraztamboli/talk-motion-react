@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, AutoComplete, Avatar, Button, Input, List, Modal, Popconfirm, Select, Space, Typography, message } from "antd";
+import { Alert, AutoComplete, Avatar, Button, Input, List, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import { UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { initials } from "./boardLogic";
 import { useLazyFindBoardPeopleQuery, useListBoardMembersQuery, useSetBoardMemberMutation } from "./signBoardApi";
+import { useNotices } from "../../components/accessibility/notices";
 
 function Person({ name, username, photo }) {
   return (
@@ -33,7 +34,7 @@ export default function PeopleModal({ open, onClose, me }) {
   const [find, found] = useLazyFindBoardPeopleQuery();
   const [setMember, setState] = useSetBoardMemberMutation();
   const [query, setQuery] = useState("");
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const members = data?.members || [];
   const memberNames = useMemo(() => new Set(members.map((m) => m.username)), [members]);
 

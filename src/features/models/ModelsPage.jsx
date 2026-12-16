@@ -17,7 +17,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from "antd";
 import { PlusOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -28,6 +27,7 @@ import { useCreateModelMutation, useListModelsQuery } from "./modelsApi";
 import ModelFormModal from "./ModelFormModal";
 import { modelStatus, ROLE_LABEL } from "./modelStatus";
 import "./models.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 const PAGE_SIZE = 12;
 
@@ -88,7 +88,7 @@ export default function ModelsPage() {
   const debounced = useDebounced(search);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [createModel, { isLoading: saving }] = useCreateModelMutation();
 
   const update = (patch) => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Tooltip, Typography, message } from "antd";
+import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import { EditOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
@@ -19,6 +19,7 @@ import VideoTiles from "../library/VideoTiles";
 import { SignerChip } from "../../teach/pictures";
 import "../videoSubtitles.css";
 import "../studio.css";
+import { useNotices } from "../../../components/accessibility/notices";
 
 const MORE = { scope: "public", search: "", page: 1, pageSize: 5 };
 
@@ -46,7 +47,7 @@ export default function RecordingViewer() {
   const { t } = useTranslation();
   const { recordingId } = useParams();
   const navigate = useNavigate();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [pollMs, setPollMs] = useState(0);
   const { data, error, isLoading, refetch } = useGetRecordingDetailsQuery(recordingId, { skip: !recordingId, pollingInterval: pollMs });
   // Signing that is still being prepared appears by itself when it is ready.

@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Breadcrumb, Button, List, Skeleton, message } from "antd";
+import { Alert, Breadcrumb, Button, List, Skeleton } from "antd";
 import { CheckOutlined, CloseOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useAnswerRequestMutation, useGetMyClassroomRequestsQuery } from "./teachApi";
 import { LoadError, PageHeader, PersonAvatar, TeachPage } from "./components";
+import { useNotices } from "../../components/accessibility/notices";
 
 /** Every request to join that waits for this person, across all their classrooms. */
 export default function RequestsPage() {
@@ -14,7 +15,7 @@ export default function RequestsPage() {
   const { data: requests = [], error, isLoading, refetch } = useGetMyClassroomRequestsQuery();
   const [answer] = useAnswerRequestMutation();
   const [busy, setBusy] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const respond = async (person, approve) => {
     setBusy(`${person.role}-${person.requestId}-${approve}`);

@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Card, Input, Modal, Space, Typography, message } from "antd";
+import { Alert, Button, Card, Input, Modal, Space, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useModelContext } from "./ModelPage";
 import { useCloneModelMutation, useDeleteModelMutation, useUpdateModelMutation } from "./modelsApi";
 import ModelFormModal from "./ModelFormModal";
 import SellCard from "../store/SellCard";
+import { useNotices } from "../../components/accessibility/notices";
 
 export default function SettingsTab() {
   const { t } = useTranslation();
@@ -19,7 +20,7 @@ export default function SettingsTab() {
   const [updateModel, updateState] = useUpdateModelMutation();
   const [cloneModel, cloneState] = useCloneModelMutation();
   const [deleteModel, deleteState] = useDeleteModelMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   if (!model.permissions.manage) {
     return <Alert type="info" showIcon message={t("models.settings.noAccess", "Only the model's owner can change its settings.")} />;

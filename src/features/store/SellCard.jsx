@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, Button, Card, InputNumber, Select, Space, Typography, message } from "antd";
+import { Alert, Button, Card, InputNumber, Select, Space, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useGetPaymentConfigQuery, useSetModelSaleMutation, useStopModelSaleMutation } from "./storeApi";
 import { formatPrice, toCents } from "./money";
+import { useNotices } from "../../components/accessibility/notices";
 
 /** Owner's control for offering a model in the store, for a monthly price or for free. */
 export default function SellCard({ model }) {
@@ -12,7 +13,7 @@ export default function SellCard({ model }) {
   const { data: config } = useGetPaymentConfigQuery();
   const [setSale, saleState] = useSetModelSaleMutation();
   const [stopSale, stopState] = useStopModelSaleMutation();
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const [price, setPrice] = useState(model.priceCents ? model.priceCents / 100 : 0);
   const [currency, setCurrency] = useState(model.currency || "usd");
   const [error, setError] = useState(null);

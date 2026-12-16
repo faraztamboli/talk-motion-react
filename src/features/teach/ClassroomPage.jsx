@@ -15,7 +15,6 @@ import {
   Skeleton,
   Tag,
   Typography,
-  message,
 } from "antd";
 import {
   BookOutlined,
@@ -62,6 +61,7 @@ import {
   ServerUpdateNotice,
   TeachPage,
 } from "./components";
+import { useNotices } from "../../components/accessibility/notices";
 
 /** Whether `myRole` may remove a person with `role` (mirrors the server's rule). */
 export function canRemove(myRole, role, isSelf) {
@@ -124,7 +124,7 @@ function RequestsList({ classroom }) {
   const { t } = useTranslation();
   const [answer] = useAnswerRequestMutation();
   const [busy, setBusy] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const respond = async (person, approve) => {
     setBusy(`${person.requestId}-${approve}`);
@@ -195,7 +195,7 @@ function AddPeopleModal({ classroom, open, onClose }) {
   const [added, setAdded] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const [addMember] = useAddClassroomMemberMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const memberIds = classroom.people.map((p) => p.userId);
   const link = `${window.location.origin}/classroom/${classroom.id}`;
 
@@ -279,7 +279,7 @@ function ShareCourseModal({ classroom, open, onClose }) {
   const { data, isLoading } = useListCoursesQuery(undefined, { skip: !open });
   const [share] = useShareCourseMutation();
   const [busy, setBusy] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const sharedIds = classroom.courses.map((c) => c.id);
   const mine = data?.mine || [];
 
@@ -363,7 +363,7 @@ function SettingsDrawer({ classroom, open, onClose }) {
   const [error, setError] = useState(null);
   const [update, { isLoading: saving }] = useUpdateClassroomMutation();
   const [archive, { isLoading: deleting }] = useArchiveClassroomMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const save = async () => {
     setError(null);
@@ -772,7 +772,7 @@ export default function ClassroomPage() {
   const [settings, setSettings] = useState(false);
   const [pickingWelcome, setPickingWelcome] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const crumbs = (
     <Breadcrumb
