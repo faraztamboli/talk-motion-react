@@ -281,6 +281,7 @@ Larger text needs room, so these layout corrections apply to everyone (flag or n
 | Sidebar menu names wrap | `components/Layout/sidebar.css` | cut with "..." at 1280 px with larger text -> wrap, at least 44 px tall |
 | Translator direction switch labels wrap | `features/translator/translator.css` | clipped by the segmented control -> wrap, at least 48 px tall |
 | Signs to record list switch wraps onto a second row | `features/signBoard/signBoard.css` | scrolled sideways, hiding the chosen list -> second row |
+| Phone top bar: the TalkMotion name grows to 20 px at most and gives way ("...") before the buttons | `components/Layout/mobile.css` | with the notices button and Extra large text the bar was 7 px wider than a 320 px screen -> fits |
 | Phone tab names grow to 15 px at most | `components/Layout/mobile.css` | fixed 13 px -> up to 15 px (D-26: five 72 px tabs at 390 px) |
 | antd text and control heights follow the root font size | `theme/ThemeProvider.jsx` | 14 px and 32 px whatever the browser setting -> scaled from the root size (unchanged at 16 px) |
 
