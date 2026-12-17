@@ -278,7 +278,7 @@ Larger text needs room, so these layout corrections apply to everyone (flag or n
 |---|---|---|
 | Card headers wrap (title and the buttons on its right) | `theme/components.css` section 8 | title cut with "...", or the header pushed the card wider than a phone -> title and buttons wrap |
 | Large and full-width buttons wrap | `theme/components.css` section 9 | one line at a fixed height ("Take or choose a photo" pushed Explain wider than a 320 px phone) -> wraps; minimum height is antd's height in em, so it grows with the text |
-| Sidebar menu names wrap | `components/Layout/sidebar.css` | cut with "..." at 1280 px with larger text -> wrap, at least 44 px tall |
+| Sidebar menu names wrap, and the sidebar grows with the text | `components/Layout/sidebar.css`, `hooks/useMediaQueries.js` | cut with "..." at 1280 px with larger text -> wrap, at least 44 px tall; the open sidebar is 200 px at 16 px text and grows with it up to 320 px (300 px at a 24 px browser font), so "conversations" is not broken mid-word |
 | Translator direction switch labels wrap | `features/translator/translator.css` | clipped by the segmented control -> wrap, at least 48 px tall |
 | Signs to record list switch wraps onto a second row | `features/signBoard/signBoard.css` | scrolled sideways, hiding the chosen list -> second row |
 | Phone top bar: the TalkMotion name grows to 20 px at most and gives way ("...") before the buttons | `components/Layout/mobile.css` | with the notices button and Extra large text the bar was 7 px wider than a 320 px screen -> fits |
