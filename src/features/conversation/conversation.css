@@ -331,7 +331,7 @@
 
 .conv-chips-note {
   align-self: center;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   opacity: 0.75;
 }
 

@@ -106,7 +106,7 @@ const PendingRequestsCard = ({ classroomId, onViewDetails }) => {
           prefix={<ClockCircleOutlined />}
           valueStyle={{ color: "var(--color-text-secondary)" }}
         />
-        <p style={{ marginTop: "var(--spacing-sm)", fontSize: "12px", color: "var(--color-text-secondary)" }}>
+        <p style={{ marginTop: "var(--spacing-sm)", fontSize: "var(--tm-font-12)", color: "var(--color-text-secondary)" }}>
           No pending requests
         </p>
       </Card>
@@ -164,11 +164,11 @@ const PendingRequestsCard = ({ classroomId, onViewDetails }) => {
           >
             <Space>
               <UserOutlined style={{ color: "var(--color-info)" }} />
-              <span style={{ fontSize: "14px" }}>{stats.studentRequests} Students</span>
+              <span style={{ fontSize: "var(--tm-font-14)" }}>{stats.studentRequests} Students</span>
             </Space>
             <Space>
               <TeamOutlined style={{ color: "var(--color-warning)" }} />
-              <span style={{ fontSize: "14px" }}>{stats.teacherRequests} Teachers</span>
+              <span style={{ fontSize: "var(--tm-font-14)" }}>{stats.teacherRequests} Teachers</span>
             </Space>
           </div>
         </Space>

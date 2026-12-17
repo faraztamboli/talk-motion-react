@@ -645,7 +645,7 @@ function CourseTreeManager(props) {
                 margin: 0,
                 color: "#fff",
                 fontWeight: 700,
-                fontSize: "28px",
+                fontSize: "var(--tm-font-28)",
               }}
             >
               Course Tree Manager
@@ -653,7 +653,7 @@ function CourseTreeManager(props) {
             <Text
               style={{
                 color: "rgba(255, 255, 255, 0.9)",
-                fontSize: "14px",
+                fontSize: "var(--tm-font-14)",
                 display: "block",
                 marginTop: "4px",
               }}
@@ -732,7 +732,7 @@ function CourseTreeManager(props) {
                 background: "rgba(102, 126, 234, 0.1)", 
                 border: "1px solid rgba(102, 126, 234, 0.3)", 
                 borderRadius: "4px",
-                fontSize: "12px",
+                fontSize: "var(--tm-font-12)",
                 color: "#667eea",
                 fontWeight: 600,
               }}>Ctrl</kbd> (Windows/Linux) or <kbd style={{ 
@@ -740,7 +740,7 @@ function CourseTreeManager(props) {
                 background: "rgba(102, 126, 234, 0.1)", 
                 border: "1px solid rgba(102, 126, 234, 0.3)", 
                 borderRadius: "4px",
-                fontSize: "12px",
+                fontSize: "var(--tm-font-12)",
                 color: "#667eea",
                 fontWeight: 600,
               }}>Cmd</kbd> (Mac) while dragging to copy instead of move.
@@ -791,7 +791,7 @@ function CourseTreeManager(props) {
             onDrop={onDrop}
             blockNode
             style={{
-              fontSize: "14px",
+              fontSize: "var(--tm-font-14)",
               minHeight: "400px",
             }}
           />
@@ -831,11 +831,11 @@ function CourseTreeManager(props) {
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
             <div>
-              <Text strong style={{ fontSize: "16px", color: "#1890ff" }}>
+              <Text strong style={{ fontSize: "var(--tm-font-16)", color: "#1890ff" }}>
                 Actions for: {contextMenuNode.title}
               </Text>
               <div style={{ marginTop: "4px" }}>
-                <Text type="secondary" style={{ fontSize: "12px" }}>
+                <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                   <FolderOutlined /> Course Management
                 </Text>
               </div>

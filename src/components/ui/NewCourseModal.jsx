@@ -208,7 +208,7 @@ const NewCourseModal = (props) => {
                   <p className="ant-upload-drag-icon">
                     <InboxOutlined style={{ fontSize: 48, color: "var(--color-primary)" }} />
                   </p>
-                  <p className="ant-upload-text" style={{ fontSize: 16, fontWeight: 500 }}>
+                  <p className="ant-upload-text" style={{ fontSize: "var(--tm-font-16)", fontWeight: 500 }}>
                     Click or drag image to upload
                   </p>
                   <p className="ant-upload-hint" style={{ color: "var(--color-text-secondary)" }}>

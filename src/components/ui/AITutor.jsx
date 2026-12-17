@@ -236,7 +236,7 @@ export default function AITutor({
                         style={{
                           display: "block",
                           marginBottom: "4px",
-                          fontSize: "12px",
+                          fontSize: "var(--tm-font-12)",
                           color: "var(--color-text-secondary)",
                         }}
                       >

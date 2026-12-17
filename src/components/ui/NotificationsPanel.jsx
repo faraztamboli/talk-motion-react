@@ -139,7 +139,7 @@ export const NotificationsPanel = () => {
                   description={
                     <div>
                       <div style={{ marginBottom: "4px" }}>{notification.message}</div>
-                      <div style={{ fontSize: "11px", color: "#8c8c8c" }}>
+                      <div style={{ fontSize: "var(--tm-font-11)", color: "#8c8c8c" }}>
                         {formatTime(notification.timestamp)}
                       </div>
                     </div>
@@ -159,7 +159,7 @@ export const NotificationsPanel = () => {
       </div>
       {notifications.length > 0 && (
         <div style={{ padding: "8px 16px", borderTop: "1px solid #f0f0f0", textAlign: "center" }}>
-          <Link to="/notifications" style={{ fontSize: "12px" }}>
+          <Link to="/notifications" style={{ fontSize: "var(--tm-font-12)" }}>
             View all notifications
           </Link>
         </div>

@@ -289,3 +289,21 @@ The review counted 36 files with dialogs, none using `AccessibleModal`. Every on
 The 36th file is `AccessibleModal` itself.
 
 Tests: `components/accessibility/AccessibleModal.test.jsx` (the component, 10) and `dialogWorkflows.test.jsx` (7, on the live components: Make a course, Create a model, new folder, the join-code dialog, ask to join). An explicit Cancel button inside a dialog's own footer still closes without asking: the person chose it. Not tested here: a real screen reader announcing the question (needs the owner's Narrator/NVDA session).
+
+## 12. Larger text (T-1, 2026-12-17)
+
+Owner decision T-1: the Text size setting must change text across the application, not only on some pages. The full audit of font sizes is `TYPOGRAPHY_AUDIT.md`. With the flags off, the same change follows the browser's own font-size setting; at the default 16 px every page is identical to before.
+
+Larger text needs room, so these layout corrections apply to everyone (flag or not). Each one changes nothing while the text fits on one line; they only let it wrap where it was cut off or pushed the page wider than the screen:
+
+| Change | Where | Before -> after |
+|---|---|---|
+| Card headers wrap (title and the buttons on its right) | `theme/components.css` section 8 | title cut with "...", or the header pushed the card wider than a phone -> title and buttons wrap |
+| Large and full-width buttons wrap | `theme/components.css` section 9 | one line at a fixed height ("Take or choose a photo" pushed Explain wider than a 320 px phone) -> wraps; minimum height is antd's height in em, so it grows with the text |
+| Sidebar menu names wrap | `components/Layout/sidebar.css` | cut with "..." at 1280 px with larger text -> wrap, at least 44 px tall |
+| Translator direction switch labels wrap | `features/translator/translator.css` | clipped by the segmented control -> wrap, at least 48 px tall |
+| Signs to record list switch wraps onto a second row | `features/signBoard/signBoard.css` | scrolled sideways, hiding the chosen list -> second row |
+| Phone tab names grow to 15 px at most | `components/Layout/mobile.css` | fixed 13 px -> up to 15 px (D-26: five 72 px tabs at 390 px) |
+| antd text and control heights follow the root font size | `theme/ThemeProvider.jsx` | 14 px and 32 px whatever the browser setting -> scaled from the root size (unchanged at 16 px) |
+
+The statement in section 10 that nothing in its list changes layout still holds for that list; this section's rows change layout only where larger text did not fit.

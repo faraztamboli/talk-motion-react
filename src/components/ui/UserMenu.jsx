@@ -83,14 +83,14 @@ export const UserMenu = () => {
             <div>
               <div style={{ 
                 fontWeight: 600, 
-                fontSize: "16px",
+                fontSize: "var(--tm-font-16)",
                 color: "var(--color-neutral-900)"
               }}>
                 {name || username || "My account"}
               </div>
               {username && (
                 <div style={{
-                  fontSize: "14px",
+                  fontSize: "var(--tm-font-14)",
                   color: "var(--color-neutral-600)"
                 }}>
                   {username}

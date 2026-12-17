@@ -6,7 +6,7 @@ const CARD_ELEMENT_OPTIONS = {
     base: {
       display: "flex",
       color: "#303238",
-      fontSize: "16px",
+      fontSize: "var(--tm-font-16)",
       fontFamily: "sans-serif",
       fontSmoothing: "antialiased",
       "::placeholder": {

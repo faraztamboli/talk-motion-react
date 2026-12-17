@@ -57,11 +57,11 @@
 }
 
 .learn-tip {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
 }
 
 .learn-note {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
 }
 
 .learn-words {

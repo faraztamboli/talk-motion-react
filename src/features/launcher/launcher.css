@@ -1,7 +1,7 @@
 /* "What do you want to do?" launcher (Launcher.jsx). Theme tokens throughout, with light values
    as fallbacks; no literal needs a dark or high-contrast copy. */
 .tm-launcher .ant-modal-title {
-  font-size: 20px;
+  font-size: var(--tm-font-20);
 }
 .tm-launcher__input {
   box-sizing: border-box;
@@ -13,7 +13,7 @@
   background: var(--tm-control-bg, #ffffff);
   color: var(--tm-text-primary, #16181d);
   font: inherit;
-  font-size: 18px; /* at least 16 px: phones do not zoom in */
+  font-size: var(--tm-font-18); /* at least 16 px: phones do not zoom in */
 }
 .tm-launcher__input::placeholder {
   color: var(--tm-text-muted, #555d69);
@@ -25,12 +25,12 @@
 .tm-launcher__status {
   min-height: 1.4em;
   margin: 8px 2px 4px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: var(--tm-text-secondary, #3f4651);
 }
 .tm-launcher__heading {
   margin: 4px 2px 6px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 700;
   color: var(--tm-text-secondary, #3f4651);
 }
@@ -74,22 +74,22 @@
   flex: 1;
 }
 .tm-launcher__name {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 600;
 }
 .tm-launcher__desc {
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   line-height: 1.35;
   color: var(--tm-text-secondary, #3f4651);
 }
 .tm-launcher__where {
   flex: none;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   color: var(--tm-text-muted, #555d69);
 }
 .tm-launcher__keys {
   margin: 10px 2px 0;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   color: var(--tm-text-muted, #555d69);
 }
 @media (max-width: 480px) {

@@ -43,7 +43,7 @@ export const DashboardStatsCard = ({ title, value, icon, loading = false, onClic
         title={title}
         value={value || 0}
         prefix={icon || iconMap[title.toLowerCase().replace(/\s+/g, "")] || <TeamOutlined style={{ fontSize: "24px", color: "#1890ff" }} />}
-        valueStyle={{ fontSize: "24px", fontWeight: 600 }}
+        valueStyle={{ fontSize: "var(--tm-font-24)", fontWeight: 600 }}
       />
     </Card>
   );

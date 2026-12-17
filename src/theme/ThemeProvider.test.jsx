@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import { theme as antdTheme } from "antd";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import ThemeProvider, { RESOLVED_KEY, THEME_KEY, readingTokens, resolveTheme, useTheme } from "./ThemeProvider";
@@ -347,7 +348,7 @@ describe("themes and reading settings from saved preferences (WP3)", () => {
 
   it("give antd the reading sizes only when they differ from the defaults", () => {
     expect(readingTokens({ text_size: "m", line_spacing: "normal", reduced_motion: "system" })).toEqual({});
-    expect(readingTokens({ text_size: "xl", line_spacing: "normal", reduced_motion: "on" })).toEqual({ fontSize: 18, motion: false });
+    expect(readingTokens({ text_size: "xl", line_spacing: "normal", reduced_motion: "on" })).toEqual({ fontSize: 18, controlHeight: 41, motion: false });
   });
 });
 
@@ -363,5 +364,39 @@ describe("antd text follows the page's text size (WP3, review: antd ignored the 
     expect(readingTokens({ text_size: "m" }, 16)).toEqual({});
     // Root size unknown (tests): the fixed sizes.
     expect(readingTokens({ text_size: "xl" }).fontSize).toBe(18);
+  });
+
+  it("without the preferences flag follows the browser's font size alone (T-1)", () => {
+    // Chrome Settings > Appearance > Font size "Very large" (24 px): antd 21 px, controls 48 px.
+    expect(readingTokens({}, 24)).toEqual({ fontSize: 21, controlHeight: 48 });
+    // Browser default: antd exactly as it was.
+    expect(readingTokens({}, 16)).toEqual({});
+    // Small text never makes a control smaller than antd's 32 px.
+    expect(readingTokens({ text_size: "s" }, 14.4)).toEqual({ fontSize: 13, controlHeight: 32 });
+  });
+
+  it("gives antd the browser's font size when the preferences flag is off", () => {
+    const real = window.getComputedStyle;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el === document.documentElement ? { fontSize: "24px", getPropertyValue: () => "" } : real(el, pseudo)
+    );
+    function TokenProbe() {
+      const { token } = antdTheme.useToken();
+      return <span data-testid="token">{`${token.fontSize}|${token.controlHeight}`}</span>;
+    }
+    try {
+      setPreferencesEnabled(false);
+      render(
+        <Provider store={storeWith({ preferences: false })}>
+          <ThemeProvider direction="ltr">
+            <TokenProbe />
+          </ThemeProvider>
+        </Provider>
+      );
+      expect(document.documentElement.hasAttribute("data-text-scale")).toBe(false);
+      expect(screen.getByTestId("token")).toHaveTextContent("21|48");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

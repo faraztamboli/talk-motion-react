@@ -109,7 +109,7 @@ function DashboardNew(props) {
               <Title level={2} style={{ margin: 0 }}>
                 Welcome{userProfile?.first ? `, ${userProfile.first}` : ""}!
               </Title>
-              <Text type="secondary" style={{ fontSize: "14px" }}>
+              <Text type="secondary" style={{ fontSize: "var(--tm-font-14)" }}>
                 Your community collaboration hub
               </Text>
             </div>

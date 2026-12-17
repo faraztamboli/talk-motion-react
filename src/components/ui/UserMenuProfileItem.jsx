@@ -76,7 +76,7 @@ export default function UserMenuProfileItem(props) {
             className="fw-border d-flex align-items-center fs-5"
             style={{
               fontWeight: 600,
-              fontSize: "16px",
+              fontSize: "var(--tm-font-16)",
               color: "#111827",
             }}
           >

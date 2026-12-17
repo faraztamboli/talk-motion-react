@@ -35,7 +35,7 @@
 .tm-auth__headline {
   margin: 0;
   color: #fff;
-  font-size: 32px;
+  font-size: var(--tm-font-32);
   line-height: 1.2;
   font-weight: 700;
 }
@@ -49,14 +49,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   line-height: 1.4;
 }
 .tm-auth-pic__bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 600;
   color: #4b5563;
 }
@@ -76,7 +76,7 @@
   align-self: flex-start;
   background: #f3f4f6;
   border-bottom-left-radius: 4px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 500;
 }
 .tm-auth-pic__msg--me {
@@ -86,7 +86,7 @@
 }
 .tm-auth-pic__who {
   display: block;
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   font-weight: 600;
   color: #6b7280;
   margin-bottom: 2px;
@@ -96,7 +96,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   font-weight: 600;
   color: #1677ff;
 }
@@ -113,12 +113,12 @@
   display: flex;
   gap: 14px;
   align-items: flex-start;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   line-height: 1.4;
 }
 .tm-auth__points strong {
   display: block;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
 }
 .tm-auth__points li > span:last-child > span {
   color: rgba(255, 255, 255, 0.85);
@@ -152,21 +152,21 @@
 }
 .tm-auth__title {
   margin: 0 0 6px;
-  font-size: 32px;
+  font-size: var(--tm-font-32);
   line-height: 1.2;
   font-weight: 700;
   color: #111827;
 }
 .tm-auth__lead {
   margin: 0 0 28px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   color: #4b5563;
 }
 .tm-auth__footer {
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid #e5e7eb;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   color: #4b5563;
   text-align: center;
 }
@@ -174,7 +174,7 @@
 /* Form controls: labels above, tall inputs, one big button. */
 .tm-auth .ant-form-item-label > label,
 .tm-acct .ant-form-item-label > label {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 600;
   color: #111827;
 }
@@ -185,25 +185,25 @@
 .tm-auth .ant-input-affix-wrapper-lg,
 .tm-auth .ant-input-lg {
   min-height: 50px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
 }
 /* An error says what to fix; the hint under it would only add noise. */
 .tm-auth .ant-form-item-has-error .ant-form-item-extra {
   display: none;
 }
 .tm-auth .ant-form-item-extra {
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   margin-top: 4px;
 }
 .tm-auth__submit.ant-btn {
   height: 52px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 600;
   border-radius: 12px;
 }
 .tm-auth__alt.ant-btn {
   height: 48px;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   border-radius: 12px;
   margin-top: 10px;
 }
@@ -213,7 +213,7 @@
 .tm-auth__forgot {
   text-align: end;
   margin-bottom: 16px;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   font-weight: 500;
 }
 .tm-auth__done {
@@ -245,7 +245,7 @@
     height: 34px;
   }
   .tm-auth__title {
-    font-size: 28px;
+    font-size: var(--tm-font-28);
   }
 }
 
@@ -275,7 +275,7 @@
 }
 .tm-acct__title {
   margin: 0 0 20px;
-  font-size: 30px;
+  font-size: var(--tm-font-30);
   font-weight: 700;
   color: #111827;
 }
@@ -298,12 +298,12 @@
   background: #1677ff;
 }
 .tm-acct__name {
-  font-size: 22px;
+  font-size: var(--tm-font-22);
   font-weight: 700;
   color: #111827;
 }
 .tm-acct__username {
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #4b5563;
   margin: 2px 0 10px;
 }
@@ -312,7 +312,7 @@
   align-items: center;
   gap: 10px;
   margin: 0 0 16px;
-  font-size: 20px;
+  font-size: var(--tm-font-20);
   font-weight: 600;
   color: #111827;
 }
@@ -328,7 +328,7 @@
 }
 .tm-acct__lead {
   margin: -8px 0 14px;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #4b5563;
 }
 .tm-acct__row {
@@ -345,7 +345,7 @@
   margin-bottom: 16px;
 }
 .tm-acct__more-label {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 600;
 }
 .tm-acct__logout {

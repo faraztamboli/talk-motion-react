@@ -24,6 +24,16 @@
  *   7. Danger buttons ("Discard", "Delete"): antd's red is 3.27:1 against white whichever way
  *      round (2.56:1 on hover); with the themes on, antd put white text on the pale error token.
  *      They use the error token pair instead (light 5.8:1 filled, 6.6:1 outlined).
+ *   8. Card headers: the title and the link beside it ("My phrases" / "Show hidden phrases")
+ *      wrap onto two lines when they do not fit. antd keeps them on one line, so with larger
+ *      text the title was cut to "S..." or the header pushed the card wider than a phone and
+ *      the page was cut off on the right (T-1 check, 320 px). Headers that fit are unchanged.
+ *   9. Large and full-width buttons ("Take or choose a photo"): the label wraps and the button is
+ *      never wider than its container. antd keeps the label on one line at a fixed height, so
+ *      with larger text the button pushed the page wider than a phone (T-1 check, 320 px). The
+ *      minimum height is antd's own height in em, which follows the text; a button whose label
+ *      fits looks as before. Only two classes specific, so a screen's own fixed height (sign-in,
+ *      studio) still wins.
  * Rules under :root[data-theme="dark" | "high-contrast"] apply only with theme_choice on.
  */
 
@@ -174,6 +184,42 @@
 }
 .ant-btn.ant-btn-dangerous:not(:disabled):hover {
   text-decoration: underline;
+}
+
+/* 8. Card headers wrap instead of cutting the title or widening the card. */
+.ant-card.ant-card > .ant-card-head .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.ant-card.ant-card > .ant-card-head .ant-card-head-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.ant-card.ant-card > .ant-card-head .ant-card-extra {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+  white-space: normal;
+}
+
+/* 9. Large and full-width buttons wrap instead of widening the page. */
+.ant-btn.ant-btn-block,
+.ant-btn.ant-btn-lg {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.ant-btn.ant-btn-block {
+  min-height: calc(32em / 14);
+}
+.ant-btn.ant-btn-lg {
+  min-height: calc(40em / 16);
+}
+.ant-btn.ant-btn-block.ant-btn-sm {
+  min-height: calc(24em / 14);
 }
 
 /* 6. Forced colours: system colours only; an outline survives where box-shadow does not. */
