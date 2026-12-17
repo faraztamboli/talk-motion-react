@@ -165,11 +165,17 @@
 }
 .tm-tr-voice .tm-tr-field {
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
+/* On a 320 px phone "Voice" and a 260 px list did not fit side by side (4 px past the edge,
+   at every text size): the list goes under the word and is never wider than the card. */
 .tm-tr-voice-select {
-  min-width: 180px;
-  max-width: 260px;
+  flex: 1 1 180px;
+  min-width: min(180px, 100%);
+  max-width: min(260px, 100%);
 }
 .tm-tr-volume {
   display: flex;
