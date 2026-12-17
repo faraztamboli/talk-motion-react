@@ -9,8 +9,13 @@
  *   - word overlap: name words count most, then synonyms, intent words, the description;
  *     a word being typed (the last one) also matches the start of a longer word.
  * Ties keep registry order, so the list never jumps around between identical scores.
+ *
+ * A result found only through the start of a word ("mode" -> "model") is dropped when some
+ * feature, offered or not, has one of the query's words in full: with screen colours not released,
+ * "dark mode" gave Sign models (owner decision 2026-12-16). Hidden features are never shown or
+ * hinted at (TM-INV-014); the list is just empty.
  */
-import { availableFeatures } from "./features";
+import { FEATURES, availableFeatures } from "./features";
 
 const STOP = new Set([
   "a", "an", "the", "i", "me", "my", "to", "for", "of", "in", "on", "is", "are", "am", "be", "do", "does",
@@ -59,14 +64,19 @@ function indexed(f) {
   return cache.get(f);
 }
 
+/** { score, full }: full counts only whole-word matches (no word being typed). */
 function wordScore(qWords, idx, partialLast) {
   let score = 0;
+  let full = 0;
   qWords.forEach((w, i) => {
     let best = 0;
+    let bestFull = 0;
     for (const [field, weight] of Object.entries(WEIGHTS)) {
       const set = idx[field];
-      if (set.has(w)) best = Math.max(best, weight);
-      else if (partialLast && i === qWords.length - 1 && w.length >= 2) {
+      if (set.has(w)) {
+        best = Math.max(best, weight);
+        bestFull = Math.max(bestFull, weight);
+      } else if (partialLast && i === qWords.length - 1 && w.length >= 2) {
         for (const candidate of set) {
           if (candidate.startsWith(w)) {
             best = Math.max(best, weight / 2);
@@ -76,8 +86,14 @@ function wordScore(qWords, idx, partialLast) {
       }
     }
     score += best;
+    full += bestFull;
   });
-  return score;
+  return { score, full };
+}
+
+/** Does any feature in the registry (offered or not) have one of these words in full? */
+function anyWholeWord(qWords) {
+  return FEATURES.some((f) => wordScore(qWords, indexed(f), false).full > 0);
 }
 
 /**
@@ -97,9 +113,16 @@ export function searchFeatures(query, flags = {}, { limit = 8 } = {}) {
     // The start of a sentence being typed: two words at least, so one word never jumps the list.
     else if (q.includes(" ") && q.length >= 6 && idx.intents.some((intent) => intent.startsWith(q))) score += 60;
     if (q === idx.normalName) score += 80;
-    score += wordScore(qWords, idx, true);
-    if (score > 0) results.push({ feature, score, order });
+    const strong = score > 0;
+    const ws = wordScore(qWords, idx, true);
+    score += ws.score;
+    if (score > 0) results.push({ feature, score, order, whole: strong || ws.full > 0 });
   });
+  // Only the start of a word matched here, but the query has a whole word some feature knows:
+  // the query is about that feature, not this one.
+  if (results.some((r) => !r.whole) && anyWholeWord(qWords)) {
+    for (let i = results.length - 1; i >= 0; i -= 1) if (!results[i].whole) results.splice(i, 1);
+  }
   results.sort((a, b) => b.score - a.score || a.order - b.order);
   // When the query says a whole intent or a name, keep other results only if they share at least
   // a synonym-strength word, so "someone is talking to me" does not also offer "Contact us".
