@@ -12,7 +12,10 @@ import { Dropdown } from "antd";
  * - moves focus to the first item when the menu opens, so arrow keys, Home/End, Enter and Escape
  *   work (antd's menu handles them; Escape and Tab return to the button);
  * - puts focus back on the button before an item's action runs, so a dialog the item opens
- *   returns focus to the button when it closes (the item itself is gone by then).
+ *   returns focus to the button when it closes (the item itself is gone by then);
+ * - closes the menu when an item is chosen. The menu's `open` is always controlled here, and
+ *   antd 5.6 closes a menu after a mouse click only through its own state, without calling
+ *   onOpenChange: the menu stayed open above the dialog the item opened (reviewer, D-3).
  *
  * Use it like antd's Dropdown with a `menu`. Other props pass through.
  */
@@ -46,7 +49,11 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
   }, [open, menuId]);
 
   // An item's own onClick runs before the menu's: wrap both, so focus is on the button first.
-  const back = () => triggerRef.current?.focus();
+  // Close first, then focus the button, then run the action (which may open a dialog).
+  const back = () => {
+    change(false, { source: "menu" });
+    triggerRef.current?.focus();
+  };
   const wrapItems = (items) =>
     items?.map((item) => {
       if (!item || typeof item !== "object") return item;

@@ -55,4 +55,41 @@ describe("AccessibleDropdown", () => {
     expect(onMove).toHaveBeenCalled();
     expect(focusDuringAction).toBe(button); // a dialog opened here returns focus to the button
   });
+
+  it("closes the menu when an item is clicked, with or without its own action (D-3)", async () => {
+    const onMove = vi.fn();
+    render(<Page onMove={onMove} />);
+    const button = screen.getByRole("button", { name: "More options" });
+    for (const name of ["Move", "Rename"]) {
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+      await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
+      // the next press opens it again (before the fix every second press only closed it)
+    }
+    expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a page that controls the menu that it closed", async () => {
+    const onOpenChange = vi.fn();
+    function Controlled() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <AccessibleDropdown
+          trigger={["click"]}
+          open={open}
+          onOpenChange={(next, info) => { onOpenChange(next, info); setOpen(next); }}
+          menu={{ items: [{ key: "rename", label: "Rename" }] }}
+        >
+          <Button aria-label="More options">…</Button>
+        </AccessibleDropdown>
+      );
+    }
+    render(<Controlled />);
+    const button = screen.getByRole("button", { name: "More options" });
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, { source: "menu" });
+  });
 });
