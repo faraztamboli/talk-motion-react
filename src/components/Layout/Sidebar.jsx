@@ -50,7 +50,7 @@ const Sidebar = (props) => {
       collapsed={props.collapsed}
     >
       <div className="logo">
-        {props.sideBarWidth === 200 && !props.collapsed ? (
+        {props.sideBarWidth >= 200 && !props.collapsed ? (
           <img src={logoImg} alt="TalkMotion" className="center rounded" />
         ) : (
           <img src={logoSmall} alt="TalkMotion" className="center rounded" />
