@@ -111,7 +111,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Descriptions</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Auto-generate video and course descriptions
                   </Text>
                 </div>
@@ -126,7 +126,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Summaries</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Generate content summaries
                   </Text>
                 </div>
@@ -141,7 +141,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Subtitle Enhancement</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Improve subtitles with AI
                   </Text>
                 </div>
@@ -156,7 +156,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Recommendations</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Personalized content recommendations
                   </Text>
                 </div>
@@ -171,7 +171,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Tutor</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Interactive AI learning assistant
                   </Text>
                 </div>
@@ -186,7 +186,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Search</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Semantic search capabilities
                   </Text>
                 </div>
@@ -201,7 +201,7 @@ export default function AIPreferences({ style = {} }) {
                 <div>
                   <Text strong>AI Content Generation</Text>
                   <br />
-                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                     Generate course outlines and scripts
                   </Text>
                 </div>
@@ -241,7 +241,7 @@ export default function AIPreferences({ style = {} }) {
               <div>
                 <Text strong>Share Data for Improvement</Text>
                 <br />
-                <Text type="secondary" style={{ fontSize: "12px" }}>
+                <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                   Help improve AI by sharing anonymized usage data
                 </Text>
               </div>

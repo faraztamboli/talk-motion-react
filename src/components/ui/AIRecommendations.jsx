@@ -208,7 +208,7 @@ export default function AIRecommendations({
                     <div>
                       <Paragraph
                         ellipsis={{ rows: 2, expandable: false }}
-                        style={{ marginBottom: 8, fontSize: "13px" }}
+                        style={{ marginBottom: 8, fontSize: "var(--tm-font-13)" }}
                       >
                         {recommendation.recommendationReason}
                       </Paragraph>

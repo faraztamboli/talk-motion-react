@@ -431,7 +431,7 @@ const ClassroomDetail = () => {
               )}
               {creatorInfo && (
                 <div style={{ marginTop: "var(--spacing-sm)", display: "flex", alignItems: "center", gap: "var(--spacing-xs)" }}>
-                  <span style={{ color: "var(--color-text-secondary)", fontSize: "14px" }}>Created by:</span>
+                  <span style={{ color: "var(--color-text-secondary)", fontSize: "var(--tm-font-14)" }}>Created by:</span>
                   <Link to={`/profile/${creatorInfo.username || creatorInfo.fullname || classroomInfo.create_user}`}>
                     <Space>
                       <Avatar

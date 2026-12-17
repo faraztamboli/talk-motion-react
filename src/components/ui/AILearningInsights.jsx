@@ -220,12 +220,12 @@ export default function AILearningInsights({
                       </Paragraph>
                       {insight.actionableItems && insight.actionableItems.length > 0 && (
                         <div style={{ marginTop: 8 }}>
-                          <Text type="secondary" style={{ fontSize: "12px" }}>
+                          <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                             Suggested actions:
                           </Text>
                           <ul style={{ marginTop: 4, marginBottom: 0, paddingLeft: 20 }}>
                             {insight.actionableItems.map((item, index) => (
-                              <li key={index} style={{ fontSize: "12px" }}>
+                              <li key={index} style={{ fontSize: "var(--tm-font-12)" }}>
                                 <Text type="secondary">{item.action}</Text>
                                 {item.priority && (
                                   <Tag

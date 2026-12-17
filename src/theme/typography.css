@@ -1,0 +1,41 @@
+/* Typography tokens: text sizes that follow the person's text size (Deaf-first T-1, 2026-12-17).
+
+   Every text size in TalkMotion's own CSS and inline styles comes from this scale. The values are
+   in rem, so text follows:
+   - the Text size preference (Accessibility settings: index.css scales the root font size), and
+   - the browser's own font-size setting (Chrome Settings > Appearance > Font size, Firefox,
+     Safari), with or without the preferences flag.
+
+   The number in each name is the size in px at the default root size (16 px). At that size every
+   page renders exactly as it did with the old px values, so nothing changes for someone who has
+   not asked for larger text. The scale keeps the sizes the pages already used; merging nearby
+   steps (15/16/17) is a design decision for later, not part of this migration.
+
+   Not text, so not here (and still in px): icon glyphs in fixed boxes, decorative cover letters,
+   avatar initials, and icon-only buttons. TYPOGRAPHY_AUDIT.md lists every declaration and why.
+   The guard test (typography.test.js) fails when a new px font size appears outside that list.
+
+   Phone inputs stay at 16 px or more: iOS zooms the page into a field whose text is smaller. */
+:root {
+  --tm-font-9: 0.5625rem;
+  --tm-font-11: 0.6875rem;
+  --tm-font-12: 0.75rem;
+  --tm-font-13: 0.8125rem;
+  --tm-font-14: 0.875rem;
+  --tm-font-15: 0.9375rem;
+  --tm-font-16: 1rem;
+  --tm-font-17: 1.0625rem;
+  --tm-font-18: 1.125rem;
+  --tm-font-19: 1.1875rem;
+  --tm-font-20: 1.25rem;
+  --tm-font-22: 1.375rem;
+  --tm-font-24: 1.5rem;
+  --tm-font-26: 1.625rem;
+  --tm-font-28: 1.75rem;
+  --tm-font-30: 1.875rem;
+  --tm-font-32: 2rem;
+  --tm-font-34: 2.125rem;
+  --tm-font-36: 2.25rem;
+  --tm-font-40: 2.5rem;
+  --tm-font-42: 2.625rem;
+}

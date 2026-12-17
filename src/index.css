@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities; */
 @import url("https://fonts.googleapis.com/css2?family=Anek+Telugu:wght@300;400;500;600&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,200;1,300;1,400;1,500;1,600;1,700&display=swap");
+/* Text sizes that follow the person's text size (T-1): src/theme/typography.css. */
+@import "./theme/typography.css";
 
 /* ============================================
    DESIGN TOKENS - Design System Foundation
@@ -161,14 +163,15 @@ textarea:focus-visible {
   --spacing-3xl: 64px;
   
   /* Typography Scale */
-  --font-size-xs: 12px;
-  --font-size-sm: 14px;
-  --font-size-base: 16px;
-  --font-size-lg: 18px;
-  --font-size-xl: 20px;
-  --font-size-2xl: 24px;
-  --font-size-3xl: 30px;
-  --font-size-4xl: 36px;
+  /* Older names for the typography tokens (T-1): rem, so text follows the person's text size. */
+  --font-size-xs: var(--tm-font-12);
+  --font-size-sm: var(--tm-font-14);
+  --font-size-base: var(--tm-font-16);
+  --font-size-lg: var(--tm-font-18);
+  --font-size-xl: var(--tm-font-20);
+  --font-size-2xl: var(--tm-font-24);
+  --font-size-3xl: var(--tm-font-30);
+  --font-size-4xl: var(--tm-font-36);
   
   /* Font Weights */
   --font-weight-normal: 400;
@@ -827,7 +830,7 @@ code {
   color: #000000 !important;
 }
 .text-16px {
-  font-size: 16px !important;
+  font-size: var(--tm-font-16) !important;
 }
 .no-border {
   border: none !important;
@@ -982,7 +985,7 @@ header.ant-layout-header.site-layout-background
   margin-right: 20px;
   border-radius: 20px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 
 .statuses-success {
@@ -1250,7 +1253,7 @@ header.ant-layout-header.site-layout-background
 }
 
 .loading .message {
-  font-size: x-large;
+  font-size: var(--tm-font-24);
 }
 
 .loading .spinner {
@@ -1484,7 +1487,7 @@ header.ant-layout-header.site-layout-background
   );
   color: #fff;
   padding: 10px;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   cursor: pointer;
 }
 
@@ -1493,12 +1496,12 @@ header.ant-layout-header.site-layout-background
 }
 
 h3.product-title {
-  font-size: 28px;
+  font-size: var(--tm-font-28);
   margin-bottom: 15px;
 }
 
 h4.product-price {
-  font-size: 24px;
+  font-size: var(--tm-font-24);
   margin: 0;
   margin-bottom: 30px;
   color: #777;
@@ -1582,12 +1585,12 @@ h4.product-price {
 }
 
 .course-summary-header h2 {
-  font-size: 36px;
+  font-size: var(--tm-font-36);
   margin-bottom: 5px;
 }
 
 .course-summary-header p {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
 }
 
 .course-summary-content {
@@ -1601,7 +1604,7 @@ h4.product-price {
 }
 
 .course-summary-section h3 {
-  font-size: 24px;
+  font-size: var(--tm-font-24);
   margin-bottom: 5px;
 }
 
@@ -1612,7 +1615,7 @@ h4.product-price {
 }
 
 .course-summary-section li {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   margin-bottom: 5px;
 }
 .folder-content-card-list-items:hover {
@@ -1632,7 +1635,7 @@ h4.product-price {
 }
 
 .sidebar-header {
-  font-size: 24px;
+  font-size: var(--tm-font-24);
   margin-bottom: 20px;
 }
 

@@ -69,7 +69,7 @@ const LanguageSelector = ({
       {showLabel && (
         <span 
           style={{ 
-            fontSize: "14px", 
+            fontSize: "var(--tm-font-14)", 
             color: "var(--color-neutral-700)",
             fontWeight: 500
           }}

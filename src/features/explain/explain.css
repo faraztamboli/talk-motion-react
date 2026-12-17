@@ -16,18 +16,18 @@
 }
 
 .ex-summary {
-  font-size: 20px;
+  font-size: var(--tm-font-20);
   line-height: 1.6;
 }
 
 .ex-answer {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   line-height: 1.5;
   margin: 4px 0 12px;
 }
 
 .ex-action {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   margin-right: 8px;
 }
 
@@ -43,7 +43,7 @@
 .ex-tap-hint {
   display: block;
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
 }
 
 .ex-row {

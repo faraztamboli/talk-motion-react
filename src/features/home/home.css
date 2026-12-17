@@ -16,15 +16,15 @@
 }
 .tm-home__title {
   margin: 0 !important;
-  font-size: 30px !important;
+  font-size: var(--tm-font-30) !important;
 }
 .tm-home__sub {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   color: rgba(0, 0, 0, 0.65);
 }
 .tm-home__section {
   margin: 8px 0 12px !important;
-  font-size: 20px !important;
+  font-size: var(--tm-font-20) !important;
 }
 .tm-tasks {
   display: grid;
@@ -71,14 +71,14 @@
 }
 .tm-task__label {
   display: block;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   font-weight: 600;
   color: #111827;
   margin-bottom: 4px;
 }
 .tm-task__hint {
   display: block;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   line-height: 1.4;
   color: #4b5563;
 }
@@ -92,7 +92,7 @@
   align-items: baseline;
   gap: 12px;
   margin-top: 24px;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 
 /* Picture-first Home (2026-11-29): coloured task tiles, the Continue banner, picture sections. */
@@ -115,7 +115,7 @@
   margin: 0;
 }
 .tm-home-continue__eyebrow {
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -171,7 +171,7 @@
   flex-wrap: nowrap;
 }
 .tm-home--phone .tm-home__title {
-  font-size: 28px !important;
+  font-size: var(--tm-font-28) !important;
   line-height: 1.2 !important;
 }
 .tm-home--phone .tm-tasks {
@@ -192,7 +192,7 @@
   font-size: 26px;
 }
 .tm-home--phone .tm-task__label {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   line-height: 1.25;
   margin: 0;
 }
@@ -209,7 +209,7 @@
   height: 52px;
   margin-bottom: 24px;
   border-radius: 14px;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 600;
 }
 .tm-home--phone .tm-home-continue {
@@ -221,7 +221,7 @@
   display: none; /* the class's picture grid; the title and button are what matter here */
 }
 .tm-home--phone .tm-home-continue .tm-banner__title.ant-typography {
-  font-size: 26px;
+  font-size: var(--tm-font-26);
 }
 .tm-home--phone .tm-card-grid,
 .tm-home--phone .tm-home-videos.tm-lesson-grid {

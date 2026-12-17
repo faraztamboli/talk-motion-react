@@ -64,11 +64,11 @@ export const CommunitySpotlightWidget = ({ sm }) => {
                     bodyStyle={{ padding: "12px" }}
                   >
                     <div style={{ marginBottom: "8px" }}>
-                      <Link to={`/classroom/${classroom.id}`} style={{ fontSize: "14px", fontWeight: 500 }}>
+                      <Link to={`/classroom/${classroom.id}`} style={{ fontSize: "var(--tm-font-14)", fontWeight: 500 }}>
                         {classroom.name}
                       </Link>
                     </div>
-                    <div style={{ fontSize: "12px", color: "#8c8c8c", marginBottom: "8px" }}>
+                    <div style={{ fontSize: "var(--tm-font-12)", color: "#8c8c8c", marginBottom: "8px" }}>
                       {classroom.description?.substring(0, 50)}
                       {classroom.description?.length > 50 && "..."}
                     </div>
@@ -116,12 +116,12 @@ export const CommunitySpotlightWidget = ({ sm }) => {
                     <div style={{ marginBottom: "8px" }}>
                       <Link
                         to={`/video-subtitles/library/${video.id}`}
-                        style={{ fontSize: "14px", fontWeight: 500 }}
+                        style={{ fontSize: "var(--tm-font-14)", fontWeight: 500 }}
                       >
                         {video.title}
                       </Link>
                     </div>
-                    <div style={{ fontSize: "12px", color: "#8c8c8c", marginBottom: "8px" }}>
+                    <div style={{ fontSize: "var(--tm-font-12)", color: "#8c8c8c", marginBottom: "8px" }}>
                       {video.creator?.name}
                     </div>
                     <Tag icon={<TrophyOutlined />} color="gold">

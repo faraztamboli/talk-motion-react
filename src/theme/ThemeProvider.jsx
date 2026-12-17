@@ -48,6 +48,8 @@ const STYLE_ID = "tm-theme-tokens";
 // antd sizes for the text size setting (its default is 14 px) and line heights for spacing.
 export const FONT_SIZES = { s: 13, m: 14, l: 16, xl: 18 };
 export const LINE_HEIGHTS = { normal: null, relaxed: 1.75, loose: 2 };
+/** antd's default control height (px) at its 14 px base. */
+const CONTROL_HEIGHT = 32;
 
 function read(key) {
   try {
@@ -96,12 +98,18 @@ export function ensureThemeStylesheet(doc = globalThis.document) {
 
 /**
  * antd token changes for the reading preferences; empty when everything is at its default.
- * `rootPx`, the page's root font size, when known: antd's 14 px base then scales with it.
+ * `rootPx`, the page's root font size, when known: antd's 14 px base then scales with it. The
+ * root holds the Text size preference and the browser's own font-size setting, so antd follows
+ * both. Control heights grow with the text (never below antd's 32 px), so larger text in a
+ * button or field is not squeezed into a box sized for 14 px (T-1, 2026-12-17).
  */
 export function readingTokens(accessibility, rootPx = null) {
   const out = {};
   const size = rootPx ? Math.round((rootPx * FONT_SIZES.m) / 16) : FONT_SIZES[accessibility.text_size];
-  if (size && size !== FONT_SIZES.m) out.fontSize = size;
+  if (size && size !== FONT_SIZES.m) {
+    out.fontSize = size;
+    out.controlHeight = Math.max(CONTROL_HEIGHT, Math.round((CONTROL_HEIGHT * size) / FONT_SIZES.m));
+  }
   const line = LINE_HEIGHTS[accessibility.line_spacing];
   if (line) out.lineHeight = line;
   if (accessibility.reduced_motion === "on") out.motion = false;
@@ -169,7 +177,8 @@ export default function ThemeProvider({ children, direction }) {
   }, [theme, available, flagsKnown, account]);
 
   // Reading preferences on <html> (index.css). Removed when the flag is off. Then antd follows
-  // the root font size that results.
+  // the root font size that results; without the flag that is the browser's own font-size
+  // setting (16 px unless the person changed it, and then antd is left exactly as before).
   useLayoutEffect(() => {
     const root = globalThis.document?.documentElement;
     if (!root) return;
@@ -180,7 +189,7 @@ export default function ThemeProvider({ children, direction }) {
     set("data-text-scale", textSize && textSize !== "m" ? textSize : null);
     set("data-line-spacing", lineSpacing && lineSpacing !== "normal" ? lineSpacing : null);
     set("data-motion", motion === "on" ? "on" : null);
-    setRootPx(prefsOn ? rootFontPx() : null);
+    setRootPx(rootFontPx());
   }, [textSize, lineSpacing, motion, prefsOn]);
 
   const setChoice = useCallback(
@@ -201,7 +210,7 @@ export default function ThemeProvider({ children, direction }) {
   // token changes, so antd keeps its defaults; the shared component corrections in
   // components.css still apply to everyone (DESIGN_AUDIT.md section 10, D-10).
   const antd = useMemo(() => {
-    const reading = prefsOn ? readingTokens({ text_size: textSize, line_spacing: lineSpacing, reduced_motion: motion }, rootPx) : {};
+    const reading = readingTokens(prefsOn ? { text_size: textSize, line_spacing: lineSpacing, reduced_motion: motion } : {}, rootPx);
     if (!themed) return { hashed: true, token: reading };
     return {
       hashed: true,

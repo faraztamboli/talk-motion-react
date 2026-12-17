@@ -423,7 +423,7 @@
   background: var(--color-neutral-50, #f9fafb);
   border: 1px solid var(--color-neutral-200, #e5e7eb);
   color: #1f2937;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   line-height: 1.5;
 }
 
@@ -435,7 +435,7 @@
   margin: 0;
   padding: 0 4px;
   list-style: none;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 .tm-tr-linkbtn.ant-btn {
   padding: 0;
@@ -445,7 +445,7 @@
 /* Credit for the data a shared sign model was trained on (CC BY). */
 .tm-tr-attribution {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   color: #6b7280;
 }
 
@@ -458,10 +458,19 @@
 .tm-tr-switch .ant-segmented-item {
   border-radius: 11px;
 }
-.tm-tr-switch .ant-segmented-item-label {
+/* The labels wrap rather than being cut off when the text is large (T-1 check: "Sign to sp" at
+   320 px with a 24 px browser font). One line at the default size, as before. */
+.tm-tr-switch .ant-segmented-item-label.ant-segmented-item-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 48px;
-  line-height: 48px;
-  font-size: 16px;
+  padding-block: 6px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: var(--tm-font-16);
   font-weight: 600;
 }
 .tm-tr-switch .ant-segmented-item-selected {

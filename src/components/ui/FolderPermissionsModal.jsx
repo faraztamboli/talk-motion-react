@@ -347,7 +347,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
             <LockOutlined style={{ color: "var(--color-primary)" }} />
             <span>Manage Permissions</span>
             {course && (
-              <Text type="secondary" style={{ fontSize: 14 }}>
+              <Text type="secondary" style={{ fontSize: "var(--tm-font-14)" }}>
                 - {course.name}
               </Text>
             )}

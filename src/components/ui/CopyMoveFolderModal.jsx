@@ -110,7 +110,7 @@ const CopyMoveFolderModal = ({ folderId, course, operation = "copy", onSuccess }
             )}
             <span>{operation === "copy" ? "Copy" : "Move"} Course</span>
             {course && (
-              <Text type="secondary" style={{ fontSize: 14 }}>
+              <Text type="secondary" style={{ fontSize: "var(--tm-font-14)" }}>
                 - {course.name}
               </Text>
             )}

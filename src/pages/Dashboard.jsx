@@ -330,7 +330,7 @@ function Dashboard(props) {
             <Title level={4} style={{ margin: 0, color: feature.color }}>
               {feature.title}
             </Title>
-            <Text type="secondary" style={{ fontSize: "14px", display: "block" }}>
+            <Text type="secondary" style={{ fontSize: "var(--tm-font-14)", display: "block" }}>
               {feature.description}
             </Text>
           </Space>
@@ -414,7 +414,7 @@ function Dashboard(props) {
           <Title level={2} style={{ marginBottom: "8px" }}>
             Welcome{userProfile?.first ? `, ${userProfile.first}` : ""}!
           </Title>
-          <Paragraph type="secondary" style={{ fontSize: "16px", marginBottom: "16px" }}>
+          <Paragraph type="secondary" style={{ fontSize: "var(--tm-font-16)", marginBottom: "16px" }}>
             Choose your role to see personalized features, or explore all available tools below.
           </Paragraph>
 
@@ -436,11 +436,11 @@ function Dashboard(props) {
 
           {currentRole && (
             <div style={{ marginTop: "16px" }}>
-              <Tag color="blue" style={{ fontSize: "14px", padding: "4px 12px" }}>
+              <Tag color="blue" style={{ fontSize: "var(--tm-font-14)", padding: "4px 12px" }}>
                 Current Role: {getRoleLabel(currentRole)}
               </Tag>
               {detectedRoles.length > 1 && (
-                <Tag color="green" style={{ fontSize: "14px", padding: "4px 12px", marginLeft: "8px" }}>
+                <Tag color="green" style={{ fontSize: "var(--tm-font-14)", padding: "4px 12px", marginLeft: "8px" }}>
                   Also detected as: {detectedRoles.filter((r) => r !== currentRole).map(getRoleLabel).join(", ")}
                 </Tag>
               )}
@@ -464,10 +464,10 @@ function Dashboard(props) {
                 <Space>
                   <MenuOutlined style={{ fontSize: "20px" }} />
                   <div>
-                    <Text strong style={{ color: "white", fontSize: "16px", display: "block" }}>
+                    <Text strong style={{ color: "white", fontSize: "var(--tm-font-16)", display: "block" }}>
                       Expert Tip: Use the Sidebar Menu
                     </Text>
-                    <Text style={{ color: "rgba(255,255,255,0.9)", fontSize: "14px" }}>
+                    <Text style={{ color: "rgba(255,255,255,0.9)", fontSize: "var(--tm-font-14)" }}>
                       Once you're familiar with the system, use the sidebar menu (☰) for quick navigation to all features.
                     </Text>
                   </div>
