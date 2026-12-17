@@ -30,6 +30,9 @@
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
+  /* One word wider than the sidebar ("conversations" at 24 px) breaks with a hyphen. */
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 .tm-sidebar-menu .ant-menu-item-group-title {
   font-size: var(--tm-font-12);
