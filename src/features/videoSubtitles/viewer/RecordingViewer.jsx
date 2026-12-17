@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Avatar, Button, Popconfirm, Result, Skeleton, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { Avatar, Button, Result, Skeleton, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
 import { EditOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
@@ -133,7 +134,7 @@ export default function RecordingViewer() {
         </div>
         {canEdit && (
           <Space wrap>
-            <Popconfirm
+            <AccessibleConfirm
               title={recording.isPublic ? t("subtitles.publish.makePrivateQ", "Make this recording private?") : t("subtitles.publish.makePublicQ", "Make this recording public?")}
               onConfirm={() => togglePrivacy(!recording.isPublic)}
               okText={t("subtitles.publish.confirm", "Yes")}
@@ -145,7 +146,7 @@ export default function RecordingViewer() {
                 unCheckedChildren={t("subtitles.private", "Private")}
                 aria-label={t("subtitles.publish.visibility", "Who can watch")}
               />
-            </Popconfirm>
+            </AccessibleConfirm>
             <Tooltip
               title={t(
                 "subtitles.viewer.signedInVideoHelp",

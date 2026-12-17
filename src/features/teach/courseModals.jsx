@@ -1,7 +1,8 @@
 /** Dialogs used on the course page: add videos, share, move. */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Checkbox, Empty, Input, List, Popconfirm, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import { Alert, Button, Checkbox, Empty, Input, List, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { CheckOutlined, PlayCircleOutlined, SearchOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -210,7 +211,7 @@ export function ShareCourseModal({ course, open, onClose }) {
             renderItem={(s) => (
               <List.Item
                 actions={[
-                  <Popconfirm
+                  <AccessibleConfirm
                     key="stop"
                     title={t("teach.shareCourse.stopConfirm", "Stop sharing with {{name}}?", { name: s.name })}
                     okText={t("teach.classroom.unshare", "Stop sharing")}
@@ -218,7 +219,7 @@ export function ShareCourseModal({ course, open, onClose }) {
                     onConfirm={() => doUnshare(s)}
                   >
                     <Button loading={busy === `${s.type}-${s.id}`}>{t("teach.classroom.unshare", "Stop sharing")}</Button>
-                  </Popconfirm>,
+                  </AccessibleConfirm>,
                 ]}
               >
                 <List.Item.Meta

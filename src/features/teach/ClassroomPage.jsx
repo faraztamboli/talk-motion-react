@@ -9,12 +9,12 @@ import {
   Form,
   Input,
   List,
-  Popconfirm,
   Segmented,
   Skeleton,
   Tag,
   Typography,
 } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import {
   BookOutlined,
@@ -90,7 +90,7 @@ function PeopleList({ people, classroom, me, onRemove, busyId }) {
             actions={
               removable
                 ? [
-                    <Popconfirm
+                    <AccessibleConfirm
                       key="remove"
                       title={t("teach.people.removeConfirm", "Remove {{name}} from this classroom?", { name: person.name })}
                       okText={t("teach.people.remove", "Remove")}
@@ -99,7 +99,7 @@ function PeopleList({ people, classroom, me, onRemove, busyId }) {
                       onConfirm={() => onRemove(person)}
                     >
                       <Button loading={busyId === person.userId}>{t("teach.people.remove", "Remove")}</Button>
-                    </Popconfirm>,
+                    </AccessibleConfirm>,
                   ]
                 : []
             }
@@ -448,7 +448,7 @@ function SettingsDrawer({ classroom, open, onClose }) {
         <Typography.Paragraph type="secondary">
           {t("teach.settings.deleteHelp", "Nobody will be able to open it any more. Courses and videos are not deleted.")}
         </Typography.Paragraph>
-        <Popconfirm
+        <AccessibleConfirm
           title={t("teach.settings.deleteConfirm", "Delete “{{name}}”?", { name: classroom.name })}
           okText={t("teach.settings.delete", "Delete classroom")}
           cancelText={t("teach.cancel", "Cancel")}
@@ -456,7 +456,7 @@ function SettingsDrawer({ classroom, open, onClose }) {
           onConfirm={remove}
         >
           <Button danger>{t("teach.settings.delete", "Delete classroom")}</Button>
-        </Popconfirm>
+        </AccessibleConfirm>
       </div>
     </Drawer>
   );
@@ -898,14 +898,14 @@ export default function ClassroomPage() {
                     extra={
                       staff &&
                       course.owner === me && (
-                        <Popconfirm
+                        <AccessibleConfirm
                           title={t("teach.classroom.unshareConfirm", "Stop sharing “{{name}}” with this classroom?", { name: course.name })}
                           okText={t("teach.classroom.unshare", "Stop sharing")}
                           cancelText={t("teach.cancel", "Cancel")}
                           onConfirm={() => stopSharing(course)}
                         >
                           <Button>{t("teach.classroom.unshare", "Stop sharing")}</Button>
-                        </Popconfirm>
+                        </AccessibleConfirm>
                       )
                     }
                   />
@@ -938,7 +938,7 @@ export default function ClassroomPage() {
             </section>
 
             {myself && canRemove(classroom.role, classroom.role, true) && (
-              <Popconfirm
+              <AccessibleConfirm
                 title={t("teach.classroom.leaveConfirm", "Leave “{{name}}”?", { name: classroom.name })}
                 description={t("teach.classroom.leaveHelp", "You'll need to ask again to come back.")}
                 okText={t("teach.classroom.leave", "Leave classroom")}
@@ -949,7 +949,7 @@ export default function ClassroomPage() {
                 <Button danger type="text" className="tm-leave">
                   {t("teach.classroom.leave", "Leave classroom")}
                 </Button>
-              </Popconfirm>
+              </AccessibleConfirm>
             )}
           </aside>
         </div>

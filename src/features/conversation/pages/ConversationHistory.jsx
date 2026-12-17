@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Empty, List, Popconfirm, Skeleton, Space, Tag, Typography } from "antd";
+import { Alert, Button, Card, Empty, List, Skeleton, Space, Tag, Typography } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../../components/accessibility/notices";
 import { DeleteOutlined, DownloadOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
@@ -91,7 +92,7 @@ export default function ConversationHistory() {
                       </Button>
                     ),
                     owner && (
-                      <Popconfirm
+                      <AccessibleConfirm
                         key="delete"
                         title={t("conversation.deleteConfirm", "Delete this conversation and everything said in it?")}
                         okText={t("conversation.delete", "Delete")}
@@ -101,7 +102,7 @@ export default function ConversationHistory() {
                         <Button danger icon={<DeleteOutlined />}>
                           {t("conversation.delete", "Delete")}
                         </Button>
-                      </Popconfirm>
+                      </AccessibleConfirm>
                     ),
                   ].filter(Boolean)}
                 >

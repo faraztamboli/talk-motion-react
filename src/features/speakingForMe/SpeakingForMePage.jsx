@@ -6,7 +6,6 @@ import {
   Checkbox,
   Input,
   List,
-  Popconfirm,
   Skeleton,
   Space,
   Switch,
@@ -14,6 +13,7 @@ import {
   Typography,
   Upload,
 } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../components/accessibility/notices";
 import {
   DeleteOutlined,
@@ -166,9 +166,9 @@ function PhraseRow({ phrase, onChanged }) {
         phrase.own
           ? [
               <Button key="edit" type="text" icon={<EditOutlined />} onClick={() => setEditing(true)} aria-label={t("speaking.edit", "Edit")} />,
-              <Popconfirm key="del" title={t("speaking.deletePhrase", "Delete this phrase?")} onConfirm={remove}>
+              <AccessibleConfirm key="del" title={t("speaking.deletePhrase", "Delete this phrase?")} onConfirm={remove}>
                 <Button type="text" danger icon={<DeleteOutlined />} aria-label={t("speaking.delete", "Delete")} />
-              </Popconfirm>,
+              </AccessibleConfirm>,
             ]
           : [
               <Button key="hide" type="text" icon={<EyeInvisibleOutlined />} onClick={remove}>
@@ -321,13 +321,13 @@ function VoiceCard() {
           renderItem={(v) => (
             <List.Item
               actions={[
-                <Popconfirm
+                <AccessibleConfirm
                   key="del"
                   title={t("speaking.deleteVoice", "Delete this voice? It is deleted everywhere and can't be used again.")}
                   onConfirm={() => remove(v)}
                 >
                   <Button type="text" danger icon={<DeleteOutlined />}>{t("speaking.delete", "Delete")}</Button>
-                </Popconfirm>,
+                </AccessibleConfirm>,
               ]}
             >
               {v.name} <Tag>{t("speaking.yours", "only you can use it")}</Tag>

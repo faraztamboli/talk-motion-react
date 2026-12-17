@@ -1,6 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { Button, Popconfirm, Progress, Tooltip } from "antd";
+import { Button, Progress, Tooltip } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
 import {
   CheckCircleFilled,
   DeleteOutlined,
@@ -100,7 +101,7 @@ export default function TakeList({ rows, selectedKey, onSelect, onWatch, onRerec
                   {t("subtitles.take.rerecord", "Redo")}
                 </Button>
               </Tooltip>
-              <Popconfirm
+              <AccessibleConfirm
                 title={t("subtitles.take.deleteQ", "Delete take {{n}}?", { n: row.number })}
                 description={t("subtitles.take.deleteHelp", "Its signing is removed from the recording.")}
                 okText={t("subtitles.delete", "Delete")}
@@ -109,7 +110,7 @@ export default function TakeList({ rows, selectedKey, onSelect, onWatch, onRerec
                 disabled={busy}
               >
                 <Button size="small" type="text" danger icon={<DeleteOutlined />} disabled={busy} aria-label={t("subtitles.take.delete", "Delete take {{n}}", { n: row.number })} />
-              </Popconfirm>
+              </AccessibleConfirm>
             </div>
           </li>
         );

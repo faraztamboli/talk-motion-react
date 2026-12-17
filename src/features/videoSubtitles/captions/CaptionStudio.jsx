@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Progress, Select, Space, Tooltip, Typography } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
 import AccessibleDropdown from "../../../components/accessibility/AccessibleDropdown";
 import AccessibleModal from "../../../components/accessibility/AccessibleModal";
 import {
@@ -545,11 +546,11 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                     {t("subtitles.captions.applyShift", "Move")}
                   </Button>
                   {track && (
-                    <Popconfirm title={t("subtitles.captions.deleteTrackQ", "Delete the {{lang}} captions?", { lang: languageLabel(language) })} okText={t("subtitles.delete", "Delete")} okButtonProps={{ danger: true }} onConfirm={removeTrack}>
+                    <AccessibleConfirm title={t("subtitles.captions.deleteTrackQ", "Delete the {{lang}} captions?", { lang: languageLabel(language) })} okText={t("subtitles.delete", "Delete")} okButtonProps={{ danger: true }} onConfirm={removeTrack}>
                       <Button size="small" danger loading={deleteState.isLoading}>
                         {t("subtitles.captions.deleteTrack", "Delete all {{lang}} captions", { lang: languageLabel(language) })}
                       </Button>
-                    </Popconfirm>
+                    </AccessibleConfirm>
                   )}
                 </Space>
               </div>

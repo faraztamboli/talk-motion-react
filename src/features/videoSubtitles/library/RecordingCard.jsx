@@ -1,7 +1,8 @@
 import React from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
-import { Avatar, Button, Card, Popconfirm, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { Avatar, Button, Card, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
 import { DeleteOutlined, EditOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useNavState from "../../../hooks/useNavState";
@@ -31,7 +32,7 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
             <EditOutlined />
           </Link>
         </Tooltip>,
-        <Popconfirm
+        <AccessibleConfirm
           key="privacy"
           title={recording.isPublic ? t("subtitles.publish.makePrivateQ", "Make this recording private?") : t("subtitles.publish.makePublicQ", "Make this recording public?")}
           onConfirm={() => onTogglePrivacy(recording, !recording.isPublic)}
@@ -45,8 +46,8 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
             unCheckedChildren={t("subtitles.private", "Private")}
             aria-label={t("subtitles.publish.visibility", "Who can watch")}
           />
-        </Popconfirm>,
-        <Popconfirm
+        </AccessibleConfirm>,
+        <AccessibleConfirm
           key="delete"
           title={t("subtitles.library.deleteQ", "Delete this recording?")}
           description={t("subtitles.library.deleteHelp", "Its signing and captions are deleted. This can't be undone.")}
@@ -55,7 +56,7 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
           onConfirm={() => onDelete(recording)}
         >
           <Button type="text" danger size="small" icon={<DeleteOutlined />} loading={busy === "delete"} aria-label={t("subtitles.library.delete", "Delete recording")} />
-        </Popconfirm>,
+        </AccessibleConfirm>,
       ]
     : undefined;
 

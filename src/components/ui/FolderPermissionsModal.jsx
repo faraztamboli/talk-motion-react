@@ -12,8 +12,8 @@ import {
   Alert,
   Tabs,
   Avatar,
-  Popconfirm,
 } from "antd";
+import AccessibleConfirm from "../accessibility/AccessibleConfirm";
 import AccessibleModal from "../accessibility/AccessibleModal";
 import {
   UserOutlined,
@@ -175,7 +175,8 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
               renderItem={(item) => (
                 <List.Item
                   actions={[
-                    <Popconfirm
+                    <AccessibleConfirm
+                      key="remove"
                       title="Remove this permission?"
                       onConfirm={() => handleRemovePermission(item.id)}
                       okText="Yes"
@@ -189,7 +190,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
                       >
                         Remove
                       </Button>
-                    </Popconfirm>,
+                    </AccessibleConfirm>,
                   ]}
                 >
                   <List.Item.Meta
@@ -283,7 +284,8 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
               renderItem={(item) => (
                 <List.Item
                   actions={[
-                    <Popconfirm
+                    <AccessibleConfirm
+                      key="remove"
                       title="Remove this permission?"
                       onConfirm={() => handleRemovePermission(item.id)}
                       okText="Yes"
@@ -297,7 +299,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
                       >
                         Remove
                       </Button>
-                    </Popconfirm>,
+                    </AccessibleConfirm>,
                   ]}
                 >
                   <List.Item.Meta
