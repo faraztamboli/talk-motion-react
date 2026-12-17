@@ -24,6 +24,8 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
   const open = openProp ?? openState;
   const menuId = `tm-menu-${useId().replace(/:/g, "")}`;
   const triggerRef = useRef(null);
+  // An item with its own onClick also reaches the menu's onClick: close once per choice.
+  const closedRef = useRef(false);
 
   const change = useCallback(
     (next, info) => {
@@ -36,6 +38,7 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
   // First item once the menu is on the page (antd renders it on the next frames).
   useEffect(() => {
     if (!open) return undefined;
+    closedRef.current = false;
     let tries = 0;
     let timer;
     const focusFirst = () => {
@@ -51,7 +54,10 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
   // An item's own onClick runs before the menu's: wrap both, so focus is on the button first.
   // Close first, then focus the button, then run the action (which may open a dialog).
   const back = () => {
-    change(false, { source: "menu" });
+    if (!closedRef.current) {
+      closedRef.current = true;
+      change(false, { source: "menu" });
+    }
     triggerRef.current?.focus();
   };
   const wrapItems = (items) =>

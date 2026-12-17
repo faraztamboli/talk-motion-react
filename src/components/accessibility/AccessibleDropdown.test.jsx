@@ -79,7 +79,7 @@ describe("AccessibleDropdown", () => {
           trigger={["click"]}
           open={open}
           onOpenChange={(next, info) => { onOpenChange(next, info); setOpen(next); }}
-          menu={{ items: [{ key: "rename", label: "Rename" }] }}
+          menu={{ items: [{ key: "rename", label: "Rename" }, { key: "move", label: "Move", onClick: () => {} }] }}
         >
           <Button aria-label="More options">…</Button>
         </AccessibleDropdown>
@@ -91,5 +91,11 @@ describe("AccessibleDropdown", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
     await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
     expect(onOpenChange).toHaveBeenLastCalledWith(false, { source: "menu" });
+    // An item with its own action reaches the menu's onClick too: still one close per choice.
+    onOpenChange.mockClear();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move" }));
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
+    expect(onOpenChange.mock.calls.filter(([next]) => next === false)).toHaveLength(1);
   });
 });
