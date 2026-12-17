@@ -13,7 +13,7 @@ Deaf-first closure, 2026-12-17. Owner decision T-1: implement the promised appli
 
 | Where | Found | To a token | Capped / floored | Kept in px (not text) |
 |---|---|---|---|---|
-| CSS `font-size: Npx` | 213 | 181 | 1 / 1 | 30 |
+| CSS `font-size: Npx` | 213 | 180 | 2 / 1 | 30 |
 | CSS px text variables (`--font-size-*`) | 8 (19 uses) | 8 | 0 | 0 |
 | CSS keyword size (`x-large`) | 1 | 1 | 0 | 0 |
 | Inline JSX `fontSize` | 110 | 67 | 0 | 43 |
@@ -23,6 +23,7 @@ Not changed and not counted: sizes already in rem or em, caption sizes (Conversa
 ## Capped and floored
 
 - `components/Layout/mobile.css` `.tm-tabbar__label`: 13 px -> `min(var(--tm-font-13), 15px)`. Phone tab bar: grows with text size up to 15 px so the five tabs keep their names (D-26: 72 px tabs at 390 px).
+- `components/Layout/mobile.css` `.tm-topbar__brand`: 19 px -> `min(var(--tm-font-19), 20px)`. The TalkMotion name in the phone top bar is a logo word; it also ends in "..." before the buttons beside it are pushed off a 320 px screen (with Extra large text and the notices button the bar was 7 px too wide). The link keeps its name, "TalkMotion, go to Home".
 - `components/Layout/mobile.css` phone text fields (`input`, `textarea`, `select`, `.ant-input`, `.ant-input-number-input`, `.ant-select`, `.ant-select-selection-search-input`, `.ant-picker-input > input`): 16 px -> `max(16px, var(--tm-font-16))`. Phone fields: at least 16 px, or iOS zooms into the field.
 
 ## Kept in px (not text)
@@ -107,7 +108,7 @@ Not changed and not counted: sizes already in rem or em, caption sizes (Conversa
 
 CSS (file, selector, px -> token):
 
-- `components/Layout/mobile.css` (7): `.tm-more-root .ant-drawer-title` 22; `.tm-more__close` 17; `.tm-more__heading` 14; `.tm-more__label` 17; `.tm-topbar__brand` 19; `.ant-tag` 13; `.tm-lib-duration` 13
+- `components/Layout/mobile.css` (6): `.tm-more-root .ant-drawer-title` 22; `.tm-more__close` 17; `.tm-more__heading` 14; `.tm-more__label` 17; `.ant-tag` 13; `.tm-lib-duration` 13
 - `components/Layout/sidebar.css` (2): `.tm-sidebar-menu .ant-menu-item` 15; `.tm-sidebar-menu .ant-menu-item-group-title` 12
 - `features/account/auth.css` (24): `.tm-auth__headline` 32; `.tm-auth-pic` 15; `.tm-auth-pic__bar` 13; `.tm-auth-pic__msg--them` 17; `.tm-auth-pic__who` 12; `.tm-auth-pic__spoken` 12; `.tm-auth__points li` 15; `.tm-auth__points strong` 17; `.tm-auth__title` 32; `.tm-auth__lead` 17; `.tm-auth__footer` 16; `.tm-auth .ant-form-item-label > label, .tm-acct .ant-form-item-label > label` 16; `.tm-auth .ant-input-affix-wrapper-lg, .tm-auth .ant-input-lg` 17; `.tm-auth .ant-form-item-extra` 14; `.tm-auth__submit.ant-btn` 17; `.tm-auth__alt.ant-btn` 16; `.tm-auth__forgot` 15; `.tm-auth__title` 28; `.tm-acct__title` 30; `.tm-acct__name` 22; `.tm-acct__username` 15; `.tm-acct__h2` 20; `.tm-acct__lead` 15; `.tm-acct__more-label` 16
 - `features/conversation/conversation.css` (1): `.conv-chips-note` 13
