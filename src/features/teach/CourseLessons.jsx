@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, Dropdown, Modal, Segmented } from "antd";
+import { Button, Modal, Segmented } from "antd";
+import AccessibleDropdown from "../../components/accessibility/AccessibleDropdown";
 import { CheckOutlined, DeleteOutlined, MoreOutlined, PlayCircleOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import LessonThumb, { SignerFigure } from "./LessonThumb";
@@ -155,7 +156,7 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
                   <span className="tm-lesson-status tm-lesson-status--todo">{t("teach.lesson.needsSigner", "Needs a signer")}</span>
                 )}
                 {canEdit && (
-                  <Dropdown
+                  <AccessibleDropdown
                     trigger={["click"]}
                     menu={{
                       items: [{ key: "remove", danger: true, icon: <DeleteOutlined />, label: t("teach.course.remove", "Take out") }],
@@ -168,7 +169,7 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
                       icon={<MoreOutlined />}
                       aria-label={t("teach.course.lessonMore", "More options for {{name}}", { name: lesson.title })}
                     />
-                  </Dropdown>
+                  </AccessibleDropdown>
                 )}
               </div>
             </div>

@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Card,
-  Dropdown,
   Empty,
   Form,
   Input,
@@ -17,6 +16,7 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import AccessibleDropdown from "../../components/accessibility/AccessibleDropdown";
 import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { MoreOutlined, PlayCircleOutlined, PlusOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -228,7 +228,7 @@ export default function ConceptsTab() {
               {t("models.concepts.record", "Record")}
             </Button>
           )}
-          <Dropdown
+          <AccessibleDropdown
             trigger={["click"]}
             menu={{
               items: [
@@ -252,7 +252,7 @@ export default function ConceptsTab() {
             }}
           >
             <Button size="small" icon={<MoreOutlined />} aria-label={t("models.concepts.more", "More actions for {{label}}", { label: c.label })} />
-          </Dropdown>
+          </AccessibleDropdown>
         </Space>
       ),
     },

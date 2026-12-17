@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import AccessibleDropdown from "../../../components/accessibility/AccessibleDropdown";
 import AccessibleModal from "../../../components/accessibility/AccessibleModal";
 import {
   AudioOutlined,
@@ -521,7 +522,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                       {t("subtitles.captions.auto", "Make captions from an audio file")}
                     </Button>
                   </Tooltip>
-                  <Dropdown
+                  <AccessibleDropdown
                     disabled={!cues.length}
                     menu={{
                       items: [
@@ -533,7 +534,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                     }}
                   >
                     <Button icon={<DownloadOutlined />}>{t("subtitles.captions.export", "Download")}</Button>
-                  </Dropdown>
+                  </AccessibleDropdown>
                 </Space>
                 <Space wrap>
                   <label className="tm-sub-inline">

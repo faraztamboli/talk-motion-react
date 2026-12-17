@@ -332,6 +332,7 @@ export function MoveModal({ item, open, onClose, onMoved }) {
       cancelButtonProps={{ size: "large" }}
       confirmLoading={moving}
       title={t("teach.move.title", "Move “{{name}}”", { name: item?.name })}
+      dirty={destination !== null}
       destroyOnClose
     >
       <Typography.Paragraph className="tm-teach-help">

@@ -209,6 +209,16 @@ describe("the Notices button: notices can be read again with the keyboard (revie
     await vi.waitFor(() => expect(document.querySelector(".ant-drawer-open")).toBeNull());
   });
 
+  it("after a notice's Close button, focus goes to the Notices button (review: it fell to the page)", async () => {
+    render(<NoticeHistory />);
+    const api = fakeApi();
+    showNotice(api, "error", "We couldn't send that.");
+    render(<>{api.shown[0].content}</>);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(api.destroy).toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Notices/ }));
+  });
+
   it("keeps nothing without the preferences flag", () => {
     setNoticePolicy({ keep: false });
     showNotice(fakeApi(), "error", "Not saved.");

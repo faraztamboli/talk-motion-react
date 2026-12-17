@@ -108,6 +108,16 @@ export function resetNoticesForTests() {
   emit();
 }
 
+/**
+ * After a notice's Close button, focus would fall to the page's start (the notice is gone). It
+ * goes to the header's Notices button instead, where the same notice can be read again
+ * (independent review, 2026-12-16).
+ */
+function focusNoticesButton() {
+  const buttons = [...document.querySelectorAll(".tm-notices-btn")];
+  (buttons.find((b) => b.offsetParent !== null) || buttons[0])?.focus();
+}
+
 function body(api, key, content, action, closable) {
   return (
     <span className="tm-notice">
@@ -125,7 +135,14 @@ function body(api, key, content, action, closable) {
         </button>
       )}
       {closable && (
-        <button type="button" className="tm-notice-btn tm-notice-close" onClick={() => api.destroy(key)}>
+        <button
+          type="button"
+          className="tm-notice-btn tm-notice-close"
+          onClick={() => {
+            api.destroy(key);
+            focusNoticesButton();
+          }}
+        >
           {closeLabel()}
         </button>
       )}
