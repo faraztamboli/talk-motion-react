@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, Button, Drawer, Empty, Result, Space, Spin, message } from "antd";
+import { Alert, Button, Drawer, Empty, Result, Space, Spin } from "antd";
 import { CheckOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import BoardAvatar from "./BoardAvatar";
 import { useApproveBoardSignMutation } from "./signBoardApi";
 import { prepareSignSet, setSign } from "../translator/avatar/signSets";
+import { useNotices } from "../../components/accessibility/notices";
 
 export const SET_NAMES = {
   "motion-capture": { name: "Motion capture", credit: "Sign Language Mocap Archive, Studio Galt (CC0)" },
@@ -21,7 +22,7 @@ export default function ReviewDrawer({ row, sets, open, onClose, onRecord }) {
   const [versions, setVersions] = useState(null); // [{ set, item }] once loaded
   const [approve, approveState] = useApproveBoardSignMutation();
   const [approved, setApproved] = useState(null);
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
 
   useEffect(() => {
     let alive = true;

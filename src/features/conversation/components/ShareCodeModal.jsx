@@ -1,5 +1,6 @@
 import React from "react";
-import { Button, Modal, Typography, message } from "antd";
+import { Button, Modal, Typography } from "antd";
+import { notices } from "../../../components/accessibility/notices";
 import { CopyOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
@@ -13,9 +14,9 @@ export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
-      message.success(t("conversation.copied", "Link copied"));
+      notices.success(t("conversation.copied", "Link copied"));
     } catch {
-      message.info(link);
+      notices.info(link);
     }
   };
 

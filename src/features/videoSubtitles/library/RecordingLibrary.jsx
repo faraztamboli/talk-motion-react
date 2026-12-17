@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
-import { Button, Empty, Input, Pagination, Result, Segmented, Skeleton, Typography, message } from "antd";
+import { Button, Empty, Input, Pagination, Result, Segmented, Skeleton, Typography } from "antd";
 import { PlayCircleOutlined, PlusOutlined, SearchOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import RecordingCard from "./RecordingCard";
@@ -12,6 +12,7 @@ import ErrorBoundary from "../../../components/ErrorBoundary";
 import { SignedVideoPicture, SignerChip } from "../../teach/pictures";
 import "../../teach/teach.css";
 import "../videoSubtitles.css";
+import { useNotices } from "../../../components/accessibility/notices";
 
 const PAGE_SIZE = 24;
 
@@ -61,7 +62,7 @@ LibraryHero.propTypes = { image: PropTypes.string };
  */
 export default function RecordingLibrary({ mode }) {
   const { t } = useTranslation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [scope, setScope] = useState(mode === "public" ? "public" : "mine");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);

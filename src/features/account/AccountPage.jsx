@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
-import { Alert, Avatar, Button, Collapse, Form, Input, Skeleton, Upload, message } from "antd";
+import { Alert, Avatar, Button, Collapse, Form, Input, Skeleton, Upload } from "antd";
 import { CameraOutlined, GlobalOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
@@ -15,6 +15,7 @@ import { profileDetails } from "../../data/PageDetails";
 import { pictureUrl } from "./picture";
 import { forgiveOnEdit, keepFocus } from "./formHelp";
 import "./auth.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 const TIMEOUT_MS = 20000;
 
@@ -84,7 +85,7 @@ export default function AccountPage() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [form] = Form.useForm();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [profile, setProfile] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);

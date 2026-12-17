@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Alert, Button, Card, Col, Empty, Input, Pagination, Row, Select, Skeleton, Space, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Col, Empty, Input, Pagination, Row, Select, Skeleton, Space, Tag, Typography } from "antd";
 import { CheckOutlined, ShoppingCartOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
@@ -11,6 +11,7 @@ import { formatPrice } from "./money";
 import TestModeNotice from "./TestModeNotice";
 import "../models/models.css";
 import "./store.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 const PAGE_SIZE = 12;
 
@@ -28,7 +29,7 @@ function StoreAction({ model, inCart }) {
   const { t } = useTranslation();
   const [setCartItem, cartState] = useSetCartItemMutation();
   const [getFree, freeState] = useGetFreeMutation();
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const owned = Boolean(model.role);
   const free = !model.priceCents;
 

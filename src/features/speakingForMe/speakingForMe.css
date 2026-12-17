@@ -29,7 +29,7 @@
 }
 
 .sfm-board-foot {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
 }
 
 .sfm-page {
@@ -58,7 +58,7 @@
 }
 
 .sfm-read-aloud {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   line-height: 1.6;
   border-left: 3px solid #1677ff;
   padding-left: 12px;

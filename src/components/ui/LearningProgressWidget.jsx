@@ -76,7 +76,7 @@ export const LearningProgressWidget = ({ sm }) => {
                 title="Learning Streak"
                 value={progress.learningStreak.current || 0}
                 suffix={`days (Longest: ${progress.learningStreak.longest || 0})`}
-                valueStyle={{ fontSize: "18px" }}
+                valueStyle={{ fontSize: "var(--tm-font-18)" }}
               />
             </Space>
           </div>
@@ -85,7 +85,7 @@ export const LearningProgressWidget = ({ sm }) => {
         {/* Courses in Progress */}
         {progress.coursesInProgress && progress.coursesInProgress.length > 0 && (
           <div style={{ marginBottom: "20px" }}>
-            <h4 style={{ marginBottom: "12px", fontSize: "14px", fontWeight: 600 }}>
+            <h4 style={{ marginBottom: "12px", fontSize: "var(--tm-font-14)", fontWeight: 600 }}>
               Courses in Progress
             </h4>
             <List
@@ -95,10 +95,10 @@ export const LearningProgressWidget = ({ sm }) => {
                 <List.Item>
                   <div style={{ width: "100%" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                      <Link to={`/courses/${course.courseId}`} style={{ fontSize: "13px" }}>
+                      <Link to={`/courses/${course.courseId}`} style={{ fontSize: "var(--tm-font-13)" }}>
                         {course.courseName}
                       </Link>
-                      <Text type="secondary" style={{ fontSize: "12px" }}>
+                      <Text type="secondary" style={{ fontSize: "var(--tm-font-12)" }}>
                         {course.progress}%
                       </Text>
                     </div>
@@ -110,7 +110,7 @@ export const LearningProgressWidget = ({ sm }) => {
                         "100%": "#87d068",
                       }}
                     />
-                    <div style={{ fontSize: "11px", color: "#8c8c8c", marginTop: "4px" }}>
+                    <div style={{ fontSize: "var(--tm-font-11)", color: "#8c8c8c", marginTop: "4px" }}>
                       {course.lessonsCompleted} of {course.totalLessons} lessons completed
                     </div>
                   </div>
@@ -127,13 +127,13 @@ export const LearningProgressWidget = ({ sm }) => {
               title="Videos Created"
               value={progress.videosCreated?.total || 0}
               prefix={<VideoCameraOutlined />}
-              valueStyle={{ fontSize: "20px" }}
+              valueStyle={{ fontSize: "var(--tm-font-20)" }}
             />
             {progress.videosCreated && (
               <div style={{ marginTop: "4px" }}>
                 <Space size="small">
                   {getTrendIcon(progress.videosCreated.trend)}
-                  <Text type="secondary" style={{ fontSize: "11px" }}>
+                  <Text type="secondary" style={{ fontSize: "var(--tm-font-11)" }}>
                     {progress.videosCreated.thisWeek || 0} this week
                   </Text>
                 </Space>
@@ -145,7 +145,7 @@ export const LearningProgressWidget = ({ sm }) => {
               title="Models Trained"
               value={progress.modelsTrained || 0}
               prefix={<TrophyOutlined />}
-              valueStyle={{ fontSize: "20px" }}
+              valueStyle={{ fontSize: "var(--tm-font-20)" }}
             />
           </Col>
         </Row>
@@ -153,7 +153,7 @@ export const LearningProgressWidget = ({ sm }) => {
         {/* Badges */}
         {progress.badges && progress.badges.length > 0 && (
           <div style={{ marginTop: "20px" }}>
-            <h4 style={{ marginBottom: "12px", fontSize: "14px", fontWeight: 600 }}>
+            <h4 style={{ marginBottom: "12px", fontSize: "var(--tm-font-14)", fontWeight: 600 }}>
               Recent Badges
             </h4>
             <Space wrap>
@@ -162,7 +162,7 @@ export const LearningProgressWidget = ({ sm }) => {
                   key={badge.id}
                   icon={<TrophyOutlined />}
                   color="gold"
-                  style={{ padding: "4px 8px", fontSize: "12px" }}
+                  style={{ padding: "4px 8px", fontSize: "var(--tm-font-12)" }}
                 >
                   {badge.badgeName}
                 </Tag>

@@ -9,7 +9,7 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 24px;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 .tm-teach--narrow {
   max-width: 760px;
@@ -39,12 +39,12 @@
 }
 .tm-teach-title.ant-typography {
   margin: 0 0 6px;
-  font-size: 28px;
+  font-size: var(--tm-font-28);
   line-height: 1.25;
 }
 .tm-teach-help.ant-typography {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   color: #4b5563;
 }
 .tm-teach-section {
@@ -57,7 +57,7 @@
 }
 .tm-teach-section__title.ant-typography {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--tm-font-20);
 }
 .tm-teach-block {
   margin-bottom: 16px;
@@ -75,7 +75,7 @@
   white-space: nowrap;
 }
 .tm-teach .ant-btn-lg {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 
 /* Grid of cards */
@@ -114,14 +114,14 @@ a.tm-card:focus-visible {
   gap: 8px;
 }
 .tm-card__title {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   font-weight: 600;
   color: #111827;
   overflow-wrap: anywhere;
 }
 .tm-card__desc {
   color: #4b5563;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -133,7 +133,7 @@ a.tm-card:focus-visible {
   flex-wrap: wrap;
   gap: 6px 14px;
   color: #6b7280;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 .tm-card__foot {
   display: flex;
@@ -165,11 +165,11 @@ a.tm-card__title:focus-visible {
 }
 .tm-video-pick__title {
   display: block;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 500;
 }
 .tm-role {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   margin-inline-end: 0;
 }
 
@@ -212,13 +212,13 @@ a.tm-card__title:focus-visible {
 .tm-choice__title {
   display: block;
   font-weight: 600;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   color: #111827;
 }
 .tm-choice__help {
   display: block;
   color: #4b5563;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   margin-top: 2px;
 }
 .tm-choice__check {
@@ -271,12 +271,12 @@ a.tm-card__title:focus-visible {
   color: #1677ff;
 }
 .tm-action__title {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   font-weight: 600;
   color: #111827;
 }
 .tm-action__help {
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #4b5563;
 }
 
@@ -292,7 +292,7 @@ a.tm-card__title:focus-visible {
   border-radius: 14px;
   background: #fff7e6;
   border: 1px solid #ffd591;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 
 /* Lists of people, lessons, sections */
@@ -308,7 +308,7 @@ a.tm-card__title:focus-visible {
   gap: 8px;
 }
 .tm-list .ant-list-item-meta-title {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   margin-bottom: 0 !important;
 }
 .tm-list .ant-list-item-action {
@@ -346,7 +346,7 @@ a.tm-card__title:focus-visible {
   padding: 24px;
 }
 .tm-step-body .ant-form-item-label > label {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 600;
 }
 .tm-step-nav {
@@ -373,10 +373,10 @@ a.tm-card__title:focus-visible {
 }
 .tm-checklist__title.ant-typography {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--tm-font-20);
 }
 .tm-checklist__count {
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   font-weight: 400;
   color: #6b7280;
   margin-inline-start: 8px;
@@ -408,7 +408,7 @@ a.tm-card__title:focus-visible {
   border-radius: 50%;
   border: 2px solid #d1d5db;
   color: #fff;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 .tm-checklist__step.is-done .tm-checklist__mark {
   background: #52c41a;
@@ -416,7 +416,7 @@ a.tm-card__title:focus-visible {
 }
 .tm-checklist__label {
   flex: 1;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 .tm-checklist__step.is-done .tm-checklist__label {
   color: #6b7280;
@@ -439,7 +439,7 @@ a.tm-card__title:focus-visible {
 
 /* Course videos as pictures: thumbnails with a signer badge, like a TV interpreter */
 .tm-eyebrow {
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -493,7 +493,7 @@ a.tm-card__title:focus-visible {
   border-radius: 999px;
   background: #fff;
   color: #111827;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 800;
 }
 .tm-thumb__signer {
@@ -524,12 +524,12 @@ a.tm-card__title:focus-visible {
   border-radius: 4px;
   background: #9a3412;
   color: #fff;
-  font-size: 9px;
+  font-size: var(--tm-font-9);
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 .tm-thumb--large .tm-thumb__signer-label {
-  font-size: 11px;
+  font-size: var(--tm-font-11);
   padding: 2px 6px;
 }
 .tm-thumb__missing {
@@ -541,7 +541,7 @@ a.tm-card__title:focus-visible {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   font-weight: 700;
 }
 
@@ -565,12 +565,12 @@ a.tm-card__title:focus-visible {
 }
 .tm-how__step strong {
   display: block;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #111827;
 }
 .tm-how__text {
   display: block;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: #4b5563;
 }
 .tm-how__icon {
@@ -629,13 +629,13 @@ a.tm-card__title:focus-visible {
 }
 .tm-start__title {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--tm-font-26);
   line-height: 1.2;
   color: #111827;
 }
 .tm-start__desc {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   color: #4b5563;
 }
 .tm-signed-pill {
@@ -646,7 +646,7 @@ a.tm-card__title:focus-visible {
   border-radius: 999px;
   background: #ecfdf3;
   color: #067647;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 600;
 }
 
@@ -693,7 +693,7 @@ a.tm-card__title:focus-visible {
   padding: 14px 16px 16px;
 }
 .tm-lesson-card__title {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 600;
   line-height: 1.3;
   color: #111827;
@@ -705,7 +705,7 @@ a.tm-card__title:focus-visible {
 }
 .tm-lesson-card__desc {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: #4b5563;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -727,7 +727,7 @@ a.tm-card__title:focus-visible {
   min-width: 40px;
 }
 .tm-lesson-status {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 600;
 }
 .tm-lesson-status--ok {
@@ -796,7 +796,7 @@ a.tm-card__title:focus-visible {
   border-radius: 999px;
   background: #ffedd5;
   color: #9a3412;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 700;
   line-height: 1.4;
 }
@@ -836,7 +836,7 @@ a.tm-card__title:focus-visible {
 }
 .tm-hero__title {
   margin: 0;
-  font-size: 42px;
+  font-size: var(--tm-font-42);
   line-height: 1.1;
   letter-spacing: -0.02em;
   font-weight: 800;
@@ -845,7 +845,7 @@ a.tm-card__title:focus-visible {
 .tm-hero__lead {
   margin: 0;
   max-width: 480px;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   line-height: 1.6;
   color: #4b5563;
 }
@@ -864,7 +864,7 @@ a.tm-card__title:focus-visible {
   padding: 8px 14px 8px 8px;
   border-radius: 14px;
   background: #f3f4f6;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   font-weight: 600;
   color: #111827;
 }
@@ -882,7 +882,7 @@ a.tm-card__title:focus-visible {
     padding: 24px 20px;
   }
   .tm-hero__title {
-    font-size: 30px;
+    font-size: var(--tm-font-30);
   }
 }
 .tm-demo {
@@ -920,7 +920,7 @@ a.tm-card__title:focus-visible {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.75);
   color: #fff;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   font-weight: 500;
 }
 .tm-demo__signer {
@@ -944,7 +944,7 @@ a.tm-card__title:focus-visible {
 .tm-demo__signer .tm-thumb__signer-label {
   top: 8px;
   inset-inline-start: 8px;
-  font-size: 11px;
+  font-size: var(--tm-font-11);
   padding: 2px 6px;
 }
 .tm-search-lg.ant-input-affix-wrapper {
@@ -968,7 +968,7 @@ a.tm-card__title:focus-visible {
   background: #fff;
   color: #344054;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
@@ -993,7 +993,7 @@ a.tm-card__title:focus-visible {
   border-radius: 999px;
   background: #f2f4f7;
   color: #475467;
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   line-height: 22px;
   text-align: center;
 }
@@ -1027,7 +1027,7 @@ a.tm-card__title:focus-visible {
   border-radius: 14px;
   background: #eff4ff;
   color: #1e3a8a;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
 }
 
 /* Class cards (Join page) and pictured cards (My classrooms, Home) */
@@ -1082,7 +1082,7 @@ a.tm-card--pictured:hover {
   padding: 18px 20px 20px;
 }
 .tm-class-card__title {
-  font-size: 19px;
+  font-size: var(--tm-font-19);
   font-weight: 700;
   line-height: 1.3;
   color: #111827;
@@ -1094,7 +1094,7 @@ a.tm-card--pictured:hover {
 }
 .tm-class-card__desc {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #4b5563;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1105,7 +1105,7 @@ a.tm-card--pictured:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: #4b5563;
 }
 .tm-class-card__foot {
@@ -1162,20 +1162,20 @@ a.tm-card--pictured:hover {
   padding: 3px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 600;
 }
 .tm-banner__title.ant-typography {
   margin: 0;
   color: #fff;
-  font-size: 40px;
+  font-size: var(--tm-font-40);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 .tm-banner__desc {
   margin: 0;
   max-width: 560px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.92);
 }
@@ -1227,7 +1227,7 @@ a.tm-card--pictured:hover {
     padding: 24px 20px;
   }
   .tm-banner__title.ant-typography {
-    font-size: 30px;
+    font-size: var(--tm-font-30);
   }
 }
 .tm-welcome {
@@ -1278,7 +1278,7 @@ a.tm-card--pictured:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: rgba(255, 255, 255, 0.92);
 }
 .tm-welcome__caption strong {
@@ -1304,7 +1304,7 @@ a.tm-card--pictured:hover {
   border-radius: 10px;
   background: #fff7ed;
   color: #9a3412;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 .tm-welcome-invite {
   width: 100%;
@@ -1320,12 +1320,12 @@ a.tm-card--pictured:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   text-align: center;
   cursor: pointer;
 }
 .tm-welcome-invite strong {
-  font-size: 18px;
+  font-size: var(--tm-font-18);
 }
 .tm-welcome-invite:hover {
   background: rgba(255, 255, 255, 0.18);
@@ -1386,12 +1386,12 @@ a.tm-card--pictured:hover {
 }
 .tm-panel__title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   font-weight: 700;
   color: #111827;
 }
 .tm-panel__stat {
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   font-weight: 700;
   color: #111827;
 }
@@ -1445,7 +1445,7 @@ a.tm-card--pictured:hover {
   gap: 8px;
 }
 .tm-course-card__title {
-  font-size: 20px;
+  font-size: var(--tm-font-20);
   font-weight: 700;
   line-height: 1.25;
   color: #111827;
@@ -1457,7 +1457,7 @@ a.tm-card--pictured:hover {
 }
 .tm-course-card__desc {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: #4b5563;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1536,13 +1536,13 @@ a.tm-card--pictured:hover {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.14);
   color: #fff;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
 }
 
 /* Empty My classrooms / My courses: the ways in, as pictures (EmptyStates.jsx) */
 .tm-empty-lead {
   margin: 4px 0 16px;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   color: #4b5563;
 }
 .tm-paths {
@@ -1599,7 +1599,7 @@ a.tm-card--pictured:hover {
   padding: 24px 28px 28px;
 }
 .tm-path__eyebrow {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1607,7 +1607,7 @@ a.tm-card--pictured:hover {
 }
 .tm-path__title {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--tm-font-28);
   line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -1615,7 +1615,7 @@ a.tm-card--pictured:hover {
 }
 .tm-path__text {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   line-height: 1.6;
   color: #4b5563;
 }
@@ -1625,7 +1625,7 @@ a.tm-card--pictured:hover {
 .tm-path .tm-hero__steps li {
   gap: 8px;
   padding: 6px 12px 6px 6px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 .tm-path .tm-hero__step-icon {
   width: 28px;
@@ -1662,7 +1662,7 @@ a.tm-card--pictured:hover {
 }
 .tm-open__title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--tm-font-22);
   font-weight: 700;
   color: #111827;
 }
@@ -1675,7 +1675,7 @@ a.tm-card--pictured:hover {
   margin: 8px 0 16px;
 }
 .tm-hero--inline .tm-hero__title {
-  font-size: 36px;
+  font-size: var(--tm-font-36);
 }
 .tm-hero__actions {
   display: flex;
@@ -1696,7 +1696,7 @@ a.tm-card--pictured:hover {
   border-radius: 999px;
   background: #eef2ff;
   color: #3730a3;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 600;
 }
 .tm-course-pic {
@@ -1732,11 +1732,11 @@ a.tm-card--pictured:hover {
 }
 .tm-course-pic__name {
   flex: 1;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 700;
 }
 .tm-course-pic__count {
-  font-size: 13px;
+  font-size: var(--tm-font-13);
   font-weight: 600;
   opacity: 0.9;
 }
@@ -1764,7 +1764,7 @@ a.tm-card--pictured:hover {
   border-radius: 50%;
   background: #f3f4f6;
   color: #374151;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 700;
 }
 .tm-course-pic__lesson.is-done .tm-course-pic__num {
@@ -1822,13 +1822,13 @@ a.tm-card--pictured:hover {
   border-radius: 999px;
   background: #15803d;
   color: #fff;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 600;
   box-shadow: 0 10px 24px rgba(21, 128, 61, 0.3);
 }
 @media (max-width: 640px) {
   .tm-hero--inline .tm-hero__title {
-    font-size: 28px;
+    font-size: var(--tm-font-28);
   }
   .tm-path__picture {
     padding: 20px 20px 14px;
@@ -1863,7 +1863,7 @@ a.tm-card--pictured:hover {
 .tm-learner-note__text {
   flex: 1 1 320px;
   margin: 0;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   color: #374151;
 }
 .tm-learner-note__link {

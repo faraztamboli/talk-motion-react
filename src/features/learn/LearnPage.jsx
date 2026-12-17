@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Collapse, Popconfirm, Progress, Skeleton, Space, Typography, message } from "antd";
+import { Alert, Button, Card, Collapse, Popconfirm, Progress, Skeleton, Space, Typography } from "antd";
+import { notices } from "../../components/accessibility/notices";
 import { HeartOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -37,7 +38,7 @@ export default function LearnPage() {
   const start = (setKey = null) => {
     const words = buildSession(sets, progress, { setKey, newCount: setKey ? 50 : undefined });
     if (words.length) setSession(words);
-    else message.info(t("learn.nothingDue", "Nothing to practice in this set right now. Come back tomorrow."));
+    else notices.info(t("learn.nothingDue", "Nothing to practice in this set right now. Come back tomorrow."));
   };
 
   const finish = () => {
@@ -50,7 +51,7 @@ export default function LearnPage() {
       await resetProgress();
       load();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 

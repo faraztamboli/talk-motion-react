@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Alert, Button, Card, Col, Empty, Modal, Row, Skeleton, Space, Table, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Card, Col, Empty, Modal, Row, Skeleton, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useModelContext } from "./ModelPage";
 import { useDeleteSamplesMutation, useGetConceptSamplesQuery, useGetSampleFramesQuery } from "./modelsApi";
 import SampleReplay from "./SampleReplay";
+import { useNotices } from "../../components/accessibility/notices";
 
 const HAND = { 1: "Right", 2: "Left", 3: "Both" };
 const FLAG = {
@@ -34,7 +35,7 @@ export default function ConceptSamples() {
   const [deleteSamples, deleteState] = useDeleteSamplesMutation();
   const [selected, setSelected] = useState([]);
   const [replayId, setReplayId] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [modal, modalHolder] = Modal.useModal();
 
   const rows = useMemo(() => {

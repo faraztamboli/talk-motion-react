@@ -87,7 +87,7 @@ export const RecentVideosWidget = ({ type = "created", limit = 5, sm }) => {
                     <Link
                       to={`/video-subtitles/library/${video.id}`}
                       state={type === "created" ? { navFrom: "/video-subtitles/mylibrary" } : undefined}
-                      style={{ fontSize: "14px", fontWeight: 500 }}
+                      style={{ fontSize: "var(--tm-font-14)", fontWeight: 500 }}
                     >
                       {video.title}
                     </Link>
@@ -95,11 +95,11 @@ export const RecentVideosWidget = ({ type = "created", limit = 5, sm }) => {
                   description={
                     <Space direction="vertical" size="small" style={{ width: "100%" }}>
                       {video.creator && (
-                        <div style={{ fontSize: "12px", color: "#8c8c8c" }}>
+                        <div style={{ fontSize: "var(--tm-font-12)", color: "#8c8c8c" }}>
                           <UserOutlined /> {video.creator.name}
                         </div>
                       )}
-                      <div style={{ display: "flex", gap: "12px", fontSize: "11px", color: "#8c8c8c" }}>
+                      <div style={{ display: "flex", gap: "12px", fontSize: "var(--tm-font-11)", color: "#8c8c8c" }}>
                         {video.viewCount !== undefined && (
                           <span>
                             <EyeOutlined /> {video.viewCount} views

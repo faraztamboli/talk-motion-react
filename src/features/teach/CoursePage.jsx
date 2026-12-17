@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Breadcrumb, Button, Dropdown, List, Modal, Skeleton, Tag, Typography, message } from "antd";
+import { Breadcrumb, Button, Dropdown, List, Modal, Skeleton, Tag, Typography } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -28,6 +28,7 @@ import { NameModal } from "./CoursesPage";
 import { AddVideosModal, MoveModal, ShareCourseModal } from "./courseModals";
 import CourseLessons, { lessonLink } from "./CourseLessons";
 import useNavState from "../../hooks/useNavState";
+import { useNotices } from "../../components/accessibility/notices";
 
 export { lessonLink };
 
@@ -48,7 +49,7 @@ export default function CoursePage() {
   const [removeLesson] = useRemoveLessonMutation();
   const [dialog, setDialog] = useState(null); // add | section | share | rename | move
   const [target, setTarget] = useState(null); // section being renamed or moved
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [modal, modalHolder] = Modal.useModal();
 
   const crumbs = (

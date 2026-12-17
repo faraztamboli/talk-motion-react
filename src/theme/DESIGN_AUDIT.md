@@ -267,3 +267,22 @@ Not changed with the flag off: page surfaces, text colours outside the rows abov
 **Specificity.** antd 5 injects its styles after ours and some of its rules are four or five classes deep (a focused select's box gets `outline: 0`; a collapse header `outline: none`). The shared rules repeat a class where needed to win. A page's own focus rule that must win over the shared one repeats classes too (the white ring on dark classroom banners, `teach.css`).
 
 **Browser re-check, 2026-12-16** (headless Chrome, build of the fixed tree, phones emulated; `deaf-first-evidence/closure/out-fix/fixcheck2.json`): 6 pages (Home, a course, Translate, account, Signs to record, models) x 4 settings (flag off, light, dark, high contrast) x 390 and 1440 px, 40 Tab stops each: 1836 focused stops, none with a ring under 3:1 against what is behind it, none without a ring. Forced colours (emulated), flag off and on: 288 stops, all with an outline. Studio at 641 to 1440 px: no sideways scroll.
+
+## 11. Larger text (T-1, 2026-12-17)
+
+Owner decision T-1: the Text size setting must change text across the application, not only on some pages. The full audit of font sizes is `TYPOGRAPHY_AUDIT.md`. With the flags off, the same change follows the browser's own font-size setting; at the default 16 px every page is identical to before.
+
+Larger text needs room, so these layout corrections apply to everyone (flag or not). Each one changes nothing while the text fits on one line; they only let it wrap where it was cut off or pushed the page wider than the screen:
+
+| Change | Where | Before -> after |
+|---|---|---|
+| Card headers wrap (title and the buttons on its right) | `theme/components.css` section 8 | title cut with "...", or the header pushed the card wider than a phone -> title and buttons wrap |
+| Large and full-width buttons wrap | `theme/components.css` section 9 | one line at a fixed height ("Take or choose a photo" pushed Explain wider than a 320 px phone) -> wraps; minimum height is antd's height in em, so it grows with the text |
+| Sidebar menu names wrap, and the sidebar grows with the text | `components/Layout/sidebar.css`, `hooks/useMediaQueries.js` | cut with "..." at 1280 px with larger text -> wrap, at least 44 px tall; the open sidebar is 200 px at 16 px text and grows with it up to 320 px (300 px at a 24 px browser font), so "conversations" is not broken mid-word |
+| Translator direction switch labels wrap | `features/translator/translator.css` | clipped by the segmented control -> wrap, at least 48 px tall |
+| Signs to record list switch wraps onto a second row | `features/signBoard/signBoard.css` | scrolled sideways, hiding the chosen list -> second row |
+| Phone top bar: the TalkMotion name grows to 20 px at most and gives way ("...") before the buttons | `components/Layout/mobile.css` | with the notices button and Extra large text the bar was 7 px wider than a 320 px screen -> fits |
+| Phone tab names grow to 15 px at most | `components/Layout/mobile.css` | fixed 13 px -> up to 15 px (D-26: five 72 px tabs at 390 px) |
+| antd text and control heights follow the root font size | `theme/ThemeProvider.jsx` | 14 px and 32 px whatever the browser setting -> scaled from the root size (unchanged at 16 px) |
+
+The statement in section 10 that nothing in its list changes layout still holds for that list; this section's rows change layout only where larger text did not fit.

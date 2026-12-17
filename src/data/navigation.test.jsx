@@ -165,6 +165,22 @@ describe("user menu", () => {
     const shown = buildUserMenu({ legacy_models_visible: true }).map((item) => item.key);
     expect(shown).toEqual(expect.arrayContaining(["myModels", "mySubscriptions"]));
   });
+
+  it("offers Accessibility with the preferences flag, before Settings (WP3)", () => {
+    expect(buildUserMenu({}).map((item) => item.key)).not.toContain("accessibility");
+    const keys = buildUserMenu({ preferences: true }).map((item) => item.key);
+    expect(keys).toContain("accessibility");
+    expect(keys.indexOf("accessibility")).toBeLessThan(keys.indexOf("setting"));
+  });
+});
+
+describe("Accessibility from every destination (WP3)", () => {
+  it("is in the Me section of the sidebar, on a page that keeps the header and sidebar", () => {
+    const keys = sidebarKeys(buildDestinationItems({ preferences: true }));
+    expect(keys).toContain("/me/accessibility");
+    expect(sidebarKeys(buildDestinationItems({}))).not.toContain("/me/accessibility");
+    expect(noAuthLayoutPages).toContain("me");
+  });
 });
 
 describe("app chrome", () => {

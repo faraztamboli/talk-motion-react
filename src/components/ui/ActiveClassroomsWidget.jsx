@@ -52,7 +52,7 @@ export const ActiveClassroomsWidget = ({ limit = 4, sm, collapsedWidth }) => {
         bodyStyle={{ padding: sm ? "12px" : "16px" }}
         extra={
           classrooms.length > 0 && (
-            <a href="/classrooms" style={{ fontSize: "12px" }}>
+            <a href="/classrooms" style={{ fontSize: "var(--tm-font-12)" }}>
               View all
             </a>
           )
@@ -83,16 +83,16 @@ export const ActiveClassroomsWidget = ({ limit = 4, sm, collapsedWidth }) => {
                   bodyStyle={{ padding: "16px" }}
                 >
                   <div style={{ marginBottom: "12px" }}>
-                    <h3 style={{ margin: 0, marginBottom: "4px", fontSize: "16px" }}>
+                    <h3 style={{ margin: 0, marginBottom: "4px", fontSize: "var(--tm-font-16)" }}>
                       {classroom.name}
                     </h3>
-                    <div style={{ fontSize: "12px", color: "#8c8c8c", marginBottom: "8px" }}>
+                    <div style={{ fontSize: "var(--tm-font-12)", color: "#8c8c8c", marginBottom: "8px" }}>
                       {classroom.description?.substring(0, 60)}
                       {classroom.description?.length > 60 && "..."}
                     </div>
                   </div>
                   <Space direction="vertical" size="small" style={{ width: "100%" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--tm-font-12)" }}>
                       <span>
                         <TeamOutlined /> {classroom.memberCount || 0} {classroom.memberCount === 1 ? "member" : "members"}
                       </span>
@@ -101,11 +101,11 @@ export const ActiveClassroomsWidget = ({ limit = 4, sm, collapsedWidth }) => {
                       )}
                     </div>
                     {classroom.lastAccessed && (
-                      <div style={{ fontSize: "11px", color: "#8c8c8c" }}>
+                      <div style={{ fontSize: "var(--tm-font-11)", color: "#8c8c8c" }}>
                         <ClockCircleOutlined /> Last accessed {formatTime(classroom.lastAccessed)}
                       </div>
                     )}
-                    <a href={`/classroom/${classroom.id}`} style={{ fontSize: "12px" }}>
+                    <a href={`/classroom/${classroom.id}`} style={{ fontSize: "var(--tm-font-12)" }}>
                       Open classroom →
                     </a>
                   </Space>

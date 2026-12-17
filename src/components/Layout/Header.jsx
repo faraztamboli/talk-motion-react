@@ -6,6 +6,7 @@ import LanguageSelector from "../ui/LanguageSelector";
 import HeaderCartButton from "../../features/store/HeaderCartButton";
 import FeatureGate from "../flags/FeatureGate";
 import LauncherButton from "../../features/launcher/LauncherButton";
+import AccessibilityButton from "../../features/preferences/AccessibilityButton";
 import { Link } from "react-router-dom";
 import logoSmall from "../../media/images/logo-small.png";
 import "./mobile.css";
@@ -25,6 +26,9 @@ function PhoneHeader() {
       <div className="tm-topbar__tools">
         <FeatureGate flag="launcher">
           <LauncherButton compact />
+        </FeatureGate>
+        <FeatureGate flag="preferences">
+          <AccessibilityButton compact />
         </FeatureGate>
         <UserMenu />
       </div>
@@ -96,6 +100,9 @@ const Header = (props) => {
         <Col className="flex flex-center-center" style={{ gap: "16px" }}>
           <FeatureGate flag="launcher">
             <LauncherButton />
+          </FeatureGate>
+          <FeatureGate flag="preferences">
+            <AccessibilityButton />
           </FeatureGate>
           <LanguageSelector size="default" />
           <FeatureGate flag="legacy_models_visible">

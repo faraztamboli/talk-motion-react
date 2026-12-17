@@ -61,7 +61,7 @@
   color: inherit;
 }
 .tm-tabbar__label {
-  font-size: 13px;
+  font-size: min(var(--tm-font-13), 15px);
   font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
@@ -140,7 +140,7 @@ body.tm-has-tabbar .ant-float-btn {
   flex-direction: row-reverse;
 }
 .tm-more-root .ant-drawer-title {
-  font-size: 22px;
+  font-size: var(--tm-font-22);
   font-weight: 700;
 }
 .tm-more-root .ant-drawer-close {
@@ -150,7 +150,7 @@ body.tm-has-tabbar .ant-float-btn {
   padding: 0 4px;
 }
 .tm-more__close {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 600;
   color: var(--tm-action-secondary-fg, #0b57d0);
 }
@@ -164,7 +164,7 @@ body.tm-has-tabbar .ant-float-btn {
 }
 .tm-more__heading {
   margin: 12px 8px 4px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   font-weight: 700;
   color: #4b5563;
 }
@@ -212,7 +212,7 @@ body.tm-has-tabbar .ant-float-btn {
 }
 .tm-more__label {
   flex: 1;
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 500;
 }
 .tm-more__chev {
@@ -257,9 +257,23 @@ body.tm-has-tabbar .ant-float-btn {
   min-height: 44px;
   color: #111827;
   text-decoration: none;
-  font-size: 19px;
+  /* The name is a logo word, not reading text: it grows to 20 px at most, and it gives way
+     (ends in "...") before the buttons beside it are pushed off a 320 px screen. The link is
+     named "TalkMotion, go to Home" either way. */
+  font-size: min(var(--tm-font-19), 20px);
   font-weight: 700;
   letter-spacing: -0.01em;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.tm-topbar__brand > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tm-topbar__brand > img {
+  flex: none;
 }
 .tm-topbar__brand img {
   width: 30px;
@@ -267,6 +281,7 @@ body.tm-has-tabbar .ant-float-btn {
 }
 .tm-topbar__tools {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
 }
@@ -294,7 +309,7 @@ html {
   .ant-select,
   .ant-select-selection-search-input,
   .ant-picker-input > input {
-    font-size: 16px !important;
+    font-size: max(16px, var(--tm-font-16)) !important;
   }
 
   /* Never scroll sideways. */
@@ -391,12 +406,12 @@ html {
 
   /* Labels on cards ("Public", "Needs a signer", a video's length) stay readable. */
   .ant-tag {
-    font-size: 13px;
+    font-size: var(--tm-font-13);
     line-height: 22px;
     padding-inline: 8px;
   }
   .tm-lib-duration {
-    font-size: 13px;
+    font-size: var(--tm-font-13);
   }
 
   /* Dialogs use the whole width, and long ones scroll inside. */

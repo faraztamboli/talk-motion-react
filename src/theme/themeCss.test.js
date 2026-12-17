@@ -13,9 +13,15 @@ import { COLOR_TOKENS, themeStylesheet } from "./tokens";
 const SRC = join(__dirname, "..");
 
 // Component-local variables that happen to use the --tm- prefix (not theme tokens).
+// Text sizes (T-1): defined in typography.css.
+const TYPE_TOKENS = new Set(
+  [...readFileSync(join(SRC, "theme/typography.css"), "utf8").matchAll(/--tm-(font-[0-9]+):/g)].map((m) => m[1])
+);
 const LOCAL = new Set([
   "accent", "muted", "ok", "err", "rec", "busy", "line", "panel", "banner", "path", "path-bg",
   "tabbar-h", "bottom-space", "board-muted", "board-line", "board-accent", "board-ok",
+  // Preferences (WP3): the app's text scale and the video caption scale, not colours.
+  "text-scale", "caption-scale",
 ]);
 
 function cssFiles(dir) {
@@ -53,7 +59,7 @@ describe("theme CSS", () => {
     const unknown = [];
     for (const { name, css } of files) {
       for (const [, token] of css.matchAll(/var\(--tm-([a-z0-9-]+)/g)) {
-        if (!COLOR_TOKENS[token] && !LOCAL.has(token)) unknown.push(`${name}: --tm-${token}`);
+        if (!COLOR_TOKENS[token] && !LOCAL.has(token) && !TYPE_TOKENS.has(token)) unknown.push(`${name}: --tm-${token}`);
       }
     }
     expect(unknown).toEqual([]);

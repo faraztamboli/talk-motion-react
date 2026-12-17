@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Form, Input, Segmented, Steps, Typography, message } from "antd";
+import { Alert, Button, Form, Input, Segmented, Steps, Typography } from "antd";
 import { GlobalOutlined, LockOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useAddClassroomMemberMutation, useCreateClassroomMutation } from "./teachApi";
 import { BigChoice, PageHeader, PeopleSearch, ServerUpdateNotice, TeachPage } from "./components";
+import { useNotices } from "../../components/accessibility/notices";
 
 /**
  * Start a classroom in three short steps. The classroom is created when the person leaves
@@ -24,7 +25,7 @@ export default function NewClassroomPage() {
   const [addAs, setAddAs] = useState("student");
   const [added, setAdded] = useState([]);
   const [busyId, setBusyId] = useState(null);
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [createClassroom, { isLoading: creating }] = useCreateClassroomMutation();
   const [addMember] = useAddClassroomMemberMutation();
 

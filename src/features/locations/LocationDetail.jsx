@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Form, Input, List, Popconfirm, Select, Skeleton, Space, Switch, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Form, Input, List, Popconfirm, Select, Skeleton, Space, Switch, Tag, Typography } from "antd";
+import { notices } from "../../components/accessibility/notices";
 import { PrinterOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -151,11 +152,11 @@ export default function LocationDetail() {
     setBusy(true);
     try {
       await addMember(locationId, values);
-      message.success("Added");
+      notices.success("Added");
       form.resetFields();
       loadMembers();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -166,9 +167,9 @@ export default function LocationDetail() {
     try {
       const res = await updateLocation(locationId, { private_mode: on });
       setPrivateMode(res.private_mode);
-      message.success(res.private_mode ? "Private mode is on" : "Private mode is off");
+      notices.success(res.private_mode ? "Private mode is on" : "Private mode is off");
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setSavingMode(false);
     }
@@ -179,7 +180,7 @@ export default function LocationDetail() {
       await removeMember(locationId, userId);
       loadMembers();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 

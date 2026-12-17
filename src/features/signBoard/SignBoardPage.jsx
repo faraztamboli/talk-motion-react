@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, Avatar, Button, Card, Empty, Input, Popover, Progress, Result, Segmented, Skeleton, Space, Tag, Tooltip, message } from "antd";
+import { Alert, Avatar, Button, Card, Empty, Input, Popover, Progress, Result, Segmented, Skeleton, Space, Tag, Tooltip } from "antd";
 import {
   CheckCircleFilled,
   ScissorOutlined,
@@ -25,6 +25,7 @@ import {
 } from "./signBoardApi";
 import { SIGN_SETS, loadSetIndex } from "../translator/avatar/signSets";
 import "./signBoard.css";
+import { useNotices } from "../../components/accessibility/notices";
 
 const PAGE = 20;
 const EXPERIMENTAL = SIGN_SETS.filter((s) => s.experimental).map((s) => s.id);
@@ -254,7 +255,7 @@ export default function SignBoardPage() {
   const [reviewing, setReviewing] = useState(null); // { row, sets }
   const [cutting, setCutting] = useState(null); // a row, while taking its sign from a video
   const [peopleOpen, setPeopleOpen] = useState(false);
-  const [messageApi, holder] = message.useMessage();
+  const [messageApi, holder] = useNotices();
   const ready = useReadyVersions();
 
   const rows = data?.rows || [];

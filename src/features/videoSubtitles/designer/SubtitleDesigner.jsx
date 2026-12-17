@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Link, useParams } from "react-router-dom";
-import { Alert, Button, Card, Modal, Result, Spin, Typography, message } from "antd";
+import { Alert, Button, Card, Modal, Result, Spin, Typography } from "antd";
 import { ArrowLeftOutlined, CheckCircleFilled, CheckOutlined, ExclamationCircleFilled, LoadingOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useRecorderCamera from "../useRecorderCamera";
@@ -21,6 +21,7 @@ import ErrorBoundary from "../../../components/ErrorBoundary";
 import { rpcErrorMessage } from "../../../api/rpc";
 import "../videoSubtitles.css";
 import "../studio.css";
+import { useNotices } from "../../../components/accessibility/notices";
 
 const STEPS = ["choose", "sign", "captions", "publish"];
 const PENDING = new Set(["recording", "stopping", "queued", "uploading"]);
@@ -44,7 +45,7 @@ export default function SubtitleDesigner() {
   const camera = useRecorderCamera();
   const session = useDesignerSession({ existingRecordingId: routeRecordingId, stream: camera.stream, dispatch });
   const { candidate, recording, player, segments } = session;
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
 
   const [step, setStep] = useState(routeRecordingId ? "sign" : "choose");
   const [mode, setMode] = useState("record"); // on the Sign step: record | watch

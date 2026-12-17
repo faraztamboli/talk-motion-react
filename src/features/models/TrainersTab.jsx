@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Alert, Avatar, Button, Card, Input, List, Modal, Space, Tag, Typography, message } from "antd";
+import { Alert, Avatar, Button, Card, Input, List, Modal, Space, Tag, Typography } from "antd";
 import { UserOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useModelContext } from "./ModelPage";
 import { useAddTrainerMutation, useRemoveTrainerMutation } from "./modelsApi";
+import { useNotices } from "../../components/accessibility/notices";
 
 /** People who can record samples for this model and train it. The owner manages the list. */
 export default function TrainersTab() {
@@ -15,7 +16,7 @@ export default function TrainersTab() {
   const [addError, setAddError] = useState(null);
   const [addTrainer, addState] = useAddTrainerMutation();
   const [removeTrainer] = useRemoveTrainerMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [modal, modalHolder] = Modal.useModal();
 
   const add = async () => {

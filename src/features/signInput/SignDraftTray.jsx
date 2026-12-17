@@ -4,6 +4,8 @@ import { Button, Segmented, Space, Switch, Tag, Typography } from "antd";
 import { CloseOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import useFlag from "../../hooks/useFlag";
+import usePreferences, { setPreference } from "../preferences/store";
+import { autoSpeakOn } from "../preferences/prefs";
 import FingerspellPanel from "./fingerspell/FingerspellPanel";
 import useSignModels, { fingerspellingModel } from "./fingerspell/useSignModels";
 import SignWordsPanel from "./SignWordsPanel";
@@ -30,6 +32,10 @@ import "./signInput.css";
  *
  * toEnglish(gloss) turns recognized signs into English; completeWord(letters) offers words for
  * what was spelled. Both resolve to null when the conversation's language layer is off.
+ *
+ * With the preferences flag the switch is communication.auto_speak_signs in the person's
+ * preferences: only a choice of "on" speaks by itself; never chosen (null) means off, so a
+ * missing older setting never turns automatic speech on.
  */
 export const AUTO_SPEAK_SECONDS = 3;
 export const AUTO_SPEAK_KEY = "tm_conv_sign_autospeak";
@@ -72,11 +78,18 @@ export default function SignDraftTray({
   const [draft, setDraft] = useState(null); // { text, alt, modality, meta, shownAt }
   const draftRef = useRef(null);
   draftRef.current = draft;
-  const [autoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
+  const prefsOn = useFlag("preferences");
+  const [userPrefs] = usePreferences();
+  const [legacyAutoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
+  const autoSpeak = prefsOn ? autoSpeakOn(userPrefs) : legacyAutoSpeak;
   const [countdown, setCountdown] = useState(null); // seconds left before a clear draft is spoken
   const setAutoSpeak = (on) => {
-    setAutoSpeakState(on);
     if (!on) setCountdown(null);
+    if (prefsOn) {
+      setPreference("communication.auto_speak_signs", on);
+      return;
+    }
+    setAutoSpeakState(on);
     try {
       globalThis.localStorage?.setItem(AUTO_SPEAK_KEY, on ? "1" : "0");
     } catch {

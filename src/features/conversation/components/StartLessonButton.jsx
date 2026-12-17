@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Button, message } from "antd";
+import { Button } from "antd";
+import { notices } from "../../../components/accessibility/notices";
 import { ReadOutlined } from "@ant-design/icons";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -28,7 +29,7 @@ export default function StartLessonButton({ classroomName }) {
         state: { joinCode: conversation.join_code, expiresAt: conversation.join_code_expires_at },
       });
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
       setBusy(false);
     }
   };

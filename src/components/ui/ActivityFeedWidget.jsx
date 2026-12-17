@@ -122,7 +122,7 @@ export const ActivityFeedWidget = ({ limit = 10, sm }) => {
                   description={
                     <div>
                       <div style={{ marginBottom: "4px" }}>{activity.description}</div>
-                      <div style={{ fontSize: "12px", color: "#8c8c8c" }}>
+                      <div style={{ fontSize: "var(--tm-font-12)", color: "#8c8c8c" }}>
                         {formatTime(activity.timestamp)}
                       </div>
                     </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Button, Space, Typography, message } from "antd";
+import { Button, Space, Typography } from "antd";
+import { notices } from "../../../components/accessibility/notices";
 import { CopyOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { getConversation, shareConversation } from "../api";
@@ -32,7 +33,7 @@ export default function LessonPanel({ conversationId, initialShare }) {
       const res = await shareConversation(conversationId);
       setCode(res.join_code);
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -42,9 +43,9 @@ export default function LessonPanel({ conversationId, initialShare }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
-      message.success(t("lesson.copied", "Link copied"));
+      notices.success(t("lesson.copied", "Link copied"));
     } catch {
-      message.info(link);
+      notices.info(link);
     }
   };
 

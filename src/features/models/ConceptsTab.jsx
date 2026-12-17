@@ -16,7 +16,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from "antd";
 import { MoreOutlined, PlayCircleOutlined, PlusOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -30,6 +29,7 @@ import {
   useUpdateConceptMutation,
 } from "./modelsApi";
 import ConceptVideoModal from "./ConceptVideoModal";
+import { useNotices } from "../../components/accessibility/notices";
 
 /** "hello, thank you\nplease" -> ["hello", "thank you", "please"] (trimmed, unique, non-empty). */
 export function splitConceptInput(text) {
@@ -58,7 +58,7 @@ export default function ConceptsTab() {
   const [updateConcept] = useUpdateConceptMutation();
   const [renameConcept, renameState] = useRenameConceptMutation();
   const [deleteConcept] = useDeleteConceptMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [modal, modalHolder] = Modal.useModal();
   const [adding, setAdding] = useState("");
   const [addError, setAddError] = useState(null);

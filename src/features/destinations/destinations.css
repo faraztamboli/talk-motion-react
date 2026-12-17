@@ -6,12 +6,12 @@
 }
 .tm-hub__title {
   margin: 0 0 4px;
-  font-size: 28px;
+  font-size: var(--tm-font-28);
   color: var(--tm-text-primary, #16181d);
 }
 .tm-hub__intro {
   margin: 0 0 20px;
-  font-size: 16px;
+  font-size: var(--tm-font-16);
   color: var(--tm-text-secondary, #3f4651);
 }
 .tm-hub__section {
@@ -19,7 +19,7 @@
 }
 .tm-hub__heading {
   margin: 0 0 10px;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   color: var(--tm-text-primary, #16181d);
 }
 .tm-hub__list,
@@ -74,12 +74,12 @@
   gap: 2px;
 }
 .tm-hub__name {
-  font-size: 17px;
+  font-size: var(--tm-font-17);
   font-weight: 600;
 }
 .tm-hub__desc,
 .tm-hub__hint {
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   color: var(--tm-text-secondary, #3f4651);
 }
 .tm-hub__hint {
@@ -95,7 +95,7 @@
   background: var(--tm-surface-primary, #ffffff);
   color: var(--tm-text-primary, #16181d);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
   cursor: pointer;
 }
 .tm-hub__pin[aria-pressed="true"] {
@@ -148,7 +148,7 @@
 }
 .tm-pinned__heading {
   margin: 0 0 8px;
-  font-size: 18px;
+  font-size: var(--tm-font-18);
   color: var(--tm-text-primary, #16181d);
 }
 .tm-pinned__list {

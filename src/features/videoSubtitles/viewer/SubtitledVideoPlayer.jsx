@@ -18,12 +18,17 @@ import SignSetPicker from "../../translator/avatar/SignSetPicker";
 import { isExperimentalSet, useSignSet } from "../../translator/avatar/signSets";
 import { avatarTrackUsable, signingSources } from "./avatarTrack";
 import { findCueIndexAt } from "../captions/cueOps";
+import { useFlag } from "../../../hooks/useFlag";
+import usePreferences, { setPreference } from "../../preferences/store";
 
 const LAYOUT_KEY = "tm_signer_layout";
 const SIZES = { s: 22, m: 32, l: 44 }; // % of the video's width
 const CORNERS = ["br", "bl", "tl", "tr"];
 const MODES = ["pip", "side"];
 const SOURCE_KEY = "tm_signing_source";
+// With preferences, where the signer was dragged stays on this device only (screens differ).
+const POS_KEY = "tm_signer_pos";
+const KEY_STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const KEEP_UP_KEY = "tm_avatar_keep_up";
 const NO_SHOTS = [];
 const NO_CUES = [];
@@ -60,6 +65,26 @@ function loadLayout() {
   }
 }
 
+function readPos() {
+  try {
+    const pos = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    return pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? pos : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePos(pos) {
+  try {
+    if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos));
+    else localStorage.removeItem(POS_KEY);
+  } catch {
+    // this visit only
+  }
+}
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+
 function saveLayout(layout) {
   try {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
@@ -74,6 +99,11 @@ function saveLayout(layout) {
  * with the video; captions can be turned off or switched to another language. Fullscreen
  * covers the whole player, overlays included.
  *
+ * With the preferences flag: the signer window, captions, the signing source and keep-up come
+ * from the person's preferences (the same on every device), caption size and position apply to
+ * the captions here, and the signer can be moved with the arrow keys as well as by dragging
+ * (Shift for small steps, Home for its corner again).
+ *
  * preparing: segments still being prepared on the server (shown as a notice, not as "no signing").
  * emptyAction: a button to offer when there is no signing yet (the owner's "Record signing").
  * signedInVideo: the YouTube video itself shows someone signing, so "no signing yet" isn't said.
@@ -86,15 +116,24 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
   const wrapRef = useRef(null);
   const hasSigner = shots.length > 0;
   const hasAvatar = avatarTrackUsable(avatarTrack);
-  const [chosen, setChosen] = useState(() => readPref(SOURCE_KEY, null));
+  const prefsOn = useFlag("preferences");
+  const [userPrefs] = usePreferences();
+  const a = userPrefs.accessibility;
+  const [legacyChosen, setChosen] = useState(() => readPref(SOURCE_KEY, null));
+  const chosen = prefsOn ? a.playback.signing : legacyChosen;
   const sources = signingSources({ hasSigner, hasAvatar, saved: chosen });
   // Without the avatar there is nothing to choose: the recorded signer shows, as before.
   const source = hasAvatar ? sources.initial : hasSigner ? "signer" : "off";
   const chooseSource = (next) => {
+    if (prefsOn) {
+      setPreference("accessibility.playback.signing", next);
+      return;
+    }
     setChosen(next);
     writePref(SOURCE_KEY, next);
   };
-  const [keepUp, setKeepUp] = useState(() => readPref(KEEP_UP_KEY, "1") !== "0");
+  const [legacyKeepUp, setKeepUp] = useState(() => readPref(KEEP_UP_KEY, "1") !== "0");
+  const keepUp = prefsOn ? a.playback.avatar_keep_up : legacyKeepUp;
   const [signSet, setSignSet] = useSignSet();
   const signerOn = source === "signer";
   const avatarOn = source === "avatar";
@@ -108,11 +147,42 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     keepUp,
     signSet,
   });
-  const [layout, setLayout] = useState(loadLayout);
+  const [legacyLayout, setLegacyLayout] = useState(loadLayout);
+  const [prefPos, setPrefPos] = useState(readPos);
+  const layout = prefsOn ? { ...a.signer_window, captions: a.captions_on_videos, pos: prefPos } : legacyLayout;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const [language, setLanguage] = useState(captions?.[0]?.language || null);
   const drag = useRef(null);
 
-  useEffect(() => saveLayout(layout), [layout]);
+  // One setter for both: preferences keep the window and captions, this device keeps the position.
+  const setLayout = useCallback(
+    (update) => {
+      if (!prefsOn) {
+        setLegacyLayout(update);
+        return;
+      }
+      const before = layoutRef.current;
+      const next = typeof update === "function" ? update(before) : update;
+      const { mode, size, corner, visible } = next;
+      if (mode !== before.mode || size !== before.size || corner !== before.corner || visible !== before.visible) {
+        setPreference("accessibility.signer_window", { mode, size, corner, visible });
+      }
+      if (next.captions !== before.captions) setPreference("accessibility.captions_on_videos", next.captions);
+      if (next.pos !== before.pos) {
+        setPrefPos(next.pos);
+        layoutRef.current = { ...layoutRef.current, pos: next.pos };
+      }
+    },
+    [prefsOn]
+  );
+
+  useEffect(() => {
+    if (!prefsOn) saveLayout(legacyLayout);
+  }, [legacyLayout, prefsOn]);
+  useEffect(() => {
+    if (prefsOn && !drag.current) savePos(prefPos);
+  }, [prefPos, prefsOn]);
   useEffect(() => {
     if (!captions?.some((c) => c.language === language)) setLanguage(captions?.[0]?.language || null);
   }, [captions, language]);
@@ -147,11 +217,46 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
     const y = Math.min(Math.max(0, event.clientY - d.box.top - d.dy), d.box.height - d.h);
     d.moved = true;
     setLayout((l) => ({ ...l, pos: { x: (x / d.box.width) * 100, y: (y / d.box.height) * 100 } }));
-  }, []);
+  }, [setLayout]);
 
   const onPointerUp = useCallback(() => {
     drag.current = null;
-  }, []);
+    if (prefsOn) savePos(layoutRef.current.pos);
+  }, [prefsOn]);
+
+  // The keyboard way to move it (preferences flag): arrows move 5% (Shift: 1%), Home puts it
+  // back in its corner. Picture in picture only; side by side has nothing to move.
+  const onSignerKeyDown = useCallback(
+    (event) => {
+      if (side) return;
+      if (event.key === "Home") {
+        event.preventDefault();
+        setLayout((l) => ({ ...l, pos: null }));
+        return;
+      }
+      const step = KEY_STEPS[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const box = wrapRef.current?.getBoundingClientRect();
+      const el = event.currentTarget.getBoundingClientRect();
+      if (!box || !box.width || !box.height) return;
+      const amount = event.shiftKey ? 1 : 5;
+      const maxX = Math.max(0, 100 - (el.width / box.width) * 100);
+      const maxY = Math.max(0, 100 - (el.height / box.height) * 100);
+      const from = layoutRef.current.pos || {
+        x: ((el.left - box.left) / box.width) * 100,
+        y: ((el.top - box.top) / box.height) * 100,
+      };
+      const pos = { x: clamp(from.x + step[0] * amount, 0, maxX), y: clamp(from.y + step[1] * amount, 0, maxY) };
+      setLayout((l) => ({ ...l, pos }));
+    },
+    [side, setLayout]
+  );
+  const keyboardMove = prefsOn && !side;
+  const moveHint = t(
+    "subtitles.viewer.moveKeys",
+    "Drag it, or use the arrow keys, to move it; Home puts it back in its corner"
+  );
 
   const signerStyle = side
     ? undefined
@@ -164,7 +269,12 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
   }
 
   return (
-    <div className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${fs.fallback ? "tm-fill-screen" : ""} ${side && overlayShown ? "is-side" : ""}`} ref={wrapRef}>
+    <div
+      className={`tm-viewer ${fullscreen ? "is-fullscreen" : ""} ${fs.fallback ? "tm-fill-screen" : ""} ${side && overlayShown ? "is-side" : ""}`}
+      ref={wrapRef}
+      data-caption-size={prefsOn && a.caption_size ? a.caption_size : undefined}
+      data-caption-position={prefsOn && a.caption_position !== "bottom" ? a.caption_position : undefined}
+    >
       <div className="tm-viewer-stage">
         <div className="tm-viewer-player" ref={sync.containerRef} />
         {sync.error && (
@@ -182,8 +292,14 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onKeyDown={keyboardMove ? onSignerKeyDown : undefined}
+            tabIndex={keyboardMove ? 0 : undefined}
             role="group"
-            aria-label={t("subtitles.viewer.signer", "Sign-language interpreter (drag to move)")}
+            aria-label={
+              keyboardMove
+                ? `${t("subtitles.viewer.signerName", "Sign-language interpreter")}. ${moveHint}`
+                : t("subtitles.viewer.signer", "Sign-language interpreter (drag to move)")
+            }
           >
             <video ref={sync.signerRef} muted playsInline preload="auto" onError={sync.onSignerError} className="tm-viewer-signer-video" />
             {sync.needsTap && (
@@ -201,8 +317,14 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onKeyDown={keyboardMove ? onSignerKeyDown : undefined}
+            tabIndex={keyboardMove ? 0 : undefined}
             role="group"
-            aria-label={t("subtitles.viewer.avatarGroup", "Signing avatar, made by computer from the captions (drag to move)")}
+            aria-label={
+              keyboardMove
+                ? `${t("subtitles.viewer.avatarName", "Signing avatar, made by computer from the captions")}. ${moveHint}`
+                : t("subtitles.viewer.avatarGroup", "Signing avatar, made by computer from the captions (drag to move)")
+            }
           >
             <AvatarOverlay avatar={avatarRun.avatar} waiting={avatarRun.waiting} experimental={isExperimentalSet(signSet)} />
           </div>
@@ -329,6 +451,10 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
           <Checkbox
             checked={keepUp}
             onChange={(e) => {
+              if (prefsOn) {
+                setPreference("accessibility.playback.avatar_keep_up", e.target.checked);
+                return;
+              }
               setKeepUp(e.target.checked);
               writePref(KEEP_UP_KEY, e.target.checked ? "1" : "0");
             }}

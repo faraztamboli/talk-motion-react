@@ -13,8 +13,8 @@ import {
   Tag,
   Typography,
   Upload,
-  message,
 } from "antd";
+import { notices } from "../../components/accessibility/notices";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -70,9 +70,9 @@ function AboutCard() {
     try {
       const res = await saveAbout(state);
       setState((s) => ({ ...s, aboutMe: res.about_me, useInSuggestions: res.use_in_suggestions }));
-      message.success(t("speaking.saved", "Saved"));
+      notices.success(t("speaking.saved", "Saved"));
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -136,7 +136,7 @@ function PhraseRow({ phrase, onChanged }) {
       setEditing(false);
       onChanged();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -145,7 +145,7 @@ function PhraseRow({ phrase, onChanged }) {
       await removePhrase(phrase.id);
       onChanged();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -198,7 +198,7 @@ function PhrasesCard() {
       setText("");
       await reload();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setAdding(false);
     }
@@ -209,7 +209,7 @@ function PhrasesCard() {
       await restorePhrases();
       await reload();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 
@@ -275,13 +275,13 @@ function VoiceCard() {
     setBusy(true);
     try {
       await createPersonalVoice({ name: name.trim(), consentText: info.consent_text, files, provider: info.provider });
-      message.success(t("speaking.voiceMade", "Your voice is ready. Pick it under Voice in a conversation."));
+      notices.success(t("speaking.voiceMade", "Your voice is ready. Pick it under Voice in a conversation."));
       setName("");
       setFiles([]);
       setAgreed(false);
       load();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -292,7 +292,7 @@ function VoiceCard() {
       await deletePersonalVoice(voice.profile_id);
       load();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     }
   };
 

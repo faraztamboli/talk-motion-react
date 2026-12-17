@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Empty, Form, Input, List, Skeleton, Space, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Empty, Form, Input, List, Skeleton, Space, Tag, Typography } from "antd";
+import { notices } from "../../components/accessibility/notices";
 import { ShopOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -31,11 +32,11 @@ export default function LocationsPage() {
     setBusy(true);
     try {
       await createLocation(values);
-      message.success("Location created");
+      notices.success("Location created");
       form.resetFields();
       load();
     } catch (err) {
-      message.error(err.message);
+      notices.error(err.message);
     } finally {
       setBusy(false);
     }

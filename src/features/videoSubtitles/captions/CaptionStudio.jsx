@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Modal, Popconfirm, Progress, Select, Space, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Modal, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
 import {
   AudioOutlined,
   CheckCircleFilled,
@@ -21,6 +21,7 @@ import { addCueAt, checkCues, cuesSignature, findCueIndexAt, mergeCues, nudgeCue
 import useAutoCaptions from "../../autoCaptions/useAutoCaptions";
 import { useDeleteCaptionsMutation, useSaveCaptionsMutation } from "../recordingsApi";
 import { rpcErrorMessage } from "../../../api/rpc";
+import { useNotices } from "../../../components/accessibility/notices";
 
 export const CAPTION_LANGUAGES = [
   { value: "en", label: "English" },
@@ -71,7 +72,7 @@ function loadPausePref() {
 export default function CaptionStudio({ recordingId, tracks, captionsAvailable, getTimeMs, playerTimeMs, playing, onSeek, onPlay, onPause, onDirtyChange, onSaveStateChange }) {
   const { t } = useTranslation();
   const apiSignedIn = useSelector((s) => s.apiAuth?.status === "authenticated");
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [language, setLanguage] = useState(tracks?.[0]?.language || "en");
   const track = useMemo(() => (tracks || []).find((tr) => tr.language === language) || null, [tracks, language]);
   const [cues, setCues] = useState(() => track?.cues || []);

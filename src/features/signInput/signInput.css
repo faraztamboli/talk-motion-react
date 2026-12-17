@@ -171,7 +171,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
   color: #374151;
 }
 .tm-si-countdown {

@@ -9,10 +9,33 @@
 .tm-sidebar-menu .ant-menu-item {
   height: 44px;
   line-height: 44px;
-  font-size: 15px;
+  font-size: var(--tm-font-15);
+}
+/* Names wrap onto a second line instead of being cut ("Talk with so...") when the text is large
+   (T-1 check at 1280 px). Items stay at least 44 px high, so at the default size they look as
+   before, except that a name already too long for one line now shows in full. Not when the
+   sidebar is folded to icons. */
+.tm-sidebar-menu:not(.ant-menu-inline-collapsed) .ant-menu-item.ant-menu-item {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: 44px;
+  padding-block: 10px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.tm-sidebar-menu:not(.ant-menu-inline-collapsed) .ant-menu-item .ant-menu-title-content.ant-menu-title-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  /* One word wider than the sidebar ("conversations" at 24 px) breaks with a hyphen. */
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 .tm-sidebar-menu .ant-menu-item-group-title {
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding-top: 14px;

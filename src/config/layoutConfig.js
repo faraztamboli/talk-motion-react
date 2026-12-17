@@ -37,13 +37,16 @@ const noAuthLayoutPages = [
   "me",
 ];
 
-// First path segments of pages that work without the RemotePy socket (they use the
-// TalkMotion 2.0 API instead).
-const remotePyOptionalPages = ["conversation", "join", "c"];
+// Pages that work without the RemotePy socket (they use the TalkMotion 2.0 API, or only this
+// device): a first path segment, or a longer path ("me/accessibility") for that page and below.
+const remotePyOptionalPages = ["conversation", "join", "c", "me/accessibility"];
 
 function isRemotePyOptionalPath(pathname = "") {
-  const first = (pathname.split("/")[1] || "").toLowerCase();
-  return remotePyOptionalPages.includes(first);
+  const path = pathname.replace(/^\/+/, "").toLowerCase();
+  const first = path.split("/")[0] || "";
+  return remotePyOptionalPages.some((page) =>
+    page.includes("/") ? path === page || path.startsWith(`${page}/`) : first === page
+  );
 }
 
 export { remotePyOptionalPages, isRemotePyOptionalPath };

@@ -43,7 +43,13 @@ const WIDTHS = process.env.THEME_WIDTHS ? JSON.parse(process.env.THEME_WIDTHS) :
 ];
 const THEMES = process.env.THEME_THEMES ? JSON.parse(process.env.THEME_THEMES) : ["light", "dark", "high-contrast"];
 // legacy_models_visible: the store and My sign models are checked too (WP2 part 2).
-const FLAGS = { conversation_v2: true, theme_choice: true, legacy_models_visible: true };
+// THEME_FLAGS adds flags, e.g. '{"preferences":true}' to sweep /me/accessibility (WP3).
+const FLAGS = {
+  conversation_v2: true,
+  theme_choice: true,
+  legacy_models_visible: true,
+  ...(process.env.THEME_FLAGS ? JSON.parse(process.env.THEME_FLAGS) : {}),
+};
 const ME = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags: FLAGS, orgs: [] };
 
 function apiStub(route) {

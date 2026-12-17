@@ -27,6 +27,9 @@ export const FLAG_NAMES = [
   // Deaf-first WP4 part 2: five destinations (Home, Communicate, Learn, Community, Me) in the
   // sidebar and phone tab bar, their hub pages, and pinned favourites on Home.
   "destinations",
+  // Deaf-first WP3: preferences kept in the account (text size, captions, signer window,
+  // colours, motion, notices), the Accessibility settings page and the header button to it.
+  "preferences",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -48,6 +51,7 @@ export function envDefaults(env = import.meta.env) {
     theme_choice: envBool(env.VITE_FLAG_THEME_CHOICE, false),
     launcher: envBool(env.VITE_FLAG_LAUNCHER, false),
     destinations: envBool(env.VITE_FLAG_DESTINATIONS, false),
+    preferences: envBool(env.VITE_FLAG_PREFERENCES, false),
   };
 }
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Modal, message } from "antd";
+import { Modal } from "antd";
+import { notices } from "../../components/accessibility/notices";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DESTINATIONS, availableFeatures } from "../registry/features";
@@ -74,7 +75,7 @@ export default function Launcher() {
       close();
       navigate(feature.route);
       // A setting or help inside a feature: say where to find it once there.
-      if (feature.hint) message.info({ content: feature.hint, duration: 8 });
+      if (feature.hint) notices.info({ content: feature.hint, duration: 8 });
     },
     [close, navigate]
   );

@@ -1,7 +1,9 @@
 import "../testI18n";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const yt = vi.hoisted(() => ({ instances: [], time: 0, rate: 1 }));
@@ -57,6 +59,14 @@ vi.mock("./AvatarOverlay", () => ({ default: () => <div data-testid="avatar-over
 import useSignerSync from "./useSignerSync";
 import SubtitledVideoPlayer from "./SubtitledVideoPlayer";
 import RecordingViewer from "./RecordingViewer";
+import { getPreferences, resetPreferencesForTests, setPreference, setPreferencesEnabled } from "../../preferences/store";
+
+// The player reads the `preferences` flag from the store (WP3). Off unless a test turns it on.
+const flagValues = {};
+function render(ui, options) {
+  const store = configureStore({ reducer: { flags: () => ({ values: { ...flagValues } }) } });
+  return rtlRender(ui, { wrapper: ({ children }) => <Provider store={store}>{children}</Provider>, ...options });
+}
 
 const SHOTS = [
   { id: "1", startTime: 0, endTime: 10, videoUrl: "https://v/1.mp4" },
@@ -235,6 +245,72 @@ describe("SubtitledVideoPlayer", () => {
       vi.advanceTimersByTime(400);
     });
     expect(screen.getByText("Later on")).toBeInTheDocument();
+  });
+});
+
+describe("SubtitledVideoPlayer with saved preferences (WP3)", () => {
+  let spy;
+  beforeEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    resetPreferencesForTests();
+    flagValues.preferences = true;
+    setPreferencesEnabled(true);
+    // jsdom has no layout: the player is 1000 x 500, the signer 200 x 100 in the bottom-right corner.
+    spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.classList.contains("tm-viewer")) return { left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500 };
+      if (this.classList.contains("tm-viewer-signer")) return { left: 780, top: 380, width: 200, height: 100, right: 980, bottom: 480 };
+      return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    });
+  });
+  afterEach(() => {
+    spy.mockRestore();
+    delete flagValues.preferences;
+    setPreferencesEnabled(false);
+    resetPreferencesForTests();
+  });
+
+  it("moves the signer with the arrow keys, and Home puts it back in its corner", () => {
+    const { container } = render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={SHOTS} captions={[]} />);
+    const signer = screen.getByRole("group", { name: /arrow keys/i });
+    expect(signer).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(signer, { key: "ArrowLeft" });
+    expect(signer.style.left).toBe("73%"); // 78% - 5%
+    expect(signer.style.top).toBe("76%");
+    fireEvent.keyDown(signer, { key: "ArrowUp", shiftKey: true });
+    expect(signer.style.top).toBe("75%"); // Shift: 1%
+    for (let i = 0; i < 30; i += 1) fireEvent.keyDown(signer, { key: "ArrowRight" });
+    expect(signer.style.left).toBe("80%"); // never past the edge (100% - 20% wide)
+    expect(JSON.parse(localStorage.getItem("tm_signer_pos"))).toEqual({ x: 80, y: 75 });
+    fireEvent.keyDown(signer, { key: "Home" });
+    expect(signer.style.left).toBe("");
+    expect(container.querySelector(".tm-viewer-signer.is-br, .tm-viewer-signer[class*=' is-']")).not.toBeNull();
+  });
+
+  it("keeps the signer window and captions in the saved preferences", () => {
+    render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={SHOTS} captions={[]} />);
+    fireEvent.click(screen.getByText(/side by side/i));
+    expect(getPreferences().accessibility.signer_window.mode).toBe("side");
+    expect(localStorage.getItem("tm_signer_layout")).toBeNull(); // the old key is left alone
+    // Side by side has nothing to move: no keyboard stop.
+    expect(screen.queryByRole("group", { name: /arrow keys/i })).not.toBeInTheDocument();
+  });
+
+  it("sizes and places captions from Accessibility, apart from the text size", () => {
+    setPreference("accessibility.caption_size", "xl");
+    setPreference("accessibility.caption_position", "top");
+    setPreference("accessibility.text_size", "s");
+    const { container } = render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={[]} />);
+    const viewer = container.querySelector(".tm-viewer");
+    expect(viewer).toHaveAttribute("data-caption-size", "xl");
+    expect(viewer).toHaveAttribute("data-caption-position", "top");
+  });
+
+  it("leaves captions as they were when nothing has been chosen", () => {
+    const { container } = render(<SubtitledVideoPlayer videoId="dQw4w9WgXcQ" shots={[]} captions={[]} />);
+    const viewer = container.querySelector(".tm-viewer");
+    expect(viewer).not.toHaveAttribute("data-caption-size");
+    expect(viewer).not.toHaveAttribute("data-caption-position");
   });
 });
 

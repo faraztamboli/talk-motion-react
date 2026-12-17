@@ -39,7 +39,8 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures(ALL_ON)).toHaveLength(FEATURES.length);
+    expect(availableFeatures({ ...ALL_ON, preferences: true })).toHaveLength(FEATURES.length);
+    expect(availableFeatures(ALL_ON).map((f) => f.id)).not.toContain("accessibility");
   });
 });
 
@@ -82,6 +83,24 @@ describe("launcher search", () => {
   it("finds a feature while its name is still being typed", () => {
     expect(searchFeatures("interp", ALL_ON)[0].feature.id).toBe("interpreter");
     expect(searchFeatures("classr", ALL_ON)[0].feature.id).toBe("classrooms");
+  });
+
+  describe("with saved preferences on (WP3)", () => {
+    const PREFS_ON = { ...ALL_ON, preferences: true };
+    it.each([
+      ["make the text bigger", "accessibility"],
+      ["high contrast", "accessibility"],
+      ["dark mode", "accessibility"],
+      ["make the signer bigger", "accessibility"],
+      ["keep messages on screen", "accessibility"],
+      ["accessibility", "accessibility"],
+    ])("%s -> %s", (query, id) => {
+      expect(searchFeatures(query, PREFS_ON)[0]?.feature.id).toBe(id);
+    });
+    it("still offers the settings page for captions", () => {
+      const ids = searchFeatures("Make captions bigger", PREFS_ON).slice(0, 3).map((r) => r.feature.id);
+      expect(ids).toContain("accessibility");
+    });
   });
 
   it("never offers what the person cannot open", () => {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Alert, Badge, Button, Card, Col, Empty, Input, List, Progress, Row, Segmented, Space, Tag, Typography, message } from "antd";
+import { Alert, Badge, Button, Card, Col, Empty, Input, List, Progress, Row, Segmented, Space, Tag, Typography } from "antd";
 import { CheckOutlined, DeleteOutlined, PlusOutlined, UndoOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -10,6 +10,7 @@ import { useModelContext } from "./ModelPage";
 import { useCreateConceptMutation, useDeleteCaptureMutation, useListConceptsQuery, useSubmitSampleMutation } from "./modelsApi";
 import useCaptureSession from "./collect/useCaptureSession";
 import SampleReplay from "./SampleReplay";
+import { useNotices } from "../../components/accessibility/notices";
 
 const LENGTHS = [
   { label: "1 s", value: 1 },
@@ -48,7 +49,7 @@ export default function CollectTab() {
   const [submitSample] = useSubmitSampleMutation();
   const [deleteCapture] = useDeleteCaptureMutation();
   const [createConcept, createState] = useCreateConceptMutation();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [messageApi, contextHolder] = useNotices();
   const [maxSeconds, setMaxSeconds] = useState(2);
   const [newWord, setNewWord] = useState("");
 

@@ -1,9 +1,11 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import { theme as antdTheme } from "antd";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
-import ThemeProvider, { RESOLVED_KEY, THEME_KEY, resolveTheme, useTheme } from "./ThemeProvider";
+import ThemeProvider, { RESOLVED_KEY, THEME_KEY, readingTokens, resolveTheme, useTheme } from "./ThemeProvider";
+import { getPreferences, resetPreferencesForTests, setPreference, setPreferencesEnabled } from "../features/preferences/store";
 import flagsReducer, { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
 import apiAuthReducer, {
   apiAuthFailed,
@@ -265,5 +267,136 @@ describe("themes while signing in and out", () => {
     act(() => store.dispatch(clearServerFlags()));
     act(() => store.dispatch(setServerFlags({ theme_choice: false })));
     expect(mounts).toBe(1);
+  });
+});
+
+describe("themes and reading settings from saved preferences (WP3)", () => {
+  const original = window.matchMedia;
+  const root = document.documentElement;
+  beforeEach(() => {
+    mockMedia();
+    localStorage.clear();
+    resetPreferencesForTests();
+    setPreferencesEnabled(true);
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+    setPreferencesEnabled(false);
+    resetPreferencesForTests();
+    localStorage.clear();
+    ["data-theme", "data-text-scale", "data-line-spacing", "data-motion"].forEach((n) => root.removeAttribute(n));
+  });
+
+  it("start from the old theme choice, so nobody's screen changes when the flag turns on", () => {
+    localStorage.setItem(THEME_KEY, "high-contrast");
+    resetPreferencesForTests();
+    setPreferencesEnabled(true);
+    renderTheme({ theme_choice: true, preferences: true });
+    expect(root.dataset.theme).toBe("high-contrast");
+    expect(getPreferences().accessibility).toMatchObject({ contrast: "high" });
+  });
+
+  it("save a choice in the preferences, not the old key", () => {
+    renderTheme({ theme_choice: true, preferences: true });
+    act(() => screen.getByRole("button", { name: "contrast" }).click());
+    expect(getPreferences().accessibility.contrast).toBe("high");
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+    expect(root.dataset.theme).toBe("high-contrast");
+  });
+
+  it("put text size, line spacing and motion on the page, and leave the defaults off it", () => {
+    renderTheme({ preferences: true });
+    expect(root.hasAttribute("data-text-scale")).toBe(false);
+    act(() => {
+      setPreference("accessibility.text_size", "xl");
+      setPreference("accessibility.line_spacing", "loose");
+      setPreference("accessibility.reduced_motion", "on");
+    });
+    expect(root.getAttribute("data-text-scale")).toBe("xl");
+    expect(root.getAttribute("data-line-spacing")).toBe("loose");
+    expect(root.getAttribute("data-motion")).toBe("on");
+    act(() => setPreference("accessibility.text_size", "m"));
+    expect(root.hasAttribute("data-text-scale")).toBe(false);
+  });
+
+  it("never rebuild the app when a reading setting changes (an unsaved preview would be lost)", () => {
+    let mounts = 0;
+    function Child() {
+      React.useEffect(() => {
+        mounts += 1;
+      }, []);
+      return null;
+    }
+    render(
+      <Provider store={storeWith({ preferences: true })}>
+        <ThemeProvider direction="ltr">
+          <Child />
+        </ThemeProvider>
+      </Provider>
+    );
+    act(() => setPreference("accessibility.text_size", "xl"));
+    act(() => setPreference("accessibility.text_size", "m"));
+    expect(mounts).toBe(1);
+  });
+
+  it("leave the page alone without the flag, whatever is saved", () => {
+    setPreference("accessibility.text_size", "xl");
+    setPreferencesEnabled(false);
+    renderTheme({ preferences: false });
+    expect(root.hasAttribute("data-text-scale")).toBe(false);
+  });
+
+  it("give antd the reading sizes only when they differ from the defaults", () => {
+    expect(readingTokens({ text_size: "m", line_spacing: "normal", reduced_motion: "system" })).toEqual({});
+    expect(readingTokens({ text_size: "xl", line_spacing: "normal", reduced_motion: "on" })).toEqual({ fontSize: 18, controlHeight: 41, motion: false });
+  });
+});
+
+describe("antd text follows the page's text size (WP3, review: antd ignored the browser font size)", () => {
+  it("scales antd's 14 px base with the root font size, which holds the setting and the browser size", () => {
+    // Browser at 16 px, text size Large (x1.15): root 18.4 px -> antd 16 px.
+    expect(readingTokens({ text_size: "l" }, 18.4).fontSize).toBe(16);
+    // Browser set to 24 px, text size Medium: root 24 px -> antd 21 px.
+    expect(readingTokens({ text_size: "m" }, 24).fontSize).toBe(21);
+    // Browser at 32 px and text size Extra large (x1.3): root 41.6 px -> antd 36 px.
+    expect(readingTokens({ text_size: "xl" }, 41.6).fontSize).toBe(36);
+    // Default everything: no token change.
+    expect(readingTokens({ text_size: "m" }, 16)).toEqual({});
+    // Root size unknown (tests): the fixed sizes.
+    expect(readingTokens({ text_size: "xl" }).fontSize).toBe(18);
+  });
+
+  it("without the preferences flag follows the browser's font size alone (T-1)", () => {
+    // Chrome Settings > Appearance > Font size "Very large" (24 px): antd 21 px, controls 48 px.
+    expect(readingTokens({}, 24)).toEqual({ fontSize: 21, controlHeight: 48 });
+    // Browser default: antd exactly as it was.
+    expect(readingTokens({}, 16)).toEqual({});
+    // Small text never makes a control smaller than antd's 32 px.
+    expect(readingTokens({ text_size: "s" }, 14.4)).toEqual({ fontSize: 13, controlHeight: 32 });
+  });
+
+  it("gives antd the browser's font size when the preferences flag is off", () => {
+    const real = window.getComputedStyle;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el === document.documentElement ? { fontSize: "24px", getPropertyValue: () => "" } : real(el, pseudo)
+    );
+    function TokenProbe() {
+      const { token } = antdTheme.useToken();
+      return <span data-testid="token">{`${token.fontSize}|${token.controlHeight}`}</span>;
+    }
+    try {
+      setPreferencesEnabled(false);
+      render(
+        <Provider store={storeWith({ preferences: false })}>
+          <ThemeProvider direction="ltr">
+            <TokenProbe />
+          </ThemeProvider>
+        </Provider>
+      );
+      expect(document.documentElement.hasAttribute("data-text-scale")).toBe(false);
+      expect(screen.getByTestId("token")).toHaveTextContent("21|48");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
