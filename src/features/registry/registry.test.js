@@ -124,6 +124,11 @@ describe("launcher search", () => {
     expect(searchFeatures("turn on dark mode", ALL_ON)[0].feature.id).toBe("screen-colours");
     const off = { ...ALL_ON, theme_choice: false };
     expect(searchFeatures("dark mode", off).map((r) => r.feature.id)).not.toContain("screen-colours");
+    // ...and nothing unrelated instead: "mode" is the start of "model", not a match for Sign models.
+    expect(searchFeatures("dark mode", off)).toEqual([]);
+    expect(searchFeatures("turn on dark mode", off).map((r) => r.feature.id)).not.toContain("models");
+    // A word still being typed keeps finding the start of a name.
+    expect(searchFeatures("mod", ALL_ON).map((r) => r.feature.id)).toContain("models");
   });
 
   it("normalizes punctuation and apostrophes", () => {
