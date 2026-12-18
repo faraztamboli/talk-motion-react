@@ -9,6 +9,7 @@ import { getProgress, getSets, resetProgress } from "./api";
 import { buildSession, dueCount, playableWords, setStats } from "./schedule";
 import PracticeSession from "./PracticeSession";
 import "./learn.css";
+import RelatedActions from "../destinations/RelatedActions";
 
 /** /learn: first signs for hearing families of Deaf children, a few minutes a day. */
 export default function LearnPage() {
@@ -169,6 +170,7 @@ export default function LearnPage() {
           )}
         </>
       )}
+      <RelatedActions screen="learn" />
     </div>
   );
 }

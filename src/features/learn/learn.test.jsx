@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 vi.mock("./MirrorCamera", () => ({ default: () => <div>camera on</div> }));
+// Related links read flags from the store; they have their own test (destinations/related.test.jsx).
+vi.mock("../destinations/RelatedActions", () => ({ default: () => null }));
 
 const v = (w) => [{ url: `https://video.talk-motion.com/video/${w}.mp4`, concept: w }];
 const SETS = [
