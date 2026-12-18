@@ -11,6 +11,7 @@ import ErrorBoundary from "../../../components/ErrorBoundary";
 import AIContentGenerator from "../../../components/ui/AIContentGenerator";
 import { formatDuration } from "./takes";
 import { useNotices } from "../../../components/accessibility/notices";
+import confirmDialog from "../../../components/accessibility/confirmDialog";
 
 const DETAILS_SAVE_MS = 900;
 
@@ -62,7 +63,7 @@ export default function PublishStep({ recording, details, takeCount, signedSecon
       else messageApi.success(next ? t("subtitles.publish.nowPublic", "Anyone signed in can now find and watch it.") : t("subtitles.publish.nowPrivate", "Only you (and people you share it with) can watch it now."));
     };
     if (next) {
-      Modal.confirm({
+      confirmDialog(Modal, {
         title: t("subtitles.publish.makePublicQ", "Make this recording public?"),
         content: t("subtitles.publish.publicHelp", "It will be listed in the library for everyone signed in."),
         okText: t("subtitles.publish.makePublic", "Make it public"),

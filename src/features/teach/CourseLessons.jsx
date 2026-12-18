@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import LessonThumb, { SignerFigure } from "./LessonThumb";
 import { SectionTitle } from "./components";
 import useNavState from "../../hooks/useNavState";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 /** Where a lesson opens. */
 export function lessonLink(lesson) {
@@ -74,7 +75,7 @@ export default function CourseLessons({ lessons, canEdit, onTakeOut }) {
   const start = !onlyMissing && lessons.length > 1 ? lessons[0] : null;
 
   const confirmTakeOut = (lesson) =>
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("teach.course.removeConfirm", "Take “{{name}}” out of this course?", { name: lesson.title }),
       content: t("teach.course.removeHelp", "The video itself is not deleted."),
       okText: t("teach.course.remove", "Take out"),

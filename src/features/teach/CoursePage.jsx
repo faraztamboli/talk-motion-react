@@ -30,6 +30,7 @@ import { AddVideosModal, MoveModal, ShareCourseModal } from "./courseModals";
 import CourseLessons, { lessonLink } from "./CourseLessons";
 import useNavState from "../../hooks/useNavState";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 export { lessonLink };
 
@@ -138,7 +139,7 @@ export default function CoursePage() {
         setTarget(item);
         setDialog("move");
       } else if (key === "delete") {
-        modal.confirm({
+        confirmDialog(modal, {
           title: self
             ? t("teach.course.deleteSelf", "Delete “{{name}}” and everything in it?", { name: item.name })
             : t("teach.course.deleteSection", "Delete the section “{{name}}” and everything in it?", { name: item.name }),
