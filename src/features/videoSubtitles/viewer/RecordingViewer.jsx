@@ -21,6 +21,7 @@ import { SignerChip } from "../../teach/pictures";
 import "../videoSubtitles.css";
 import "../studio.css";
 import { useNotices } from "../../../components/accessibility/notices";
+import RelatedActions from "../../destinations/RelatedActions";
 
 const MORE = { scope: "public", search: "", page: 1, pageSize: 5 };
 
@@ -204,6 +205,8 @@ export default function RecordingViewer() {
           )}
         </section>
       )}
+
+      <RelatedActions screen="video" />
 
       <ErrorBoundary compact>
         <MoreVideos currentId={recording.id} />

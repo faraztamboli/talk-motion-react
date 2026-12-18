@@ -18,6 +18,8 @@
 
 export const PREFS_KEY = "tm_prefs";
 export const MAX_FAVOURITES = 8;
+// Suggestions a person dismissed (WP4-R4): ids only; the API keeps at most 50.
+export const MAX_DISMISSED = 50;
 export const SIZES = ["s", "m", "l", "xl"];
 
 export const CHOICES = {
@@ -73,7 +75,7 @@ export function defaultPrefs() {
     },
     favourites: [],
     interests: [],
-    onboarding: { state: "not_started", goals: [] },
+    onboarding: { state: "not_started", goals: [], dismissed: [] },
   };
 }
 
@@ -108,6 +110,9 @@ export function normalize(raw) {
   d.interests = Array.isArray(src.interests) ? uniq(src.interests.filter((x) => INTERESTS.includes(x))).slice(0, 5) : [];
   d.onboarding.state = pick(o.state, CHOICES.onboarding.state, "not_started");
   d.onboarding.goals = Array.isArray(o.goals) ? uniq(o.goals.filter((x) => GOALS.includes(x))).slice(0, 4) : [];
+  d.onboarding.dismissed = Array.isArray(o.dismissed)
+    ? uniq(o.dismissed.filter((x) => typeof x === "string" && FEATURE_ID.test(x))).slice(0, MAX_DISMISSED)
+    : [];
   return d;
 }
 

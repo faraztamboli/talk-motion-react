@@ -9,6 +9,8 @@ import { getProgress, getSets, resetProgress } from "./api";
 import { buildSession, dueCount, playableWords, setStats } from "./schedule";
 import PracticeSession from "./PracticeSession";
 import "./learn.css";
+import RelatedActions from "../destinations/RelatedActions";
+import Suggestion from "../destinations/Suggestion";
 
 /** /learn: first signs for hearing families of Deaf children, a few minutes a day. */
 export default function LearnPage() {
@@ -17,6 +19,8 @@ export default function LearnPage() {
   const [progress, setProgress] = useState([]);
   const [error, setError] = useState(null);
   const [session, setSession] = useState(null);
+  // A practice session finished on this visit: the moment for the "real videos" tip (WP4-R4).
+  const [practised, setPractised] = useState(false);
 
   const load = useCallback(() => {
     setError(null);
@@ -44,6 +48,7 @@ export default function LearnPage() {
 
   const finish = () => {
     setSession(null);
+    setPractised(true);
     load();
   };
 
@@ -81,6 +86,7 @@ export default function LearnPage() {
 
       {data && (
         <>
+          {practised && <Suggestion id="watch-signed-videos" />}
           <Card className="learn-today">
             <Space direction="vertical" style={{ width: "100%" }}>
               <Typography.Title level={4} style={{ margin: 0 }}>
@@ -169,6 +175,7 @@ export default function LearnPage() {
           )}
         </>
       )}
+      <RelatedActions screen="learn" />
     </div>
   );
 }

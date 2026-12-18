@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import FlagRoute from "./FlagRoute";
-import ModelLink from "./ModelLink";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 
 function app() {
@@ -70,21 +69,5 @@ describe("FlagRoute", () => {
       },
     });
     expect(screen.getByText("login page")).toBeInTheDocument();
-  });
-});
-
-describe("ModelLink", () => {
-  it("is plain text for models while they are hidden", () => {
-    renderWithProviders(<ModelLink isModel to="/models/5">Fruit signs</ModelLink>, {
-      preloadedState: { flags: flagsState({ legacy_models_visible: false }) },
-    });
-    expect(screen.getByText("Fruit signs").closest("a")).toBeNull();
-  });
-
-  it("stays a link for other content", () => {
-    renderWithProviders(<ModelLink isModel={false} to="/video-subtitles/library/9">Lesson 1</ModelLink>, {
-      preloadedState: { flags: flagsState({ legacy_models_visible: false }) },
-    });
-    expect(screen.getByText("Lesson 1").closest("a")).toHaveAttribute("href", "/video-subtitles/library/9");
   });
 });

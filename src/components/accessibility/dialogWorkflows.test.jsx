@@ -1,8 +1,8 @@
 /**
  * Dialogs in real workflows (WP2 closure, review finding P2-6): the live screens' own dialog
- * components, not a test page. Teacher (make a course or section), model (create a model),
- * creator (new folder for videos), conversation (share the join code, read-only) and student
- * (ask to join a classroom, read-only).
+ * components, not a test page. Teacher (make a course or section), model (create a model) and
+ * conversation (share the join code, read-only). The old folder and ask-to-join dialogs were
+ * removed with the unrouted pages that used them (WP4-R5).
  *
  * Dialogs that hold typed information keep it: first focus in the first field, a click outside
  * does nothing once something was typed, and Escape or the X asks before discarding. Read-only
@@ -13,13 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NameModal } from "../../features/teach/CoursesPage";
 import ModelFormModal from "../../features/models/ModelFormModal";
-import NewFolder from "../ui/NewFolder";
 import ShareCodeModal from "../../features/conversation/components/ShareCodeModal";
-import RequestClassroomAccess from "../ui/RequestClassroomAccess";
-
-vi.mock("../../hooks/useClassrooms", () => ({
-  default: () => ({ requestClassroomAccessAsStudent: vi.fn(), requestClassroomAccessAsTeacher: vi.fn() }),
-}));
 
 const escape = (el) => fireEvent.keyDown(el, { key: "Escape", keyCode: 27 });
 function clickOutside(baseElement) {
@@ -81,19 +75,6 @@ describe("model: Create a model", () => {
   });
 });
 
-describe("creator: new folder for videos", () => {
-  it("keeps a typed folder name when the person taps outside the dialog", async () => {
-    const { baseElement } = render(<NewFolder saveFolder={vi.fn()} setLoading={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Create new course" }));
-    await waitFor(() => expect(dialogBox()).not.toBeNull());
-    const field = dialogBox().querySelector("input:not([type=file]):not([type=radio])");
-    fireEvent.change(field, { target: { value: "Week 1" } });
-    clickOutside(baseElement);
-    expect(dialogBox()).not.toBeNull();
-    expect(field).toHaveValue("Week 1");
-  });
-});
-
 describe("read-only dialogs keep predictable Escape", () => {
   it("conversation: the join-code dialog closes on Escape", async () => {
     const onClose = vi.fn();
@@ -101,13 +82,5 @@ describe("read-only dialogs keep predictable Escape", () => {
     await screen.findByText("ABC123");
     escape(dialogBox());
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("student: the ask-to-join dialog closes on Escape", async () => {
-    render(<RequestClassroomAccess classroomId={7} role="student" />);
-    fireEvent.click(screen.getByRole("button", { name: "Request access as student" }));
-    await waitFor(() => expect(dialogBox()).not.toBeNull());
-    escape(dialogBox());
-    await waitFor(() => expect(dialogBox()).toBeNull());
   });
 });

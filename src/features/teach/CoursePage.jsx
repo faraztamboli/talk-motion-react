@@ -31,6 +31,7 @@ import CourseLessons, { lessonLink } from "./CourseLessons";
 import useNavState from "../../hooks/useNavState";
 import { useNotices } from "../../components/accessibility/notices";
 import confirmDialog from "../../components/accessibility/confirmDialog";
+import RelatedActions from "../destinations/RelatedActions";
 
 export { lessonLink };
 
@@ -282,6 +283,8 @@ export default function CoursePage() {
           {course.lessons.length > 0 && <CourseLessons lessons={course.lessons} canEdit={canEdit} onTakeOut={takeOut} />}
         </>
       )}
+
+      <RelatedActions screen="course" />
 
       {canEdit && (
         <AddVideosModal

@@ -6,6 +6,7 @@ import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { createConversation } from "../api";
 import "../conversation.css";
+import RelatedActions from "../../destinations/RelatedActions";
 
 const PERSONAL = "personal";
 
@@ -167,6 +168,7 @@ export default function ConversationStart() {
           </Button>
         </Space>
       </Card>
+      <RelatedActions screen="conversation-start" />
     </div>
   );
 }

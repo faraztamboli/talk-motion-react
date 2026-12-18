@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 vi.mock("./MirrorCamera", () => ({ default: () => <div>camera on</div> }));
+// Related links read flags from the store; they have their own test (destinations/related.test.jsx).
+vi.mock("../destinations/RelatedActions", () => ({ default: () => null }));
+vi.mock("../destinations/Suggestion", () => ({ default: ({ id }) => <p>suggestion {id}</p> }));
 
 const v = (w) => [{ url: `https://video.talk-motion.com/video/${w}.mp4`, concept: w }];
 const SETS = [
@@ -68,6 +71,7 @@ describe("LearnPage", () => {
       </MemoryRouter>
     );
     expect(await screen.findByText("Mealtime")).toBeTruthy();
+    expect(screen.queryByText("suggestion watch-signed-videos")).toBeNull();
     expect(screen.getByText(/More signs in this set when their videos are ready/)).toBeTruthy();
     expect(screen.getByText(/does not grade your signing/)).toBeTruthy();
 
@@ -86,6 +90,10 @@ describe("LearnPage", () => {
     await waitFor(() => expect(api.recordPractice).toHaveBeenCalledWith("more", "again"));
     fireEvent.click(await screen.findByRole("button", { name: /I've got it/ }));
     expect(await screen.findByText("Practice done")).toBeTruthy();
+    // The "real videos" tip comes only after a finished session (WP4-R4), never on arrival.
+    expect(screen.queryByText("suggestion watch-signed-videos")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to my signs" }));
+    expect(await screen.findByText("suggestion watch-signed-videos")).toBeTruthy();
   });
 
   it("says so when the dictionary is down", async () => {
