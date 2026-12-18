@@ -352,6 +352,19 @@ export const FEATURES = [
     ],
   },
   {
+    // Deaf-first WP5-5: the onboarding answers, editable later (TM-ONB-001).
+    id: "home-setup",
+    name: "Home and starting a conversation",
+    description: "What Home shows, how the other person's words appear and what a conversation starts with.",
+    route: "/me/start",
+    destination: "me",
+    icon: "home",
+    kind: "feature",
+    flag: "destinations",
+    synonyms: ["home", "start", "onboarding", "questions", "goals", "interests", "setup", "set up"],
+    intents: ["change what home shows", "change how a conversation starts", "answer the questions again"],
+  },
+  {
     // Review finding P3-12: the theme choice (WP2, #69/#76) had no entry, so search could not
     // find it. It is listed only while theme_choice is on, like the switch itself.
     id: "screen-colours",

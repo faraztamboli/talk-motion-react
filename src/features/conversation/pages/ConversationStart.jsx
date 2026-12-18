@@ -4,18 +4,16 @@ import { HistoryOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { createConversation } from "../api";
+import { PERSONAL, chosenLocationValue, isPrivate, startConversation, venueLocations } from "../setup";
 import "../conversation.css";
 import RelatedActions from "../../destinations/RelatedActions";
-
-const PERSONAL = "personal";
 
 /** /conversation: start a conversation on this phone, or one a second phone can join. */
 export default function ConversationStart() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
-  const locations = useMemo(() => (orgs || []).filter((o) => o.kind === "venue"), [orgs]);
+  const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [role, setRole] = useState("primary");
   const [mode, setMode] = useState("same_device");
   const [plainLanguage, setPlainLanguage] = useState(false);
@@ -25,29 +23,16 @@ export default function ConversationStart() {
   const [error, setError] = useState(null);
 
   // Staff at one location start conversations for it unless they choose otherwise.
-  const locationValue = location ?? (locations.length ? locations[0].id : PERSONAL);
-  const chosenLocation = locations.find((l) => l.id === locationValue);
-  const privateMode = Boolean(chosenLocation) && chosenLocation.private_mode !== false;
+  const locationValue = chosenLocationValue(location, locations);
+  const privateMode = isPrivate(locationValue, locations);
 
   const start = async () => {
     setBusy(true);
     setError(null);
-    const settings = privateMode ? {} : { plain_language: plainLanguage };
-    if (mode === "same_device" && partnerLabel.trim()) settings.partner_label = partnerLabel.trim();
     try {
-      const conversation = await createConversation({
-        mode,
-        owner_role: role,
-        // No asr_provider: the server picks its default (self-hosted Kyutai when deployed,
-        // otherwise the browser's own recognition). The screen adapts after hello.ack.
-        settings,
-        ...(locationValue !== PERSONAL ? { location_id: locationValue } : {}),
-      });
-      navigate(`/conversation/${conversation.id}`, {
-        state: conversation.join_code
-          ? { joinCode: conversation.join_code, expiresAt: conversation.join_code_expires_at }
-          : null,
-      });
+      // Also remembered as this device's last setup, for Home's one-tap start.
+      const next = await startConversation({ role, mode, plainLanguage, partnerLabel, location: locationValue }, { locations });
+      navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err.message);
       setBusy(false);
