@@ -15,6 +15,7 @@ import useConversationSocket from "../hooks/useConversationSocket";
 import useBrowserASR from "../hooks/useBrowserASR";
 import useMicStream, { micStreamSupported } from "../hooks/useMicStream";
 import useTTSPlayer from "../hooks/useTTSPlayer";
+import { hasWords, useSelfSpeechGuard } from "../audioGuard";
 import useVoices from "../hooks/useVoices";
 import { useFlag } from "../../../hooks/useFlag";
 import usePreferences, { setPreference } from "../../preferences/store";
@@ -282,18 +283,28 @@ export default function ConversationView({
     };
   }, [streaming]);
 
+  // While this device is saying something, it must not hear itself as the other person
+  // (AUDIO-INV-04): recognition pauses here until shortly after the speech ends.
+  const selfMuted = useSelfSpeechGuard(conv.speaking);
+  const selfMutedRef = useRef(selfMuted);
+  selfMutedRef.current = selfMuted;
+
   const mic = useMicStream({
     enabled: wantMic,
     onFrame: (frame) => {
-      if (audioReady) sendBinary(frame);
+      if (audioReady && !selfMutedRef.current) sendBinary(frame);
     },
   });
 
   const asr = useBrowserASR({
-    enabled: listen && !conv.ended && !serverAsr && !isPrivate,
+    enabled: listen && !conv.ended && !serverAsr && !isPrivate && !selfMuted,
     lang,
-    onPartial: (text) => send("caption.external", { text, is_final: false, partial_id: partialIdRef.current }),
+    onPartial: (text) => {
+      if (!selfMutedRef.current) send("caption.external", { text, is_final: false, partial_id: partialIdRef.current });
+    },
     onFinal: (text, confidence) => {
+      // Nothing with no words in it becomes a sentence (AUDIO-INV-02).
+      if (selfMutedRef.current || !hasWords(text)) return;
       send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current });
       partialIdRef.current = newId();
     },
@@ -657,7 +668,7 @@ export default function ConversationView({
         speaking={conv.speaking}
         talkingNames={talkingNames}
         typingNames={typingNames}
-        listening={serverAsr ? mic.active : asr.listening}
+        listening={!selfMuted && (serverAsr ? mic.active : asr.listening)}
       />
 
       {!isStudent && (
@@ -671,10 +682,12 @@ export default function ConversationView({
               unCheckedChildren={<AudioMutedOutlined />}
               aria-label={t("conversation.listen", "Listen to speech")}
             />
-            <Typography.Text strong>
-              {listen
-                ? t("conversation.listeningOn", "Listening to speech on this device")
-                : t("conversation.listen", "Listen to speech")}
+            <Typography.Text strong role="status">
+              {!listen
+                ? t("conversation.listen", "Listen to speech")
+                : selfMuted
+                  ? t("conversation.listeningPausedSelf", "Listening paused while this device speaks")
+                  : t("conversation.listeningOn", "Listening to speech on this device")}
             </Typography.Text>
             {serverAsr && mic.active && (
               <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
