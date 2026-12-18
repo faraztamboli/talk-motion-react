@@ -17,7 +17,7 @@ import "./home.css";
  * translator does. `start`: begins a conversation with the saved setup instead of opening a page.
  */
 export const QUICK_WAYS = [
-  { key: "live-captions", feature: "conversation", start: "captions", label: "Live captions", hint: "See what the other person says as text, right away.", icon: "message", color: "#1677ff" },
+  { key: "live-captions", feature: "conversation", start: "captions", label: "Live captions", hint: "See what the other person says as text. You start the microphone.", icon: "message", color: "#1677ff" },
   { key: "type-to-speak", feature: "speaking-for-me", label: "Type to speak", hint: "Type or tap a saved phrase, and the phone says it out loud.", icon: "sound", color: "#08979c" },
   { key: "sign-recognition", feature: "translate", label: "Sign recognition", hint: "Sign to the camera; the signs it knows become text and speech.", icon: "translate", color: "#531dab" },
   { key: "understand-document", feature: "explain", label: "Understand a document", hint: "Take a photo of a letter or form and read it in plain English.", icon: "document", color: "#d46b08" },

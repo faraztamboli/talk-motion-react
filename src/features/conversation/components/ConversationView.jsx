@@ -115,8 +115,9 @@ function speechLang(spoken) {
  * @param {boolean} guest
  * @param {{joinCode?: string, expiresAt?: string}} initialShare  show the code right away
  * @param {"captions"|"type"|"phrases"|"signs"|null} startWith  what to open with, from Home's
- *   one-tap start (WP5-5): captions start listening, phrases open the phrase board, signs open
- *   the sign tray where signing is available. Each can be turned off as usual.
+ *   one-tap start (WP5-5): captions open ready to listen, with a large "Start listening" button
+ *   that has focus (the microphone starts only from the person's own tap: R-2, D-27), phrases
+ *   open the phrase board, signs open the sign tray where signing is available.
  */
 export default function ConversationView({
   conversationId,
@@ -128,7 +129,10 @@ export default function ConversationView({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const conv = useSelector((state) => state.conversationV2);
-  const [listen, setListen] = useState(startWith === "captions");
+  // Never on by itself (R-2, D-27): not even when the person chose to start with captions.
+  const [listen, setListen] = useState(false);
+  const [readyToListen, setReadyToListen] = useState(startWith === "captions");
+  const startListeningRef = useRef(null);
   // Caption size and how their words show: the preferences document with the preferences flag
   // (kept in the account, the same on every device), otherwise this device's older keys.
   const prefsOn = useFlag("preferences");
@@ -298,6 +302,19 @@ export default function ConversationView({
       partialIdRef.current = newId();
     },
   });
+
+  // Opened ready to listen: the one button that starts the microphone has focus (R-2). Once,
+  // when the conversation opens.
+  useEffect(() => {
+    if (readyToListen) startListeningRef.current?.focus();
+  }, []);
+
+  // A refused microphone is not "listening": the switch goes off and the reason stays on screen
+  // (R-2). Turning it on again asks the browser again.
+  const micDenied = (serverAsr ? mic.error : asr.error) === "mic_denied";
+  useEffect(() => {
+    if (micDenied) setListen(false);
+  }, [micDenied]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
   const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
@@ -659,6 +676,26 @@ export default function ConversationView({
         typingNames={typingNames}
         listening={serverAsr ? mic.active : asr.listening}
       />
+
+      {!isStudent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
+        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
+          <Typography.Text id="conv-ready-to-listen-text">
+            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
+          </Typography.Text>
+          <Button
+            ref={startListeningRef}
+            type="primary"
+            size="large"
+            icon={<AudioOutlined aria-hidden />}
+            onClick={() => {
+              setReadyToListen(false);
+              setListen(true);
+            }}
+          >
+            {t("conversation.startListening", "Start listening")}
+          </Button>
+        </div>
+      )}
 
       {!isStudent && (
       <div className="conv-tray-row">

@@ -519,3 +519,17 @@
   border-left-color: var(--tm-status-success-fg);
   background: var(--tm-status-success-bg);
 }
+
+/* Opened from Home with captions (R-2): ready, but the microphone waits for this tap. */
+.conv-ready-to-listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-border, #d9d9d9);
+  border-radius: 8px;
+}
+.conv-ready-to-listen .ant-btn {
+  min-height: 44px;
+}

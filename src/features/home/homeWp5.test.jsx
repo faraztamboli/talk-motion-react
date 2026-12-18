@@ -93,7 +93,9 @@ describe("one-tap start (WP5-5, TM-HOME-004)", () => {
   it("with nothing saved: this phone, the person reading, starting with captions", async () => {
     api.createConversation.mockResolvedValue({ id: "c1" });
     renderHome();
-    expect(screen.getByText("Uses this phone, shared; you read and type; starts with listening.")).toBeTruthy();
+    // Never promises listening: the microphone waits for the person's tap (R-2).
+    expect(screen.getByText("Uses this phone, shared; you read and type; starts with captions.")).toBeTruthy();
+    expect(screen.queryByText(/listening/i)).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Start a conversation" }));
     });
