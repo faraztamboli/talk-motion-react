@@ -189,7 +189,7 @@ describe("Forgotten password", () => {
     type("Your email or username", "dana");
     fireEvent.click(screen.getByRole("button", { name: "Send me the link" }));
     expect(await screen.findByText("We couldn't send the email right now.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "contact us" })).toHaveAttribute("href", "/contact-us");
+    expect(screen.getByRole("link", { name: "contact us" })).toHaveAttribute("href", "/contact-us?topic=login&from=/forgetpassword");
   });
 
   it("explains a reset link with no code", () => {

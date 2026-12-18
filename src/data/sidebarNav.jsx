@@ -8,6 +8,7 @@ import {
   HistoryOutlined,
   HomeOutlined,
   LineChartOutlined,
+  QuestionCircleOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   ShopOutlined,
@@ -76,6 +77,9 @@ const items = [
     item("Locations", "/locations", <ShopOutlined />, "has_locations"),
     item("Site analytics", "/admin/analytics", <LineChartOutlined />, "platform_admin"),
   ]),
+
+  // Always last and always shown, signed in or not: the way to reach a person.
+  item("Get help", "/contact-us", <QuestionCircleOutlined />),
 ];
 
 function visible(entry, flags) {
