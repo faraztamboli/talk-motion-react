@@ -13,14 +13,31 @@
  * Deterministic rules only. No recognition-quality threshold is set: confidence limits wait for
  * a measured evaluation (assurance Workstream E), so that soft, accented or Deaf speakers' speech
  * is never filtered by a guessed number (AUDIO-INV-07).
+ *
+ * Fail closed: a check that cannot run, a missing score once a limit is set, or speech that should
+ * have been assessed and was not, is uncertain, never accepted (AUDIO-INV-03). Every reason is
+ * about the audio or the text, never about who someone is or how they hear (AUDIO-INV-06).
  */
 
-export const POLICY_VERSION = "aud4-1";
+export const POLICY_VERSION = "aud4-2";
 export const ACCEPTED = "accepted";
 export const UNCERTAIN = "uncertain";
 export const REJECTED = "rejected";
 
 export const ECHO_WINDOW_MS = 30000;
+
+/** The closed set of reasons, the same as the API's transcript_acceptance.REASONS. */
+export const REASONS = Object.freeze([
+  "no_words", "sound_label_only", "sound_label", "vocal_sound_only", "matches_own_speech", "low_confidence",
+  "no_speech_likely", "channel_inactive", "duplicate", "confidence_missing", "no_speech_score_missing",
+  "check_failed",
+]);
+/** Speech that reached the screen without an outcome, while one was required. */
+export const CHECK_UNAVAILABLE = "check_unavailable";
+
+function score(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
 
 const SOUND_LABEL = /\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫]+/gu;
 const TOKEN = /[\p{L}\p{N}_']+/gu;
@@ -59,11 +76,16 @@ function containsRun(longer, shorter) {
 
 /**
  * @param {string} text  one final transcript
- * @param {{recentSpeech?: string[][], channelActive?: boolean}} options  recentSpeech: token lists of
- *   what TalkMotion said aloud in the last ECHO_WINDOW_MS
+ * @param {object} options
+ *   recentSpeech: token lists of what TalkMotion said aloud in the last ECHO_WINDOW_MS;
+ *   min_confidence / max_no_speech_prob: measured limits (none is set yet);
+ *   confidence / no_speech_prob: what the recogniser gave, if anything
  * @returns {{outcome: string, reasons: string[]}}
  */
-export function assessTranscript(text, { recentSpeech = [], channelActive = true } = {}) {
+export function assessTranscript(
+  text,
+  { recentSpeech = [], channelActive = true, confidence, min_confidence: minConfidence, no_speech_prob: noSpeech, max_no_speech_prob: maxNoSpeech } = {}
+) {
   if (!channelActive) return { outcome: REJECTED, reasons: ["channel_inactive"] };
   const value = String(text || "");
   const labels = value.match(SOUND_LABEL) || [];
@@ -78,22 +100,64 @@ export function assessTranscript(text, { recentSpeech = [], channelActive = true
   if (words.length && recentSpeech.some((said) => containsRun(said, words) || (said.length >= 2 && containsRun(words, said)))) {
     reasons.push("matches_own_speech");
   }
+  // A measured limit, once set, is never bypassed by a missing or unusable value.
+  if (minConfidence != null) {
+    const value = score(confidence);
+    if (value == null) reasons.push("confidence_missing");
+    else if (value < minConfidence) reasons.push("low_confidence");
+  }
+  if (maxNoSpeech != null) {
+    const value = score(noSpeech);
+    if (value == null) reasons.push("no_speech_score_missing");
+    else if (value > maxNoSpeech) reasons.push("no_speech_likely");
+  }
   return { outcome: reasons.length ? UNCERTAIN : ACCEPTED, reasons };
 }
 
-/** Is a conversation caption accepted speech (or not speech-assessed at all)? */
-export function isAccepted(utterance) {
-  const outcome = utterance?.acceptance?.outcome;
-  return !outcome || outcome === ACCEPTED;
+/** assessTranscript, failing closed: if the check itself fails, the words are uncertain. */
+export function assessSafely(text, options) {
+  try {
+    return assessTranscript(text, options);
+  } catch {
+    return { outcome: UNCERTAIN, reasons: ["check_failed"] };
+  }
 }
 
-/** Is a conversation caption speech the API marked unclear? */
-export function isUncertain(utterance) {
-  return utterance?.acceptance?.outcome === UNCERTAIN;
+/**
+ * The outcome of a conversation caption. Typed text is not speech-assessed. With `required`
+ * (audio_intent on), speech without an outcome or with an unknown one counts as uncertain: an
+ * old server, a lost field or an error never lets words be signed or answered on their own.
+ */
+export function captionOutcome(utterance, { required = false } = {}) {
+  const outcome = utterance?.acceptance?.outcome;
+  if (!required || utterance?.source !== "speech") return outcome || ACCEPTED;
+  return [ACCEPTED, UNCERTAIN, REJECTED].includes(outcome) ? outcome : UNCERTAIN;
+}
+
+/** Is a conversation caption accepted speech (or not speech-assessed at all)? */
+export function isAccepted(utterance, options) {
+  return captionOutcome(utterance, options) === ACCEPTED;
+}
+
+/** Is a conversation caption speech marked unclear, or speech that should have been assessed? */
+export function isUncertain(utterance, options) {
+  return captionOutcome(utterance, options) === UNCERTAIN;
+}
+
+/** The reasons to show for an unclear caption. */
+export function uncertainReasons(utterance) {
+  const reasons = utterance?.acceptance?.reasons;
+  return Array.isArray(reasons) && reasons.length ? reasons : [CHECK_UNAVAILABLE];
 }
 
 /** One plain sentence for why a caption was marked unclear. */
 export function uncertainWhy(reasons = [], t = (key, fallback) => fallback) {
+  if (reasons.includes("check_failed") || reasons.includes(CHECK_UNAVAILABLE)) {
+    return t("audio.whyCheckFailed", "The check on these words could not run.");
+  }
+  if (reasons.includes("confidence_missing") || reasons.includes("no_speech_score_missing")) {
+    return t("audio.whyNoScore", "The speech recognition did not say how sure it was.");
+  }
   if (reasons.includes("matches_own_speech")) {
     return t("audio.whyOwnSpeech", "These may be this device's own spoken words, heard by the microphone.");
   }

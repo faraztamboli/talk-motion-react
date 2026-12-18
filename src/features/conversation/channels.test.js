@@ -39,12 +39,17 @@ describe("communication channels (AUD-3)", () => {
     expect(serverListeningState({ state: "listening", reason: null })).toEqual({ state: "listening" });
   });
 
+  it("D-27: a device that never chose listens turn by turn", () => {
+    expect(DEFAULT_LISTEN_MODE).toBe("turns");
+    expect(readListenMode()).toBe("turns");
+  });
+
   it("remembers the mode on this device, and only known modes", () => {
     expect(readListenMode()).toBe(DEFAULT_LISTEN_MODE);
-    saveListenMode("turns");
-    expect(readListenMode()).toBe("turns");
+    saveListenMode("together");
+    expect(readListenMode()).toBe("together");
     saveListenMode("deaf");
-    expect(readListenMode()).toBe("turns");
+    expect(readListenMode()).toBe("together");
     localStorage.setItem(LISTEN_MODE_KEY, "nonsense");
     expect(readListenMode()).toBe(DEFAULT_LISTEN_MODE);
   });

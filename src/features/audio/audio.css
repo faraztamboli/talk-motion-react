@@ -26,3 +26,14 @@
 .tm-unclear__edit .ant-input {
   flex: 1 1 14rem;
 }
+
+/* "Heard" and "Your correction": words labelled by where they came from (AUDIO-INV-08). */
+.tm-heard-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: var(--tm-font-13);
+  font-weight: 600;
+}

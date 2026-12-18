@@ -4,7 +4,8 @@ import { AudioOutlined, EditOutlined, QuestionCircleOutlined } from "@ant-design
 import { useTranslation } from "react-i18next";
 import SignWord from "./SignWord";
 import { normaliseWord } from "../dictionaryApi";
-import { isUncertain, uncertainWhy } from "../../audio/acceptance";
+import { isUncertain, uncertainReasons, uncertainWhy } from "../../audio/acceptance";
+import "../../audio/audio.css";
 
 /** Splits a final caption into words; each word with letters becomes a button. */
 export function TappableText({ text }) {
@@ -40,10 +41,15 @@ function speakerName(participants, pid, meId, t, device, spoken) {
 /**
  * Speech the API marked unclear (AUD-4): the words heard stay visible, marked "Speech unclear",
  * and nothing is signed or answered automatically. The person reading can sign it anyway,
- * correct it first (the heard words stay shown), or ask the speaker to say it again.
+ * correct it first (the heard words stay shown), ask the speaker to say it again, or dismiss it.
+ *
+ * Only the newest unclear line shows its buttons; older ones are one line with "Review", so a
+ * run of coughs or "hmm"s never pushes the conversation off the screen. What was heard, what the
+ * reader corrected it to and what is signed are labelled apart; corrections stay on this device.
  */
-function UncertainNote({ u, theirs, review }) {
+function UncertainNote({ u, theirs, review, latest }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(u.text);
   const inputRef = useRef(null);
@@ -62,7 +68,16 @@ function UncertainNote({ u, theirs, review }) {
     setEditing(false);
   };
   const decision = review.decisions?.[u.id];
-  const why = uncertainWhy(u.acceptance?.reasons, t);
+  const why = uncertainWhy(uncertainReasons(u), t);
+  const undoRef = useRef(null);
+  const reviewRef = useRef(null);
+  const focusNextRef = useRef(null);
+  useEffect(() => {
+    const target = focusNextRef.current;
+    focusNextRef.current = null;
+    if (target === "undo") undoRef.current?.focus();
+    else if (target === "correct") correctRef.current?.focus();
+  });
   const save = (event) => {
     event.preventDefault();
     const text = draft.trim();
@@ -70,19 +85,54 @@ function UncertainNote({ u, theirs, review }) {
     review.onCorrect(u, text);
     stopEditing();
   };
+  if (decision?.how === "dismissed") {
+    return (
+      <div className="conv-unclear conv-unclear--short">
+        <p className="conv-unclear__label">
+          <QuestionCircleOutlined aria-hidden /> {t("audio.dismissed", "Unclear speech dismissed. Not signed.")}{" "}
+          <Button
+            type="link"
+            size="small"
+            ref={undoRef}
+            onClick={() => {
+              focusNextRef.current = "correct";
+              setExpanded(true);
+              review.onUndo(u);
+            }}
+          >
+            {t("audio.undo", "Undo")}
+          </Button>
+        </p>
+      </div>
+    );
+  }
+  const open = theirs && (latest || expanded || editing);
   return (
-    <div className="conv-unclear">
+    <div className={`conv-unclear${open ? "" : " conv-unclear--short"}`}>
       <p className="conv-unclear__label">
-        <QuestionCircleOutlined aria-hidden /> <strong>{t("audio.unclear", "Speech unclear")}.</strong> {why}{" "}
-        {!decision && t("audio.notAutomatic", "Not signed or answered automatically.")}
+        <QuestionCircleOutlined aria-hidden /> <strong>{t("audio.unclear", "Speech unclear")}.</strong>{" "}
+        {!decision && t("audio.notSigned", "Not signed or answered automatically.")}{" "}
+        {open && <span className="conv-unclear__why">{why}</span>}
+        {theirs && !open && (
+          <Button type="link" size="small" ref={reviewRef} onClick={() => setExpanded(true)}>
+            {t("audio.review", "Review")}
+          </Button>
+        )}
       </p>
-      {decision?.how === "confirmed" && <p className="conv-unclear__decision">{t("audio.youSigned", "You chose to sign this.")}</p>}
+      {decision?.how === "confirmed" && (
+        <p className="conv-unclear__decision">{t("audio.youSigned", "You chose to sign the words as heard.")}</p>
+      )}
       {decision?.how === "corrected" && (
         <p className="conv-unclear__decision">
-          {t("audio.youCorrected", "You corrected this to:")} “{decision.text}”
+          <span className="tm-heard-tag">{t("audio.yourCorrection", "Your correction")}</span> “{decision.text}”{" "}
+          <span className="conv-unclear__where">
+            {review.canSign
+              ? t("audio.correctionSigned", "Signed instead of the words heard. Kept on this device only.")
+              : t("audio.correctionKept", "Kept on this device only.")}
+          </span>
         </p>
       )}
-      {theirs && editing && (
+      {open && editing && (
         <form className="conv-unclear__edit" onSubmit={save}>
           <Input
             value={draft}
@@ -99,7 +149,7 @@ function UncertainNote({ u, theirs, review }) {
           </Button>
         </form>
       )}
-      {theirs && !editing && (
+      {open && !editing && (
         <Space wrap size="small" className="conv-unclear__actions">
           {review.canSign && !decision && (
             <Button size="small" onClick={() => review.onSign(u)}>
@@ -112,6 +162,18 @@ function UncertainNote({ u, theirs, review }) {
           {review.canReply && (
             <Button size="small" onClick={() => review.onAskRepeat(u)}>
               {t("audio.askRepeat", "Ask them to repeat")}
+            </Button>
+          )}
+          {!decision && review.onDismiss && (
+            <Button
+              size="small"
+              onClick={() => {
+                focusNextRef.current = "undo";
+                setExpanded(false);
+                review.onDismiss(u);
+              }}
+            >
+              {t("audio.dismiss", "Dismiss")}
             </Button>
           )}
         </Space>
@@ -146,6 +208,9 @@ export default function CaptionStream({
   }, [utterances.length, partials]);
 
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
+  // With audio_intent, speech without an outcome counts as unclear (fail closed).
+  const unclearOf = (u) => Boolean(review?.enabled) && u.source === "speech" && isUncertain(u, { required: true });
+  const latestUnclearId = review?.enabled ? [...utterances].reverse().find(unclearOf)?.id : undefined;
 
   return (
     <div className="conv-captions">
@@ -161,7 +226,7 @@ export default function CaptionStream({
         {utterances.map((u) => {
           const spoken = u.source === "speech";
           const mine = u.participant_id === meId && !fromOtherPerson(device, spoken);
-          const unclear = Boolean(review?.enabled) && spoken && isUncertain(u);
+          const unclear = unclearOf(u);
           return (
             <div key={u.id} className={`conv-caption${mine ? " conv-mine" : ""}${unclear ? " conv-uncertain" : ""}`}>
               <div className="conv-speaker">
@@ -171,8 +236,9 @@ export default function CaptionStream({
                   {spoken ? t("conversation.said", "said") : t("conversation.wrote", "wrote")}
                 </span>
               </div>
+              {unclear && <span className="tm-heard-tag conv-unclear__heard">{t("audio.heard", "Heard")}</span>}
               <div className="conv-text">{tapWords ? <TappableText text={u.text} /> : u.text}</div>
-              {unclear && <UncertainNote u={u} theirs={!mine} review={review} />}
+              {unclear && <UncertainNote u={u} theirs={!mine} review={review} latest={u.id === latestUnclearId} />}
               {showPlain && u.plain_text && (
                 <div className="conv-plain">
                   <strong>{t("conversation.plain", "Plain language")}:</strong> {u.plain_text}

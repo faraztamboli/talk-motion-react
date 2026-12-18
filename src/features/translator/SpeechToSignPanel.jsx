@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 import { hasRpc, rpc, rpcErrorMessage, sessionToken } from "../../api/rpc";
 import { useFlag } from "../../hooks/useFlag";
-import { ECHO_WINDOW_MS, REJECTED, UNCERTAIN, assessTranscript, tokens, traceGloss } from "../audio/acceptance";
+import { ECHO_WINDOW_MS, REJECTED, UNCERTAIN, assessSafely, tokens, traceGloss } from "../audio/acceptance";
 import SoundNotice from "../audio/SoundNotice";
 import UnclearReview from "../audio/UnclearReview";
 import useSpeechInput from "./useSpeechInput";
@@ -184,9 +184,15 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
       const gloss = await (async () => {
         setTranslating((n) => n + 1);
         try {
-          const written = await toGloss(text);
-          // With audio_intent, the model's gloss is used only if every word in it was heard.
-          return how ? traceGloss(written, text).gloss : written;
+          if (!how) return await toGloss(text);
+          // With audio_intent, the model's gloss is used only if every word in it was heard. If
+          // the language layer or the check fails, the words themselves are signed as they are:
+          // an error never adds a word nobody said.
+          try {
+            return traceGloss(await toGloss(text), text).gloss;
+          } catch {
+            return tokens(text);
+          }
         } finally {
           setTranslating((n) => Math.max(0, n - 1));
         }
@@ -215,7 +221,8 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
       const recentSpeech = entriesRef.current
         .filter((e) => e.source === "sign" && now - e.time < ECHO_WINDOW_MS)
         .map((e) => tokens(e.text));
-      const verdict = assessTranscript(text, { recentSpeech });
+      // A check that cannot run withholds (fail closed): assessSafely says "uncertain".
+      const verdict = assessSafely(text, { recentSpeech });
       if (verdict.outcome === REJECTED) {
         // Not words: nothing is signed or written down (AUDIO-INV-02).
         setSoundEvent((e) => ({ seq: (e?.seq || 0) + 1 }));

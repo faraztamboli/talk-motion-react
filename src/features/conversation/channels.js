@@ -4,19 +4,24 @@
  * How this device listens is the person's choice, made once and kept on the device. It is never
  * inferred from who they are or how they hear:
  *
+ * - turns         turn by turn, the default (D-27): pause listening while this person signs to
+ *                 the camera, resume when the sign tray closes (every mode also pauses while
+ *                 this device speaks);
  * - together      listen while signing too (simultaneous signing and speaking allowed);
- * - turns         pause listening while this person signs, resume when the sign tray closes;
  * - signing_only  this device does not listen at all, unless the person turns listening on
  *                 for this conversation ("Listen anyway").
+ *
+ * A saved choice always wins over the default. Changing the mode never turns a microphone on.
+ * The microphone starts only from the person's own tap (D-27).
  *
  * micState() is the single answer to "is this microphone recognising speech right now, and if
  * not, why", used for capture, for what the screen says, and for what the server is told
  * (AUDIO-INV-01, AUDIO-INV-05).
  */
 
-export const LISTEN_MODES = ["together", "turns", "signing_only"];
+export const LISTEN_MODES = ["turns", "together", "signing_only"];
 export const LISTEN_MODE_KEY = "tm_conv_listen_mode";
-export const DEFAULT_LISTEN_MODE = "together";
+export const DEFAULT_LISTEN_MODE = "turns";
 
 export function readListenMode() {
   try {
