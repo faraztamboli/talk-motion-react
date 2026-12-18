@@ -8,6 +8,7 @@ import { fetchSharedPoses } from "../../translator/avatarPoses";
 import { toGloss } from "../../translator/SpeechToSignPanel";
 import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "../../translator/avatar/signSets";
 import { loadPoseBook } from "../../videoSubtitles/viewer/avatarPoseBook";
+import { traceGloss } from "../../audio/acceptance";
 import "../../translator/translator.css";
 
 /** When the avatar falls this many sentences behind, the oldest waiting ones are skipped. */
@@ -17,8 +18,9 @@ export const MAX_WAITING = 2;
  * Turns one sentence into avatar movements: English -> sign order (the server's englishToGloss,
  * or the words as they are), then the avatar's own signs (fingerspelling words it has no sign for).
  */
-export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fetchSharedPoses } = {}) {
-  const words = await gloss(text);
+export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fetchSharedPoses, traced = false } = {}) {
+  // traced (audio_intent): the model's gloss is used only if every word in it was heard.
+  const words = traced ? traceGloss(await gloss(text), text).gloss : await gloss(text);
   if (isExperimentalSet(signSet)) await prepareSignSet(signSet, words);
   const items = [];
   await poses(words, (found) => items.push(...applySignSet(found, signSet)));
@@ -31,6 +33,10 @@ export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fe
  * signer.
  *
  * sentences: [{ id, text }] the other person's finished sentences, oldest first.
+ *   With the audio_intent flag (AUD-4) each also has `how`: "heard" (speech accepted as words),
+ *   "confirmed" (marked unclear, the reader chose to sign it) or "corrected" (signed as the reader
+ *   corrected it), and `key`, so a corrected sentence is signed again. The avatar then says which
+ *   words it is signing and where they came from (AUDIO-INV-08).
  */
 export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
   const { t } = useTranslation();
@@ -40,7 +46,9 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
   signSetRef.current = signSet;
   // Sentences already there when the avatar was turned on are not signed.
   const seenRef = useRef(null);
-  if (seenRef.current === null) seenRef.current = new Set(sentences.map((s) => s.id));
+  const keyOf = (s) => s.key ?? s.id;
+  if (seenRef.current === null) seenRef.current = new Set(sentences.map(keyOf));
+  const [nowSigning, setNowSigning] = useState(null);
   const waitingRef = useRef([]);
   const busyRef = useRef(false);
   const lastRef = useRef([]);
@@ -56,9 +64,9 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
   }, []);
 
   useEffect(() => {
-    const fresh = sentences.filter((s) => s.text && !seenRef.current.has(s.id));
+    const fresh = sentences.filter((s) => s.text && !seenRef.current.has(keyOf(s)));
     if (!fresh.length) return;
-    fresh.forEach((s) => seenRef.current.add(s.id));
+    fresh.forEach((s) => seenRef.current.add(keyOf(s)));
     waitingRef.current.push(...fresh);
     if (waitingRef.current.length > MAX_WAITING) waitingRef.current = waitingRef.current.slice(-MAX_WAITING);
     if (busyRef.current) return;
@@ -67,9 +75,10 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
       while (waitingRef.current.length && mountedRef.current) {
         const next = waitingRef.current.shift();
         try {
-          const items = await moves(next.text, signSetRef.current);
+          const items = await moves(next.text, signSetRef.current, next.how ? { traced: true } : undefined);
           if (!mountedRef.current) break;
           setFailed(false);
+          if (next.how) setNowSigning({ text: next.text, how: next.how, id: next.id });
           lastRef.current = items;
           avatar.enqueue(items);
         } catch {
@@ -90,6 +99,16 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
       <p className="conv-avatar-label">
         {t("conversation.avatarLabel", "Avatar signing: computer-made, may contain mistakes.")}
       </p>
+      {nowSigning && (
+        <p className="conv-avatar-source" data-utterance-id={nowSigning.id}>
+          {nowSigning.how === "confirmed"
+            ? t("audio.signingConfirmed", "Signing words marked unclear, because you chose to:")
+            : nowSigning.how === "corrected"
+              ? t("audio.signingCorrected", "Signing your correction:")
+              : t("audio.signingHeard", "Signing what was heard:")}{" "}
+          “{nowSigning.text}”
+        </p>
+      )}
       <AvatarPlayer
         avatar={avatar}
         onReplay={replay}
@@ -107,7 +126,13 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
 }
 
 TheirWordsInSign.propTypes = {
-  sentences: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), text: PropTypes.string }))
-    .isRequired,
+  sentences: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      text: PropTypes.string,
+      how: PropTypes.oneOf(["heard", "confirmed", "corrected"]),
+      key: PropTypes.string,
+    })
+  ).isRequired,
   moves: PropTypes.func,
 };

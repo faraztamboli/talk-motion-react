@@ -12,10 +12,14 @@ import LessonPanel from "./LessonPanel";
 import InterpreterNotice, { INTERPRETER_REQUEST_TEXT } from "./InterpreterNotice";
 import { ConnectionBanner, ParticipantsBar, TurnIndicator } from "./StatusParts";
 import useConversationSocket from "../hooks/useConversationSocket";
-import useBrowserASR from "../hooks/useBrowserASR";
+import useBrowserASR, { browserASRSupported } from "../hooks/useBrowserASR";
 import useMicStream, { micStreamSupported } from "../hooks/useMicStream";
 import useTTSPlayer from "../hooks/useTTSPlayer";
 import { hasWords, useSelfSpeechGuard } from "../audioGuard";
+import { micState, readListenMode, saveListenMode, serverListeningState, micText } from "../channels";
+import { ChannelStrip, ListenAnyway, ListenModePicker } from "./ListeningControls";
+import SoundNotice from "../../audio/SoundNotice";
+import { isAccepted } from "../../audio/acceptance";
 import useVoices from "../hooks/useVoices";
 import { useFlag } from "../../../hooks/useFlag";
 import usePreferences, { setPreference } from "../../preferences/store";
@@ -142,6 +146,11 @@ export default function ConversationView({
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(startWith === "signs");
+  // AUD-3: how this device listens (kept on the device), and "listen anyway" for this
+  // conversation in signing-only mode. AUD-4: what the reader decided about unclear captions.
+  const [listenMode, setListenModeState] = useState(readListenMode);
+  const [listenAnyway, setListenAnyway] = useState(false);
+  const [decisions, setDecisions] = useState({});
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
   const theirWords = prefsOn ? userPrefs.communication.their_words : legacyTheirWords;
   const setTheirWords = (value) => {
@@ -222,7 +231,13 @@ export default function ConversationView({
           setAudioReady(false);
         }
         dispatchEnvelope(dispatch, msg);
-        if (msg.type === "utterance.final" && autoRef.current.enabled && isFromOtherPerson(msg.payload, autoRef.current)) {
+        // Never for speech marked unclear: suggestions would answer words that may not have been said.
+        if (
+          msg.type === "utterance.final" &&
+          autoRef.current.enabled &&
+          isFromOtherPerson(msg.payload, autoRef.current) &&
+          isAccepted(msg.payload)
+        ) {
           clearTimeout(autoTimerRef.current);
           autoTimerRef.current = setTimeout(() => requestSuggestions({ auto: true }), AUTO_SUGGEST_DELAY_MS);
         }
@@ -271,8 +286,36 @@ export default function ConversationView({
   // Server-side recognition (e.g. self-hosted Kyutai): stream the microphone as PCM16 frames.
   // If the server can't recognise speech, fall back to the browser's own recognition.
   const serverAsr = conv.asrServerSide && !serverAsrFailed && micStreamSupported();
-  const wantMic = listen && !conv.ended && serverAsr;
+
+  // While this device is saying something, it must not hear itself as the other person
+  // (AUDIO-INV-04): recognition pauses here until shortly after the speech ends.
+  const selfMuted = useSelfSpeechGuard(conv.speaking);
+  const selfMutedRef = useRef(selfMuted);
+  selfMutedRef.current = selfMuted;
+
+  // AUD-3 (flag audio_intent): one answer to "is this microphone recognising speech, and if not
+  // why", used for capture, for the screen, and for what the server is told.
+  const audioIntent = Boolean(conv.audioIntent);
+  const signAvailableNow = Boolean(signFlag) && !guest && conv.info?.settings?.kind !== "lesson";
+  const captureMic = micState({
+    available: serverAsr || (browserASRSupported() && !isPrivate),
+    wanted: listen,
+    mode: listenMode,
+    listenAnyway,
+    signing: signAvailableNow && signOpen,
+    selfSpeaking: selfMuted,
+    blocked: false,
+    ended: conv.ended,
+  });
+  // A pause for this device's own speech keeps the microphone open and holds back what it hears
+  // (#72); a pause for signing, or off, closes it.
+  const micOpen = audioIntent ? captureMic.state === "listening" || captureMic.reason === "self_speech" : listen;
+  const wantMic = micOpen && !conv.ended && serverAsr;
   const streaming = wantMic && status === "open";
+  // Read by the recogniser callbacks: a late result from a microphone that has been paused or
+  // turned off since is dropped here too, not only by the recogniser hook (AUDIO-INV-06).
+  const micLiveRef = useRef(true);
+  micLiveRef.current = !audioIntent || captureMic.state === "listening";
 
   useEffect(() => {
     if (!streaming) return undefined;
@@ -283,28 +326,32 @@ export default function ConversationView({
     };
   }, [streaming]);
 
-  // While this device is saying something, it must not hear itself as the other person
-  // (AUDIO-INV-04): recognition pauses here until shortly after the speech ends.
-  const selfMuted = useSelfSpeechGuard(conv.speaking);
-  const selfMutedRef = useRef(selfMuted);
-  selfMutedRef.current = selfMuted;
+  // The server is told too, so a result that arrives from a paused or closed microphone is
+  // refused there as well (AUDIO-INV-01), and other phones can show this one's state.
+  const listeningState = serverListeningState(captureMic);
+  useEffect(() => {
+    if (!audioIntent || status !== "open") return;
+    sendRef.current("listening.state", listeningState);
+  }, [audioIntent, status, listeningState.state, listeningState.reason]);
 
   const mic = useMicStream({
     enabled: wantMic,
     onFrame: (frame) => {
-      if (audioReady && !selfMutedRef.current) sendBinary(frame);
+      if (audioReady && !selfMutedRef.current && micLiveRef.current) sendBinary(frame);
     },
   });
 
   const asr = useBrowserASR({
-    enabled: listen && !conv.ended && !serverAsr && !isPrivate && !selfMuted,
+    enabled: micOpen && !conv.ended && !serverAsr && !isPrivate && !selfMuted,
     lang,
     onPartial: (text) => {
-      if (!selfMutedRef.current) send("caption.external", { text, is_final: false, partial_id: partialIdRef.current });
+      if (!selfMutedRef.current && micLiveRef.current) {
+        send("caption.external", { text, is_final: false, partial_id: partialIdRef.current });
+      }
     },
     onFinal: (text, confidence) => {
       // Nothing with no words in it becomes a sentence (AUDIO-INV-02).
-      if (selfMutedRef.current || !hasWords(text)) return;
+      if (selfMutedRef.current || !micLiveRef.current || !hasWords(text)) return;
       send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current });
       partialIdRef.current = newId();
     },
@@ -460,14 +507,21 @@ export default function ConversationView({
     () => Object.values(conv.participants).filter((p) => p.participantId !== meId),
     [conv.participants, meId]
   );
-  // The other person's finished sentences, for the avatar.
-  const theirSentences = useMemo(
-    () =>
-      conv.utterances
-        .filter((u) => isFromOtherPerson(u, { mode: conv.info?.mode, meId }))
-        .map((u) => ({ id: u.id, text: u.text })),
-    [conv.utterances, conv.info?.mode, meId]
-  );
+  // The other person's finished sentences, for the avatar. With audio_intent only speech accepted
+  // as words, or unclear speech the reader chose to sign or corrected (AUDIO-INV-03), each with
+  // where its words came from (AUDIO-INV-08).
+  const theirSentences = useMemo(() => {
+    const theirs = conv.utterances.filter((u) => isFromOtherPerson(u, { mode: conv.info?.mode, meId }));
+    if (!audioIntent) return theirs.map((u) => ({ id: u.id, text: u.text }));
+    return theirs
+      .map((u) => {
+        const decision = decisions[u.id];
+        if (decision) return { id: u.id, text: decision.text, how: decision.how, key: `${u.id}:${decision.how}:${decision.text}` };
+        if (u.source === "speech" && !isAccepted(u)) return null;
+        return { id: u.id, text: u.text, how: "heard" };
+      })
+      .filter(Boolean);
+  }, [conv.utterances, conv.info?.mode, meId, audioIntent, decisions]);
   // A new message from the other person: a brief highlight and a vibration, only for people who
   // chose them (accessibility.visual_alerts / vibration, both off by default). Not for messages
   // already there when the conversation opened.
@@ -479,7 +533,7 @@ export default function ConversationView({
   const liveFromThem = useMemo(() => {
     if (liveId === null) return null;
     const u = conv.utterances.find((x) => x.id === liveId);
-    return u && isFromOtherPerson(u, { mode: conv.info?.mode, meId }) ? liveId : null;
+    return u && isFromOtherPerson(u, { mode: conv.info?.mode, meId }) && isAccepted(u) ? liveId : null;
   }, [liveId, conv.utterances, conv.info?.mode, meId]);
   const alertTimerRef = useRef(null);
   useEffect(() => {
@@ -514,6 +568,37 @@ export default function ConversationView({
     mode: conv.info?.mode,
     meId,
   };
+
+  // What the screen says about this microphone: as captured, plus a browser refusal.
+  const shownMic = audioIntent
+    ? micState({
+        available: serverAsr || (asr.supported && !isPrivate),
+        wanted: listen,
+        mode: listenMode,
+        listenAnyway,
+        signing: signAvailable && signOpen,
+        selfSpeaking: selfMuted,
+        blocked: (serverAsr ? mic.error : asr.error) === "mic_denied",
+        ended: conv.ended,
+      })
+    : null;
+
+  function setListenMode(mode) {
+    saveListenMode(mode);
+    setListenModeState(mode);
+    if (mode === "signing_only") setListenAnyway(false);
+  }
+
+  /** "Ask them to repeat": one tap says a fixed, polite request aloud (the person chose it). */
+  function askToRepeat() {
+    player.unlock();
+    clearTimeout(autoTimerRef.current);
+    send("speak.confirm", {
+      text: t("audio.repeatPhrase", "Sorry, could you say that again?"),
+      modality: "quick_phrase",
+      ...voiceField,
+    });
+  }
 
   if (conv.ended) {
     return (
@@ -656,6 +741,19 @@ export default function ConversationView({
         showPlain={showPlain}
         showGloss={Boolean(settings.gloss_track)}
         tapWords={!guest}
+        review={
+          audioIntent
+            ? {
+                enabled: true,
+                canSign: theirWords === "avatar" && !isTeacher,
+                canReply: !isLesson,
+                decisions,
+                onSign: (u) => setDecisions((d) => ({ ...d, [u.id]: { how: "confirmed", text: u.text } })),
+                onCorrect: (u, text) => setDecisions((d) => ({ ...d, [u.id]: { how: "corrected", text } })),
+                onAskRepeat: askToRepeat,
+              }
+            : null
+        }
         device={{
           role: conv.me?.role,
           isOwner: Boolean(conv.me?.isOwner),
@@ -668,12 +766,62 @@ export default function ConversationView({
         speaking={conv.speaking}
         talkingNames={talkingNames}
         typingNames={typingNames}
-        listening={!selfMuted && (serverAsr ? mic.active : asr.listening)}
+        listening={!selfMuted && (audioIntent ? captureMic.state === "listening" : true) && (serverAsr ? mic.active : asr.listening)}
       />
+      {audioIntent && (
+        <>
+          <SoundNotice
+            event={conv.soundEvent}
+            name={
+              conv.soundEvent && conv.soundEvent.participantId !== meId
+                ? conv.participants[conv.soundEvent.participantId]?.displayName
+                : undefined
+            }
+          />
+          {!isStudent && (
+            <ChannelStrip
+              mic={shownMic}
+              signAvailable={signAvailable}
+              signing={signAvailable && signOpen}
+              speaking={conv.speaking}
+              theirWords={isTeacher ? "captions" : theirWords}
+              others={others.map((p) => ({ participantId: p.participantId, name: p.displayName, entry: conv.listeningStates[p.participantId] }))}
+            />
+          )}
+        </>
+      )}
 
       {!isStudent && (
       <div className="conv-tray-row">
-        {serverAsr || (asr.supported && !isPrivate) ? (
+        {audioIntent && (serverAsr || (asr.supported && !isPrivate)) ? (
+          <Space align="center" wrap>
+            {listenMode === "signing_only" && !listenAnyway ? (
+              <ListenAnyway
+                onListen={() => {
+                  setListenAnyway(true);
+                  setListen(true);
+                }}
+              />
+            ) : (
+              <Switch
+                checked={listen}
+                onChange={setListen}
+                checkedChildren={<AudioOutlined />}
+                unCheckedChildren={<AudioMutedOutlined />}
+                aria-label={t("conversation.listen", "Listen to speech")}
+              />
+            )}
+            <Typography.Text strong role="status">
+              {t("audio.channelMic", "Microphone")}: {micText(shownMic, t)}
+            </Typography.Text>
+            {serverAsr && mic.active && captureMic.state === "listening" && (
+              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
+                <span />
+              </span>
+            )}
+            <ListenModePicker value={listenMode} onChange={setListenMode} signAvailable={signAvailable} />
+          </Space>
+        ) : serverAsr || (asr.supported && !isPrivate) ? (
           <Space align="center">
             <Switch
               checked={listen}

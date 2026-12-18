@@ -30,6 +30,11 @@ export const FLAG_NAMES = [
   // Deaf-first WP3: preferences kept in the account (text size, captions, signer window,
   // colours, motion, notices), the Accessibility settings page and the header button to it.
   "preferences",
+  // Deaf-first AUD-3/AUD-4: listening modes (together, take turns, signing only), the
+  // what-this-device-is-doing strip, and the check that keeps sounds, unclear speech and
+  // TalkMotion's own voice from being signed. In Conversation Mode every device follows the
+  // conversation owner's flag (hello.ack audio_intent); in the Translator, the person's own.
+  "audio_intent",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -52,6 +57,7 @@ export function envDefaults(env = import.meta.env) {
     launcher: envBool(env.VITE_FLAG_LAUNCHER, false),
     destinations: envBool(env.VITE_FLAG_DESTINATIONS, false),
     preferences: envBool(env.VITE_FLAG_PREFERENCES, false),
+    audio_intent: envBool(env.VITE_FLAG_AUDIO_INTENT, false),
   };
 }
 

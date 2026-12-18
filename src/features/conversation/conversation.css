@@ -519,3 +519,71 @@
   border-left-color: var(--tm-status-success-fg);
   background: var(--tm-status-success-bg);
 }
+
+/* ---------- Listening modes, channels and unclear speech (AUD-3/AUD-4, flag audio_intent) ----------
+ * Theme tokens only, so light, dark and high contrast all work. Every state is words plus an icon;
+ * the dashed border on unclear captions is a second cue, never the only one. */
+.conv-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tm-font-14);
+  color: var(--tm-text-secondary);
+}
+.conv-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.conv-channel.is-on {
+  color: var(--tm-text-primary);
+}
+.conv-channel__label {
+  font-weight: 600;
+}
+.conv-listen-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.conv-listen-mode label {
+  font-weight: 600;
+}
+.conv-listen-mode .ant-select {
+  min-width: min(100%, 16rem);
+}
+.conv-listen-mode__help {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--tm-font-14);
+  color: var(--tm-text-secondary);
+}
+.conv-caption.conv-uncertain {
+  border-style: dashed;
+}
+.conv-unclear {
+  margin-top: 6px;
+  font-size: var(--tm-font-15);
+}
+.conv-unclear__label,
+.conv-unclear__decision {
+  margin: 0 0 6px;
+  color: var(--tm-status-warning-fg);
+}
+.conv-unclear__edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.conv-unclear__edit .ant-input {
+  flex: 1 1 14rem;
+}
+.conv-avatar-source {
+  margin: 0 0 6px;
+  font-size: var(--tm-font-14);
+  overflow-wrap: anywhere;
+}

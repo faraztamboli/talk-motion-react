@@ -16,6 +16,7 @@ import useConfirmToSpeak from "../../hooks/useConfirmToSpeak";
 import useSpeechOutput from "./useSpeechOutput";
 import SignToSpeechPanel from "./SignToSpeechPanel";
 import SpeechToSignPanel from "./SpeechToSignPanel";
+import { useSelfSpeechGuard } from "../conversation/audioGuard";
 import TranscriptPanel from "./TranscriptPanel";
 import { readPref, writePref } from "./prefs";
 import useSignModels from "../signInput/fingerspell/useSignModels";
@@ -145,6 +146,10 @@ export default function TranslatorPage() {
   const languages = useServerLanguages();
   const speech = useSpeechOutput({ lang: languages[0] || "en-US" });
   const speakDraft = useConfirmToSpeak(speech.speak);
+  // AUD-4 (flag audio_intent): the microphone stays paused a moment after the page stops
+  // speaking, so the room's echo of its own voice is not heard as new speech.
+  const audioIntent = useFlag("audio_intent");
+  const speakingWithTail = useSelfSpeechGuard(speech.speaking);
 
   const setModelId = useCallback((id) => {
     setModelIdState(id ? String(id) : null);
@@ -228,7 +233,7 @@ export default function TranslatorPage() {
               sharedAvatar={!catalogueVisible}
               languages={languages}
               onTranscript={onTranscript}
-              suspended={speech.speaking}
+              suspended={audioIntent ? speakingWithTail : speech.speaking}
             />
           </ErrorBoundary>
         </div>
