@@ -3,7 +3,12 @@ import PropTypes from "prop-types";
 import { Alert, Button, Segmented, Select, Tag } from "antd";
 import { MdMic, MdMicOff, MdPerson, MdVideocam } from "react-icons/md";
 import { useTranslation } from "react-i18next";
+import { useSelector } from "react-redux";
 import { hasRpc, rpc, rpcErrorMessage, sessionToken } from "../../api/rpc";
+import { useFlag } from "../../hooks/useFlag";
+import { ECHO_WINDOW_MS, REJECTED, UNCERTAIN, assessTranscript, tokens, traceGloss } from "../audio/acceptance";
+import SoundNotice from "../audio/SoundNotice";
+import UnclearReview from "../audio/UnclearReview";
 import useSpeechInput from "./useSpeechInput";
 import useSignVideoQueue from "./useSignVideoQueue";
 import useAvatarQueue from "./useAvatarQueue";
@@ -95,6 +100,15 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
   const [playbackError, setPlaybackError] = useState(null);
   const lastPosesRef = useRef([]);
   const playGenerationRef = useRef(0);
+  // AUD-4 (flag audio_intent): every finished sentence is checked before anything is signed.
+  const audioIntent = useFlag("audio_intent");
+  const [unclear, setUnclear] = useState(null); // { text, reasons } waiting for the person
+  const [soundEvent, setSoundEvent] = useState(null); // { seq } the last sound that was not words
+  // What this page said aloud lately (signed sentences spoken by the Translator), so the
+  // microphone hearing it is not taken for new speech.
+  const entries = useSelector((state) => state.conversation?.entries || []);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
 
   const queue = useSignVideoQueue();
   const avatar = useAvatarQueue();
@@ -165,17 +179,19 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
     [avatar, language, queue, sharedAvatar]
   );
 
-  const handleFinal = useCallback(
-    async (text) => {
+  const signText = useCallback(
+    async (text, how = null, heardText = null) => {
       const gloss = await (async () => {
         setTranslating((n) => n + 1);
         try {
-          return await toGloss(text);
+          const written = await toGloss(text);
+          // With audio_intent, the model's gloss is used only if every word in it was heard.
+          return how ? traceGloss(written, text).gloss : written;
         } finally {
           setTranslating((n) => Math.max(0, n - 1));
         }
       })();
-      setHeard({ text, gloss });
+      setHeard({ text, gloss, how, heardText });
       onTranscript?.(text);
       setTranslating((n) => n + 1);
       try {
@@ -188,6 +204,39 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
     },
     [onTranscript, playGloss, t]
   );
+
+  const handleFinal = useCallback(
+    async (text) => {
+      if (!audioIntent) {
+        await signText(text);
+        return;
+      }
+      const now = Date.now();
+      const recentSpeech = entriesRef.current
+        .filter((e) => e.source === "sign" && now - e.time < ECHO_WINDOW_MS)
+        .map((e) => tokens(e.text));
+      const verdict = assessTranscript(text, { recentSpeech });
+      if (verdict.outcome === REJECTED) {
+        // Not words: nothing is signed or written down (AUDIO-INV-02).
+        setSoundEvent((e) => ({ seq: (e?.seq || 0) + 1 }));
+        return;
+      }
+      if (verdict.outcome === UNCERTAIN) {
+        // Shown with the words heard; signed only if the person chooses (AUDIO-INV-03).
+        setUnclear({ text, reasons: verdict.reasons });
+        return;
+      }
+      setUnclear(null);
+      await signText(text, "heard");
+    },
+    [audioIntent, signText]
+  );
+
+  const signUnclear = (text, how) => {
+    const heardText = unclear?.text ?? null;
+    setUnclear(null);
+    signText(text, how, how === "corrected" ? heardText : null);
+  };
 
   const input = useSpeechInput({ language, onFinal: handleFinal, suspended });
 
@@ -282,6 +331,10 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
 
       <StatusLine input={input} translating={translating > 0} playing={playing} />
       <MicWarning kind={input.micWarning} />
+      {audioIntent && <SoundNotice event={soundEvent} />}
+      {audioIntent && unclear && (
+        <UnclearReview text={unclear.text} reasons={unclear.reasons} onSign={signUnclear} onDiscard={() => setUnclear(null)} />
+      )}
 
       {!input.supported && (
         <Alert
@@ -315,7 +368,13 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
         {input.interim && <p className="tm-tr-interim">{input.interim}</p>}
         {heard ? (
           <>
-            <p className="tm-tr-output-label">{t("translator.youSaid", "You said")}</p>
+            <p className="tm-tr-output-label">
+              {heard.how === "corrected"
+                ? `${t("audio.yourCorrection", "Your correction")} (${t("audio.heard", "heard")}: “${heard.heardText}”)`
+                : heard.how === "confirmed"
+                  ? t("audio.youChoseToSign", "Marked unclear; you chose to sign it")
+                  : t("translator.youSaid", "You said")}
+            </p>
             <p className="tm-tr-output-text">{heard.text}</p>
             <p className="tm-tr-muted">
               {t("translator.signs", "Signs")}: {heard.gloss.join(" ")}

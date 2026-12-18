@@ -61,3 +61,19 @@ describe("their words in sign", () => {
     expect(queue.enqueued.map((i) => i[0].label)).toEqual(["one", "four", "five"]);
   });
 });
+
+describe("sentenceMoves with audio_intent (AUDIO-INV-08)", () => {
+  const poses = async (words, deliver) => deliver(words.map((w) => ({ label: w })));
+  it("signs the model's gloss when every word in it was heard", async () => {
+    const items = await sentenceMoves("Where is the pharmacy?", "talkmotion", { gloss: async () => ["PHARMACY", "WHERE"], poses, traced: true });
+    expect(items.map((i) => i.label)).toEqual(["PHARMACY", "WHERE"]);
+  });
+  it("signs the heard words when the model added one", async () => {
+    const items = await sentenceMoves("I need water", "talkmotion", { gloss: async () => ["ME", "ALLERGIC", "PENICILLIN"], poses, traced: true });
+    expect(items.map((i) => i.label)).toEqual(["i", "need", "water"]);
+  });
+  it("without the flag, the gloss is used as before", async () => {
+    const items = await sentenceMoves("I need water", "talkmotion", { gloss: async () => ["ME", "ALLERGIC"], poses });
+    expect(items.map((i) => i.label)).toEqual(["ME", "ALLERGIC"]);
+  });
+});

@@ -5,6 +5,7 @@
 import {
   conversationEnded,
   helloAck,
+  listeningChanged,
   participantJoined,
   participantLeft,
   serverError,
@@ -13,6 +14,7 @@ import {
   utteranceEnriched,
   utteranceFinal,
   utterancePartial,
+  utteranceRejected,
 } from "./state/conversationV2Slice";
 
 export function newId() {
@@ -31,6 +33,8 @@ const ACTIONS = {
   "utterance.partial": utterancePartial,
   "utterance.final": utteranceFinal,
   "utterance.enrich": utteranceEnriched,
+  "utterance.rejected": utteranceRejected,
+  "listening.state": listeningChanged,
   "typing.state": typingChanged,
   "draft.suggestions": suggestionsReceived,
   "conversation.ended": conversationEnded,

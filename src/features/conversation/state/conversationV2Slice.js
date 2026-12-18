@@ -21,6 +21,10 @@ const initialState = {
   typing: {}, // participantId -> true
   suggestions: null, // { draftId, kind, items: [{ text }], requestId, available, error, auto }
   speaking: null, // { utteranceId, text } while this device is playing speech
+  // AUD-3/AUD-4 (flag audio_intent, the conversation owner's): listening modes and acceptance.
+  audioIntent: false,
+  listeningStates: {}, // participantId -> { state, reason } other devices reported
+  soundEvent: null, // { participantId, reasons, seq } the last sound that was not words
 };
 
 function upsertParticipant(state, p) {
@@ -67,6 +71,7 @@ export const conversationV2Slice = createSlice({
       state.asrServerSide = Boolean(p.asr_server_side);
       state.ttsProvider = p.tts_provider;
       state.llmAvailable = Boolean(p.llm_available);
+      state.audioIntent = Boolean(p.audio_intent);
       state.participants = {};
       (p.participants || []).forEach((participant) => upsertParticipant(state, participant));
     },
@@ -86,6 +91,16 @@ export const conversationV2Slice = createSlice({
       addUtterances(state, [action.payload]);
       state.lastLiveId = action.payload.id ?? null;
       delete state.partials[action.payload.participant_id];
+    },
+    utteranceRejected: (state, action) => {
+      // A sound that was not words: no caption, and the words-in-progress line goes.
+      const pid = action.payload.participant_id;
+      delete state.partials[pid];
+      state.soundEvent = { participantId: pid, reasons: action.payload.reasons || [], seq: (state.soundEvent?.seq || 0) + 1 };
+    },
+    listeningChanged: (state, action) => {
+      const { participant_id: pid, state: micState, reason } = action.payload;
+      if (pid) state.listeningStates[pid] = { state: micState, reason: reason || null };
     },
     utterancesLoaded: (state, action) => {
       addUtterances(state, action.payload || []);
@@ -146,6 +161,8 @@ export const {
   participantLeft,
   utterancePartial,
   utteranceFinal,
+  utteranceRejected,
+  listeningChanged,
   utterancesLoaded,
   utteranceEnriched,
   typingChanged,

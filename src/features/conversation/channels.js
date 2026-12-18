@@ -1,0 +1,88 @@
+/**
+ * Communication channels on this device (AUD-3, flag audio_intent).
+ *
+ * How this device listens is the person's choice, made once and kept on the device. It is never
+ * inferred from who they are or how they hear:
+ *
+ * - together      listen while signing too (simultaneous signing and speaking allowed);
+ * - turns         pause listening while this person signs, resume when the sign tray closes;
+ * - signing_only  this device does not listen at all, unless the person turns listening on
+ *                 for this conversation ("Listen anyway").
+ *
+ * micState() is the single answer to "is this microphone recognising speech right now, and if
+ * not, why", used for capture, for what the screen says, and for what the server is told
+ * (AUDIO-INV-01, AUDIO-INV-05).
+ */
+
+export const LISTEN_MODES = ["together", "turns", "signing_only"];
+export const LISTEN_MODE_KEY = "tm_conv_listen_mode";
+export const DEFAULT_LISTEN_MODE = "together";
+
+export function readListenMode() {
+  try {
+    const value = localStorage.getItem(LISTEN_MODE_KEY);
+    return LISTEN_MODES.includes(value) ? value : DEFAULT_LISTEN_MODE;
+  } catch {
+    return DEFAULT_LISTEN_MODE;
+  }
+}
+
+export function saveListenMode(mode) {
+  if (!LISTEN_MODES.includes(mode)) return;
+  try {
+    localStorage.setItem(LISTEN_MODE_KEY, mode);
+  } catch {
+    // remembered for this visit only
+  }
+}
+
+/**
+ * @param {object} s
+ * @param {boolean} s.available  this device can recognise speech at all
+ * @param {boolean} s.wanted     the Listen switch is on
+ * @param {string}  s.mode       one of LISTEN_MODES
+ * @param {boolean} s.listenAnyway  signing only, but the person turned listening on for now
+ * @param {boolean} s.signing    the sign tray (camera) is open
+ * @param {boolean} s.selfSpeaking  this device is saying something aloud, or just finished
+ * @param {boolean} s.blocked    the browser refused the microphone
+ * @param {boolean} s.ended
+ * @returns {{state: "listening"|"paused"|"off", reason: string|null}}
+ *   reason: user | signing_only | signing | self_speech | blocked | unavailable | ended
+ */
+export function micState({ available, wanted, mode, listenAnyway, signing, selfSpeaking, blocked, ended }) {
+  if (ended) return { state: "off", reason: "ended" };
+  if (!available) return { state: "off", reason: "unavailable" };
+  if (mode === "signing_only" && !listenAnyway) return { state: "off", reason: "signing_only" };
+  if (!wanted) return { state: "off", reason: "user" };
+  if (blocked) return { state: "off", reason: "blocked" };
+  if (selfSpeaking) return { state: "paused", reason: "self_speech" };
+  if (mode === "turns" && signing) return { state: "paused", reason: "signing" };
+  return { state: "listening", reason: null };
+}
+
+/** What the server is told (listening.state): only reasons it knows. */
+export function serverListeningState(mic) {
+  const reasons = new Set(["self_speech", "signing", "signing_only", "user"]);
+  return { state: mic.state, ...(reasons.has(mic.reason) ? { reason: mic.reason } : {}) };
+}
+
+/** The microphone's state in words, for this device. */
+export function micText(mic, t = (key, fallback) => fallback) {
+  if (mic.state === "listening") return t("audio.micListening", "Listening");
+  if (mic.reason === "self_speech") return t("audio.micPausedSelf", "Paused while this device speaks");
+  if (mic.reason === "signing") return t("audio.micPausedSigning", "Paused while you sign");
+  if (mic.reason === "signing_only") return t("audio.micSigningOnly", "Off: signing only");
+  if (mic.reason === "blocked") return t("audio.micBlocked", "Blocked by the browser");
+  if (mic.reason === "unavailable") return t("audio.micUnavailable", "Not available here");
+  return t("audio.micOff", "Off");
+}
+
+/** Another device's microphone, from its listening.state message. */
+export function otherMicText(entry, t = (key, fallback) => fallback) {
+  if (!entry) return null;
+  if (entry.state === "listening") return t("audio.otherListening", "listening");
+  if (entry.reason === "signing") return t("audio.otherPausedSigning", "paused while they sign");
+  if (entry.reason === "self_speech") return t("audio.otherPausedSelf", "paused while it speaks");
+  if (entry.reason === "signing_only") return t("audio.otherSigningOnly", "off (signing only)");
+  return entry.state === "paused" ? t("audio.otherPaused", "paused") : t("audio.otherOff", "off");
+}

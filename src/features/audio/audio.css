@@ -1,0 +1,28 @@
+/* AUD-4 shared audio notices (Conversation Mode and the Translator). Theme tokens only. */
+.tm-sound-notice:empty {
+  display: none;
+}
+.tm-sound-notice {
+  padding: 4px 12px;
+  font-weight: 600;
+  color: var(--tm-text-secondary);
+}
+.tm-unclear {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 2px dashed var(--tm-border-subtle);
+  border-radius: 8px;
+}
+.tm-unclear__label {
+  margin: 0 0 6px;
+  color: var(--tm-status-warning-fg);
+  overflow-wrap: anywhere;
+}
+.tm-unclear__edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tm-unclear__edit .ant-input {
+  flex: 1 1 14rem;
+}

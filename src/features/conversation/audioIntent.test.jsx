@@ -1,0 +1,295 @@
+/**
+ * AUD-3/AUD-4 through the real ConversationView (flag audio_intent arrives in hello.ack, from the
+ * conversation owner). Recognisers, microphone, speech output and the avatar are stand-ins;
+ * every transcript is synthetic.
+ */
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
+import ConversationView, { AUTO_SUGGEST_DELAY_MS } from "./components/ConversationView";
+import { resetPreferencesForTests } from "../preferences/store";
+import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
+import { LISTEN_MODE_KEY } from "./channels";
+
+const mic = vi.hoisted(() => ({ props: null, error: null }));
+const browserAsr = vi.hoisted(() => ({ props: null, error: null }));
+const tts = vi.hoisted(() => ({ props: null }));
+const avatar = vi.hoisted(() => ({ props: null }));
+
+vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
+vi.mock("./hooks/useMicStream", () => ({
+  default: (props) => {
+    mic.props = props;
+    return { supported: true, active: Boolean(props.enabled), level: 0.3, error: mic.error };
+  },
+  micStreamSupported: () => true,
+}));
+vi.mock("./hooks/useBrowserASR", () => ({
+  default: (props) => {
+    browserAsr.props = props;
+    return { supported: true, listening: Boolean(props.enabled), error: browserAsr.error };
+  },
+  browserASRSupported: () => true,
+}));
+vi.mock("./hooks/useTTSPlayer", async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: (props) => {
+    tts.props = props;
+    return { begin() {}, end() {}, speakText() {}, chunk() {}, unlock() {} };
+  },
+}));
+vi.mock("./components/TheirWordsInSign", () => ({
+  default: (props) => {
+    avatar.props = props;
+    return <div>avatar</div>;
+  },
+}));
+vi.mock("../signInput/SignDraftTray", () => ({ default: () => <div>sign tray</div> }));
+vi.mock("./api", () => ({
+  listUtterances: () => Promise.resolve({ items: [] }),
+  endConversation: () => Promise.resolve(),
+  fetchTranscript: () => Promise.resolve({ cues: [], words_deleted: false }),
+  shareConversation: () => Promise.resolve({}),
+  transcriptToText: () => "",
+}));
+
+const env = (type, payload) => ({ id: "x", type, conversation_id: "c1", payload });
+
+function hello({ audioIntent = true, mode = "two_device", serverAsr = false, llm = false, role = "primary" } = {}) {
+  return env("hello.ack", {
+    participant_id: "me",
+    role,
+    display_name: "Me",
+    is_owner: true,
+    conversation: { mode, settings: {}, spoken_language: "en" },
+    asr_provider: serverAsr ? "kyutai" : "browser",
+    asr_server_side: serverAsr,
+    tts_provider: "browser",
+    llm_available: llm,
+    audio_intent: audioIntent,
+    participants: [
+      { participant_id: "me", role, display_name: "Me", online: true },
+      { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
+    ],
+  });
+}
+
+let nextId = 1;
+function final(text, acceptance, participant = "pat") {
+  return env("utterance.final", {
+    id: nextId++,
+    participant_id: participant,
+    source: "speech",
+    modality: "speech_browser",
+    text,
+    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-1", source_text: text } : null,
+  });
+}
+
+function open({ flags = {}, startWith = null, ...helloArgs } = {}) {
+  renderWithProviders(<ConversationView conversationId="c1" getToken={() => "tok"} startWith={startWith} />, {
+    preloadedState: { flags: flagsState({ conversation_v2: true, ...flags }) },
+  });
+  const ws = FakeWebSocket.instances[0];
+  act(() => ws.serverOpen());
+  act(() => ws.serverSend(hello(helloArgs)));
+  return ws;
+}
+
+const sent = (ws, type) => ws.sentJson().filter((m) => m.type === type);
+const lastListening = (ws) => sent(ws, "listening.state").at(-1)?.payload;
+const strip = () => within(screen.getByRole("list", { name: "What this device is doing" }));
+/** A caption by its words (each word is its own tap-to-see-the-sign button). */
+const captionOf = (text) =>
+  [...document.querySelectorAll(".conv-caption")].find((c) => c.querySelector(".conv-text")?.textContent === text);
+const wait = (ms) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+describe("listening modes and unclear speech (AUD-3/AUD-4)", () => {
+  let restore;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    resetPreferencesForTests();
+    localStorage.clear();
+    mic.props = browserAsr.props = tts.props = avatar.props = null;
+    mic.error = browserAsr.error = null;
+  });
+  afterEach(() => restore());
+
+  it("changes nothing when the owner's flag is off", async () => {
+    localStorage.setItem("tm_conv_their_words", "avatar");
+    const ws = open({ audioIntent: false });
+    await screen.findByText("avatar");
+    expect(screen.queryByRole("list", { name: "What this device is doing" })).toBeNull();
+    expect(screen.queryByText("How this device listens")).toBeNull();
+    act(() => ws.serverSend(final("Hmm.", "uncertain")));
+    expect(screen.queryByText(/Speech unclear/)).toBeNull();
+    expect(avatar.props.sentences.map((s) => s.text)).toEqual(["Hmm."]);
+    expect(sent(ws, "listening.state")).toHaveLength(0);
+  });
+
+  it("shows what this device is doing and tells the server", () => {
+    const ws = open();
+    expect(strip().getByText("Off")).toBeTruthy();
+    expect(lastListening(ws)).toEqual({ state: "off", reason: "user" });
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    expect(browserAsr.props.enabled).toBe(true);
+    expect(strip().getByText("Listening")).toBeTruthy();
+    expect(screen.getByText("Microphone: Listening")).toBeTruthy();
+    expect(lastListening(ws)).toEqual({ state: "listening" });
+
+    // Own speech: paused, said, and the server is told.
+    act(() => tts.props.onStart({ utterance_id: 9, text: "Can I pay by card?" }));
+    expect(browserAsr.props.enabled).toBe(false);
+    expect(strip().getByText("Paused while this device speaks")).toBeTruthy();
+    expect(lastListening(ws)).toEqual({ state: "paused", reason: "self_speech" });
+  });
+
+  it("take turns: listening pauses while the person signs, and comes back by itself", () => {
+    localStorage.setItem(LISTEN_MODE_KEY, "turns");
+    const ws = open({ flags: { sign_input: true } });
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    expect(browserAsr.props.enabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Sign/ }));
+    expect(browserAsr.props.enabled).toBe(false);
+    expect(strip().getByText("Paused while you sign")).toBeTruthy();
+    expect(strip().getByText("Reading your signs")).toBeTruthy();
+    expect(lastListening(ws)).toEqual({ state: "paused", reason: "signing" });
+    // A late result from before the pause is not sent (AUDIO-INV-06).
+    act(() => browserAsr.props.onFinal("mm hmm", 0.4));
+    expect(sent(ws, "caption.external")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /Sign/ }));
+    expect(browserAsr.props.enabled).toBe(true);
+    expect(lastListening(ws)).toEqual({ state: "listening" });
+  });
+
+  it("listen all the time: signing and speaking together keeps listening", () => {
+    open({ flags: { sign_input: true } });
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    fireEvent.click(screen.getByRole("button", { name: /Sign/ }));
+    expect(browserAsr.props.enabled).toBe(true);
+    expect(strip().getByText("Listening")).toBeTruthy();
+  });
+
+  it("signing only: nothing listens, even when opened with captions, until the person says so", () => {
+    localStorage.setItem(LISTEN_MODE_KEY, "signing_only");
+    const ws = open({ startWith: "captions" });
+    expect(browserAsr.props.enabled).toBe(false);
+    expect(strip().getByText("Off: signing only")).toBeTruthy();
+    expect(lastListening(ws)).toEqual({ state: "off", reason: "signing_only" });
+    fireEvent.click(screen.getByRole("button", { name: "Listen in this conversation" }));
+    expect(browserAsr.props.enabled).toBe(true);
+    expect(lastListening(ws)).toEqual({ state: "listening" });
+  });
+
+  it("server recognition: no frames leave a paused microphone, and the microphone closes", () => {
+    localStorage.setItem(LISTEN_MODE_KEY, "turns");
+    const ws = open({ serverAsr: true, flags: { sign_input: true } });
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    act(() => ws.serverSend(env("audio.ready", { provider: "kyutai" })));
+    const binary = () => ws.sent.filter((d) => typeof d !== "string").length;
+    act(() => mic.props.onFrame(new ArrayBuffer(640)));
+    expect(binary()).toBe(1);
+    const onFrame = mic.props.onFrame;
+    fireEvent.click(screen.getByRole("button", { name: /Sign/ }));
+    expect(mic.props.enabled).toBe(false);
+    act(() => onFrame(new ArrayBuffer(640)));
+    expect(binary()).toBe(1);
+  });
+
+  it("the mode is chosen in one step on the conversation screen and kept on the device", () => {
+    open();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "How this device listens" }));
+    fireEvent.click(screen.getByText("Signing only: don't listen"));
+    expect(localStorage.getItem(LISTEN_MODE_KEY)).toBe("signing_only");
+    expect(screen.getByText(/never turns sound into captions or signs/)).toBeTruthy();
+  });
+
+  it("a browser refusal is shown as blocked", () => {
+    browserAsr.error = "mic_denied";
+    open();
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    expect(strip().getByText("Blocked by the browser")).toBeTruthy();
+  });
+
+  it("unclear speech is shown, not signed or answered, until the reader decides", async () => {
+    localStorage.setItem("tm_conv_their_words", "avatar");
+    const ws = open({ llm: true });
+    await screen.findByText("avatar");
+    act(() => ws.serverSend(final("Hmm.", "uncertain")));
+    const caption = captionOf("Hmm.");
+    expect(within(caption).getByText(/Speech unclear/)).toBeTruthy();
+    expect(within(caption).getByText(/sound rather than words/)).toBeTruthy();
+    expect(avatar.props.sentences).toEqual([]);
+    await wait(AUTO_SUGGEST_DELAY_MS + 100);
+    expect(sent(ws, "draft.request")).toHaveLength(0); // no automatic reply suggestions
+
+    // Accepted speech: signed, with where it came from, and answered as before.
+    act(() => ws.serverSend(final("Where is the lift?", "accepted")));
+    expect(avatar.props.sentences).toEqual([{ id: nextId - 1, text: "Where is the lift?", how: "heard" }]);
+    await wait(AUTO_SUGGEST_DELAY_MS + 100);
+    expect(sent(ws, "draft.request")).toHaveLength(1);
+
+    fireEvent.click(within(caption).getByRole("button", { name: "Sign it" }));
+    expect(avatar.props.sentences.map((s) => [s.text, s.how])).toEqual([
+      ["Hmm.", "confirmed"],
+      ["Where is the lift?", "heard"],
+    ]);
+    expect(within(caption).getByText("You chose to sign this.")).toBeTruthy();
+  });
+
+  it("the reader can correct unclear words; the heard words stay on screen", async () => {
+    localStorage.setItem("tm_conv_their_words", "avatar");
+    const ws = open();
+    await screen.findByText("avatar");
+    act(() => ws.serverSend(final("uh", "uncertain")));
+    const caption = captionOf("uh");
+    fireEvent.click(within(caption).getByRole("button", { name: "Correct the words" }));
+    const box = within(caption).getByRole("textbox", { name: "What was said" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "I need water" } });
+    fireEvent.click(within(caption).getByRole("button", { name: "Save and sign" }));
+    expect(avatar.props.sentences).toEqual([
+      { id: nextId - 1, text: "I need water", how: "corrected", key: `${nextId - 1}:corrected:I need water` },
+    ]);
+    expect(caption.querySelector(".conv-text").textContent).toBe("uh");
+    expect(within(caption).getByText(/You corrected this to:/)).toBeTruthy();
+    expect(document.activeElement).toBe(within(caption).getByRole("button", { name: "Correct the words" }));
+  });
+
+  it("'Ask them to repeat' says a fixed polite request aloud", () => {
+    const ws = open();
+    act(() => ws.serverSend(final("Hmm.", "uncertain")));
+    fireEvent.click(screen.getByRole("button", { name: "Ask them to repeat" }));
+    expect(sent(ws, "speak.confirm").at(-1).payload).toMatchObject({
+      text: "Sorry, could you say that again?",
+      modality: "quick_phrase",
+    });
+  });
+
+  it("my own unclear speech (the hearing person's phone) is marked, without actions", () => {
+    const ws = open({ role: "partner" });
+    act(() => ws.serverSend(final("Hmm.", "uncertain", "me")));
+    const caption = captionOf("Hmm.");
+    expect(within(caption).getByText(/Speech unclear/)).toBeTruthy();
+    for (const name of ["Sign it", "Correct the words", "Ask them to repeat"]) {
+      expect(within(caption).queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("a sound with no words: the words-in-progress line goes and 'Sound, no words' is shown", () => {
+    const ws = open();
+    act(() => ws.serverSend(env("utterance.partial", { participant_id: "pat", text: "haha" })));
+    expect(screen.getByText("haha…")).toBeTruthy();
+    act(() => ws.serverSend(env("utterance.rejected", { participant_id: "pat", reasons: ["sound_label_only"] })));
+    expect(screen.queryByText("haha…")).toBeNull();
+    expect(screen.getByText("Sound, no words (Pat). Nothing was written or signed.")).toBeTruthy();
+  });
+
+  it("shows the other phone's microphone state", () => {
+    const ws = open();
+    act(() => ws.serverSend(env("listening.state", { participant_id: "pat", state: "paused", reason: "signing" })));
+    expect(strip().getByText("paused while they sign")).toBeTruthy();
+    expect(strip().getByText("Microphone of Pat:")).toBeTruthy();
+  });
+});
