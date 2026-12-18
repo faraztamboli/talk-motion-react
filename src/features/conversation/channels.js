@@ -4,19 +4,24 @@
  * How this device listens is the person's choice, made once and kept on the device. It is never
  * inferred from who they are or how they hear:
  *
+ * - turns         turn by turn, the default (D-27): pause listening while this person signs to
+ *                 the camera, resume when the sign tray closes (every mode also pauses while
+ *                 this device speaks);
  * - together      listen while signing too (simultaneous signing and speaking allowed);
- * - turns         pause listening while this person signs, resume when the sign tray closes;
  * - signing_only  this device does not listen at all, unless the person turns listening on
  *                 for this conversation ("Listen anyway").
+ *
+ * A saved choice always wins over the default. Changing the mode never turns a microphone on.
+ * The microphone starts only from the person's own tap (D-27).
  *
  * micState() is the single answer to "is this microphone recognising speech right now, and if
  * not, why", used for capture, for what the screen says, and for what the server is told
  * (AUDIO-INV-01, AUDIO-INV-05).
  */
 
-export const LISTEN_MODES = ["together", "turns", "signing_only"];
+export const LISTEN_MODES = ["turns", "together", "signing_only"];
 export const LISTEN_MODE_KEY = "tm_conv_listen_mode";
-export const DEFAULT_LISTEN_MODE = "together";
+export const DEFAULT_LISTEN_MODE = "turns";
 
 export function readListenMode() {
   try {
@@ -46,15 +51,25 @@ export function saveListenMode(mode) {
  * @param {boolean} s.selfSpeaking  this device is saying something aloud, or just finished
  * @param {boolean} s.blocked    the browser refused the microphone
  * @param {boolean} s.ended
+ * @param {boolean} [s.failed]     for the screen only: speech recognition reported an error and
+ *                                 is retrying, so nothing is being recognised
+ * @param {boolean} [s.connected]  for the screen only: false while the conversation connection
+ *                                 is down, when anything heard is dropped, not sent later
  * @returns {{state: "listening"|"paused"|"off", reason: string|null}}
- *   reason: user | signing_only | signing | self_speech | blocked | unavailable | ended
+ *   reason: user | signing_only | signing | self_speech | blocked | unavailable | ended |
+ *           failed | connection
+ *
+ * failed and connected are not passed for capture: they describe what happens to the sound,
+ * they never start or stop the microphone themselves.
  */
-export function micState({ available, wanted, mode, listenAnyway, signing, selfSpeaking, blocked, ended }) {
+export function micState({ available, wanted, mode, listenAnyway, signing, selfSpeaking, blocked, ended, failed = false, connected = true }) {
   if (ended) return { state: "off", reason: "ended" };
   if (!available) return { state: "off", reason: "unavailable" };
   if (mode === "signing_only" && !listenAnyway) return { state: "off", reason: "signing_only" };
   if (!wanted) return { state: "off", reason: "user" };
   if (blocked) return { state: "off", reason: "blocked" };
+  if (failed) return { state: "off", reason: "failed" };
+  if (!connected) return { state: "paused", reason: "connection" };
   if (selfSpeaking) return { state: "paused", reason: "self_speech" };
   if (mode === "turns" && signing) return { state: "paused", reason: "signing" };
   return { state: "listening", reason: null };
@@ -73,6 +88,8 @@ export function micText(mic, t = (key, fallback) => fallback) {
   if (mic.reason === "signing") return t("audio.micPausedSigning", "Paused while you sign");
   if (mic.reason === "signing_only") return t("audio.micSigningOnly", "Off: signing only");
   if (mic.reason === "blocked") return t("audio.micBlocked", "Blocked by the browser");
+  if (mic.reason === "failed") return t("audio.micFailedShort", "Not working, trying again");
+  if (mic.reason === "connection") return t("audio.micPausedConnection", "Paused: no connection");
   if (mic.reason === "unavailable") return t("audio.micUnavailable", "Not available here");
   return t("audio.micOff", "Off");
 }

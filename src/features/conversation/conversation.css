@@ -587,3 +587,176 @@
   font-size: var(--tm-font-14);
   overflow-wrap: anywhere;
 }
+
+/* ---------- The compact audio bar (D-27 phone layout, flag audio_intent) ----------
+ * One bar under the conversation, never over it: microphone state, the one button that changes
+ * it, the three ways of listening one tap apart, and "More". It wraps onto a second line on
+ * narrow screens and with large text instead of growing sideways. */
+.conv-audio-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tm-border-subtle);
+}
+.conv-audio-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.conv-audio-bar__mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--tm-text-secondary);
+}
+.conv-audio-bar__mic.is-on {
+  color: var(--tm-text-primary);
+}
+.conv-audio-bar__mode {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--tm-border-subtle);
+  border-radius: 8px;
+  min-width: 0;
+}
+.conv-audio-bar__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--tm-text-secondary);
+}
+.conv-audio-bar__option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.conv-audio-bar__option.is-checked {
+  background: var(--tm-action-primary-bg);
+  color: var(--tm-action-primary-fg, #fff);
+  font-weight: 600;
+}
+.conv-audio-bar__option:has(input:focus-visible) {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 2px;
+}
+.conv-audio-bar__more {
+  margin-left: auto;
+}
+.conv-audio-bar__others,
+.conv-audio-bar__problem,
+.conv-audio-bar__help {
+  margin: 0;
+  font-size: var(--tm-font-14);
+  color: var(--tm-text-secondary);
+}
+.conv-audio-bar__others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.conv-audio-bar__problem {
+  color: var(--tm-status-error-fg, #a8071a);
+  font-weight: 600;
+}
+.conv-audio-bar__panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.conv-audio-bar .tm-sound-notice {
+  padding: 0;
+}
+/* Touch screens: every control is at least 44 px tall. */
+@media (pointer: coarse), (max-width: 767px) {
+  .conv-audio-bar__action,
+  .conv-audio-bar__more,
+  .conv-audio-bar__option,
+  .conv-unclear .ant-btn {
+    min-height: 44px;
+  }
+}
+
+/* Unclear speech: older lines shrink to one line; only the newest shows its buttons. */
+.conv-unclear--short {
+  margin-top: 2px;
+}
+.conv-unclear--short .conv-unclear__label {
+  margin: 0;
+}
+.conv-unclear__why {
+  color: var(--tm-text-secondary);
+}
+.conv-unclear__heard {
+  color: var(--tm-text-secondary);
+}
+.conv-unclear__where {
+  color: var(--tm-text-secondary);
+}
+
+/* Short screens (a phone on its side, or the on-screen keyboard open): the conversation keeps
+   the room it needs: the page scrolls instead of squeezing the captions to a sliver under the
+   header. The bar and the typing box follow the captions. */
+@media (max-height: 560px) {
+  .conv-root:has(.conv-audio-bar) {
+    height: auto;
+    min-height: 0;
+  }
+  .conv-root:has(.conv-audio-bar) .conv-main {
+    overflow: visible;
+  }
+  .conv-root:has(.conv-audio-bar) .conv-captions {
+    flex: none;
+    min-height: min(60dvh, 18rem);
+    max-height: 70dvh;
+  }
+}
+
+/* With the audio bar, display settings live in its "More" panel. */
+.conv-audio-bar__settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-bottom: 4px;
+}
+
+/* Phones, with the audio bar: the first-time interpreter notice keeps every word but less
+   padding, so it does not take the conversation's room. */
+@media (max-width: 767px) {
+  .conv-root:has(.conv-audio-bar) .conv-interpreter {
+    padding: 6px 10px;
+  }
+  .conv-root:has(.conv-audio-bar) .conv-interpreter .ant-alert-message {
+    margin-bottom: 0;
+    font-size: var(--tm-font-15);
+  }
+  .conv-root:has(.conv-audio-bar) .conv-interpreter .ant-alert-description {
+    font-size: var(--tm-font-14);
+    line-height: 1.35;
+  }
+  .conv-root:has(.conv-audio-bar) {
+    gap: 6px;
+  }
+}
+
+/* Large text (the browser's text size, or TalkMotion's Text size setting, both scale rem): below
+   this height the page scrolls rather than clipping the captions to nothing. 37rem leaves about
+   nine lines of caption room under the compact header, bar and typing box at 16 px. */
+.conv-root:has(.conv-audio-bar) {
+  min-height: 37rem;
+}

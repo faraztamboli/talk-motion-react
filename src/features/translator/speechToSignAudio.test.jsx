@@ -14,9 +14,18 @@ import SpeechToSignPanel from "./SpeechToSignPanel";
 const flags = vi.hoisted(() => ({ audio_intent: true }));
 const input = vi.hoisted(() => ({ onFinal: null }));
 const avatar = vi.hoisted(() => ({ enqueued: [] }));
+const language = vi.hoisted(() => ({ available: false, answer: null }));
 
 vi.mock("../../hooks/useFlag", () => ({ useFlag: (name) => Boolean(flags[name]) }));
-vi.mock("../../api/rpc", () => ({ hasRpc: () => false, rpc: vi.fn(), rpcErrorMessage: (e, f) => f, sessionToken: () => "s" }));
+vi.mock("../../api/rpc", () => ({
+  hasRpc: (name) => name === "englishToGloss" && language.available,
+  rpc: vi.fn(async () => {
+    if (language.answer instanceof Error) throw language.answer;
+    return language.answer;
+  }),
+  rpcErrorMessage: (e, f) => f,
+  sessionToken: () => "s",
+}));
 vi.mock("./useSpeechInput", () => ({
   default: ({ onFinal }) => {
     input.onFinal = onFinal;
@@ -58,6 +67,24 @@ describe("Speech to sign checks what it heard (AUD-4)", () => {
   beforeEach(() => {
     flags.audio_intent = true;
     avatar.enqueued = [];
+    language.available = false;
+    language.answer = null;
+  });
+
+  it("an error in the language layer signs only the words heard, never a guess", async () => {
+    language.available = true;
+    language.answer = new Error("language layer down");
+    renderPanel();
+    await hear("I need water");
+    await waitFor(() => expect(signed()).toEqual(["i", "need", "water"]));
+  });
+
+  it("a gloss that adds a word nobody said is replaced by the words heard", async () => {
+    language.available = true;
+    language.answer = { gloss: ["ME", "ALLERGIC", "PENICILLIN"] };
+    renderPanel();
+    await hear("I need water");
+    await waitFor(() => expect(signed()).toEqual(["i", "need", "water"]));
   });
   afterEach(() => vi.useRealTimers());
 

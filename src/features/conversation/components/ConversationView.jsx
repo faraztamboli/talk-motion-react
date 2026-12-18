@@ -16,8 +16,8 @@ import useBrowserASR, { browserASRSupported } from "../hooks/useBrowserASR";
 import useMicStream, { micStreamSupported } from "../hooks/useMicStream";
 import useTTSPlayer from "../hooks/useTTSPlayer";
 import { hasWords, useSelfSpeechGuard } from "../audioGuard";
-import { micState, readListenMode, saveListenMode, serverListeningState, micText } from "../channels";
-import { ChannelStrip, ListenAnyway, ListenModePicker } from "./ListeningControls";
+import { micState, readListenMode, saveListenMode, serverListeningState } from "../channels";
+import { AudioBar } from "./ListeningControls";
 import SoundNotice from "../../audio/SoundNotice";
 import { isAccepted } from "../../audio/acceptance";
 import useVoices from "../hooks/useVoices";
@@ -172,6 +172,8 @@ export default function ConversationView({
   const partialIdRef = useRef(newId());
   const signCapRef = useRef(false);
   const statusRef = useRef("connecting");
+  // The listening state for hello: off until the page has worked it out (A-1).
+  const listeningStateRef = useRef({ state: "off", reason: "user" });
   // Sign tray requests (gloss_to_english, fingerspell_completion) waiting for their
   // draft.suggestions, by request_id
   const trayWaitersRef = useRef(new Map());
@@ -236,7 +238,7 @@ export default function ConversationView({
           msg.type === "utterance.final" &&
           autoRef.current.enabled &&
           isFromOtherPerson(msg.payload, autoRef.current) &&
-          isAccepted(msg.payload)
+          isAccepted(msg.payload, { required: autoRef.current.required })
         ) {
           clearTimeout(autoTimerRef.current);
           autoTimerRef.current = setTimeout(() => requestSuggestions({ auto: true }), AUTO_SUGGEST_DELAY_MS);
@@ -255,15 +257,27 @@ export default function ConversationView({
 
   useEffect(() => () => clearTimeout(autoTimerRef.current), []);
 
-  const onOpen = useCallback(() => {
-    sendRef.current("hello", {
-      client: "talk-motion-react",
-      caps: {
-        browser_asr: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
-        mic_stream: micStreamSupported(),
-        sign_input: signCapRef.current,
+  // Sent first on every (re)connect, before anything queued (A-1): the server learns that this
+  // page understands the listening rules (audio_intent: 1; older pages are closed with 4426 when
+  // the flag is on) and whether this microphone is listening now.
+  const getHello = useCallback(
+    () => ({
+      type: "hello",
+      payload: {
+        client: "talk-motion-react",
+        caps: {
+          browser_asr: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+          mic_stream: micStreamSupported(),
+          sign_input: signCapRef.current,
+          audio_intent: 1,
+        },
+        listening: listeningStateRef.current,
       },
-    });
+    }),
+    []
+  );
+
+  const onOpen = useCallback(() => {
     // Catch up on anything said while we were disconnected.
     listUtterances(conversationId, { afterId: lastIdRef.current, token: guest ? getToken() : undefined })
       .then((res) => dispatch(utterancesLoaded(res.items)))
@@ -279,6 +293,7 @@ export default function ConversationView({
     onBinary: player.chunk,
     onStatus: (next) => dispatch(socketChanged(next)),
     onOpen,
+    getHello,
   });
   sendRef.current = send;
   statusRef.current = status;
@@ -329,6 +344,7 @@ export default function ConversationView({
   // The server is told too, so a result that arrives from a paused or closed microphone is
   // refused there as well (AUDIO-INV-01), and other phones can show this one's state.
   const listeningState = serverListeningState(captureMic);
+  listeningStateRef.current = listeningState;
   useEffect(() => {
     if (!audioIntent || status !== "open") return;
     sendRef.current("listening.state", listeningState);
@@ -346,13 +362,15 @@ export default function ConversationView({
     lang,
     onPartial: (text) => {
       if (!selfMutedRef.current && micLiveRef.current) {
-        send("caption.external", { text, is_final: false, partial_id: partialIdRef.current });
+        send("caption.external", { text, is_final: false, partial_id: partialIdRef.current }, { queue: !audioIntent });
       }
     },
     onFinal: (text, confidence) => {
       // Nothing with no words in it becomes a sentence (AUDIO-INV-02).
       if (selfMutedRef.current || !micLiveRef.current || !hasWords(text)) return;
-      send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current });
+      // With audio_intent, words heard while the connection is down are dropped, not sent later
+      // as if just said (A-1); the screen says the microphone is paused meanwhile.
+      send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current }, { queue: !audioIntent });
       partialIdRef.current = newId();
     },
   });
@@ -516,8 +534,9 @@ export default function ConversationView({
     return theirs
       .map((u) => {
         const decision = decisions[u.id];
+        if (decision?.how === "dismissed") return null;
         if (decision) return { id: u.id, text: decision.text, how: decision.how, key: `${u.id}:${decision.how}:${decision.text}` };
-        if (u.source === "speech" && !isAccepted(u)) return null;
+        if (u.source === "speech" && !isAccepted(u, { required: true })) return null;
         return { id: u.id, text: u.text, how: "heard" };
       })
       .filter(Boolean);
@@ -533,8 +552,8 @@ export default function ConversationView({
   const liveFromThem = useMemo(() => {
     if (liveId === null) return null;
     const u = conv.utterances.find((x) => x.id === liveId);
-    return u && isFromOtherPerson(u, { mode: conv.info?.mode, meId }) && isAccepted(u) ? liveId : null;
-  }, [liveId, conv.utterances, conv.info?.mode, meId]);
+    return u && isFromOtherPerson(u, { mode: conv.info?.mode, meId }) && isAccepted(u, { required: audioIntent }) ? liveId : null;
+  }, [liveId, conv.utterances, conv.info?.mode, meId, audioIntent]);
   const alertTimerRef = useRef(null);
   useEffect(() => {
     if (liveFromThem === null || liveFromThem === lastAlertRef.current) return;
@@ -567,6 +586,7 @@ export default function ConversationView({
       (conv.info?.mode === "same_device" || conv.me?.role === "primary"),
     mode: conv.info?.mode,
     meId,
+    required: audioIntent, // with audio_intent, speech without an outcome is never answered
   };
 
   // What the screen says about this microphone: as captured, plus a browser refusal.
@@ -580,13 +600,20 @@ export default function ConversationView({
         selfSpeaking: selfMuted,
         blocked: (serverAsr ? mic.error : asr.error) === "mic_denied",
         ended: conv.ended,
+        // For the screen only (A-3): recognition erroring and retrying, or the connection down.
+        failed: serverAsr ? mic.error === "mic_failed" : Boolean(asr.error) && asr.error !== "mic_denied",
+        connected: status === "open",
       })
     : null;
 
+  // Changing how this device listens never turns the microphone on (D-27): a microphone that was
+  // off stays off until the person taps to listen. "Listen in this conversation" lasts until the
+  // next change.
   function setListenMode(mode) {
+    if (captureMic.state === "off") setListen(false);
+    setListenAnyway(false);
     saveListenMode(mode);
     setListenModeState(mode);
-    if (mode === "signing_only") setListenAnyway(false);
   }
 
   /** "Ask them to repeat": one tap says a fixed, polite request aloud (the person chose it). */
@@ -632,6 +659,47 @@ export default function ConversationView({
     );
   }
 
+  // With audio_intent the header keeps only who is here and the conversation's own actions; the
+  // display settings move into the audio bar's "More" panel, so the conversation gets the room.
+  const compactHeader = audioIntent && !isStudent;
+  const displaySettings = (
+    <>
+      {!isTeacher && (
+        <span className="conv-their-words">
+          <span>{t("conversation.theirWords", "Their words:")}</span>
+          <Segmented
+            value={theirWords}
+            onChange={setTheirWords}
+            options={[
+              { label: t("conversation.theirWordsCaptions", "Captions"), value: "captions" },
+              { label: t("conversation.theirWordsAvatar", "Captions + avatar"), value: "avatar" },
+            ]}
+            aria-label={t("conversation.theirWordsAria", "Show the other person's words as captions, or also signed by the avatar")}
+          />
+        </span>
+      )}
+      <a
+        href="https://talk-motion.com/feedback?from=conversation"
+        target="_blank"
+        rel="noreferrer"
+        className="conv-report"
+      >
+        {t("conversation.report", "Report a problem")}
+      </a>
+      <Segmented
+        value={textSize}
+        onChange={changeTextSize}
+        options={[
+          { label: "A", value: "s" },
+          { label: "A+", value: "m" },
+          { label: "A++", value: "l" },
+          { label: "A+++", value: "xl" },
+        ]}
+        aria-label={prefsOn ? t("conversation.captionSize", "Caption size") : t("conversation.textSize", "Text size")}
+      />
+    </>
+  );
+
   return (
     <div
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
@@ -640,39 +708,7 @@ export default function ConversationView({
       <div className="conv-header">
         <ParticipantsBar participants={conv.participants} meId={meId} />
         <Space wrap>
-          {!isTeacher && (
-            <span className="conv-their-words">
-              <span>{t("conversation.theirWords", "Their words:")}</span>
-              <Segmented
-                value={theirWords}
-                onChange={setTheirWords}
-                options={[
-                  { label: t("conversation.theirWordsCaptions", "Captions"), value: "captions" },
-                  { label: t("conversation.theirWordsAvatar", "Captions + avatar"), value: "avatar" },
-                ]}
-                aria-label={t("conversation.theirWordsAria", "Show the other person's words as captions, or also signed by the avatar")}
-              />
-            </span>
-          )}
-          <a
-            href="https://talk-motion.com/feedback?from=conversation"
-            target="_blank"
-            rel="noreferrer"
-            className="conv-report"
-          >
-            {t("conversation.report", "Report a problem")}
-          </a>
-          <Segmented
-            value={textSize}
-            onChange={changeTextSize}
-            options={[
-              { label: "A", value: "s" },
-              { label: "A+", value: "m" },
-              { label: "A++", value: "l" },
-              { label: "A+++", value: "xl" },
-            ]}
-            aria-label={prefsOn ? t("conversation.captionSize", "Caption size") : t("conversation.textSize", "Text size")}
-          />
+          {!compactHeader && displaySettings}
           {isStudent && (
             <Space>
               <Switch checked={showPlain} onChange={setPlainChoice} aria-label={t("lesson.plain", "Plain language")} />
@@ -750,6 +786,13 @@ export default function ConversationView({
                 decisions,
                 onSign: (u) => setDecisions((d) => ({ ...d, [u.id]: { how: "confirmed", text: u.text } })),
                 onCorrect: (u, text) => setDecisions((d) => ({ ...d, [u.id]: { how: "corrected", text } })),
+                onDismiss: (u) => setDecisions((d) => ({ ...d, [u.id]: { how: "dismissed" } })),
+                onUndo: (u) =>
+                  setDecisions((d) => {
+                    const next = { ...d };
+                    delete next[u.id];
+                    return next;
+                  }),
                 onAskRepeat: askToRepeat,
               }
             : null
@@ -766,62 +809,13 @@ export default function ConversationView({
         speaking={conv.speaking}
         talkingNames={talkingNames}
         typingNames={typingNames}
-        listening={!selfMuted && (audioIntent ? captureMic.state === "listening" : true) && (serverAsr ? mic.active : asr.listening)}
+        // With audio_intent the bar says what the microphone is doing; this line would repeat it.
+        listening={!audioIntent && !selfMuted && (serverAsr ? mic.active : asr.listening)}
       />
-      {audioIntent && (
-        <>
-          <SoundNotice
-            event={conv.soundEvent}
-            name={
-              conv.soundEvent && conv.soundEvent.participantId !== meId
-                ? conv.participants[conv.soundEvent.participantId]?.displayName
-                : undefined
-            }
-          />
-          {!isStudent && (
-            <ChannelStrip
-              mic={shownMic}
-              signAvailable={signAvailable}
-              signing={signAvailable && signOpen}
-              speaking={conv.speaking}
-              theirWords={isTeacher ? "captions" : theirWords}
-              others={others.map((p) => ({ participantId: p.participantId, name: p.displayName, entry: conv.listeningStates[p.participantId] }))}
-            />
-          )}
-        </>
-      )}
-
-      {!isStudent && (
+      {/* With audio_intent the audio controls live in one bar under the conversation (AudioBar). */}
+      {!isStudent && !audioIntent && (
       <div className="conv-tray-row">
-        {audioIntent && (serverAsr || (asr.supported && !isPrivate)) ? (
-          <Space align="center" wrap>
-            {listenMode === "signing_only" && !listenAnyway ? (
-              <ListenAnyway
-                onListen={() => {
-                  setListenAnyway(true);
-                  setListen(true);
-                }}
-              />
-            ) : (
-              <Switch
-                checked={listen}
-                onChange={setListen}
-                checkedChildren={<AudioOutlined />}
-                unCheckedChildren={<AudioMutedOutlined />}
-                aria-label={t("conversation.listen", "Listen to speech")}
-              />
-            )}
-            <Typography.Text strong role="status">
-              {t("audio.channelMic", "Microphone")}: {micText(shownMic, t)}
-            </Typography.Text>
-            {serverAsr && mic.active && captureMic.state === "listening" && (
-              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
-                <span />
-              </span>
-            )}
-            <ListenModePicker value={listenMode} onChange={setListenMode} signAvailable={signAvailable} />
-          </Space>
-        ) : serverAsr || (asr.supported && !isPrivate) ? (
+        {serverAsr || (asr.supported && !isPrivate) ? (
           <Space align="center">
             <Switch
               checked={listen}
@@ -897,6 +891,65 @@ export default function ConversationView({
         </aside>
       )}
       </div>
+
+      {audioIntent && !isStudent && (
+        <AudioBar
+          mic={shownMic}
+          canListen={serverAsr || (asr.supported && !isPrivate)}
+          cannotListenText={
+            isPrivate
+              ? t("audio.privateNoMic", "Not available in private mode right now. Type instead.")
+              : t("audio.noBrowserMic", "This browser can't turn speech into text. Type instead.")
+          }
+          mode={listenMode}
+          onMode={setListenMode}
+          signAvailable={signAvailable}
+          onListen={() => setListen(true)}
+          onPause={() => setListen(false)}
+          onListenAnyway={() => {
+            setListenAnyway(true);
+            setListen(true);
+          }}
+          level={serverAsr && mic.active && captureMic.state === "listening" ? mic.level : null}
+          others={others.map((p) => ({ participantId: p.participantId, name: p.displayName, entry: conv.listeningStates[p.participantId] }))}
+          settings={<div className="conv-audio-bar__settings">{displaySettings}</div>}
+          channels={{
+            signAvailable,
+            signing: signAvailable && signOpen,
+            speaking: conv.speaking,
+            theirWords: isTeacher ? "captions" : theirWords,
+          }}
+          notice={
+            <SoundNotice
+              event={conv.soundEvent}
+              name={
+                conv.soundEvent && conv.soundEvent.participantId !== meId
+                  ? conv.participants[conv.soundEvent.participantId]?.displayName
+                  : undefined
+              }
+            />
+          }
+          problems={
+            <>
+              {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
+                <p className="conv-audio-bar__problem">
+                  {t("conversation.asrFallback", "Server speech recognition is unavailable, so this device is recognising speech instead.")}
+                </p>
+              )}
+              {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
+                <p className="conv-audio-bar__problem" role="alert">
+                  {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
+                </p>
+              )}
+              {serverAsr && mic.error === "mic_failed" && (
+                <p className="conv-audio-bar__problem" role="alert">
+                  {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
+                </p>
+              )}
+            </>
+          }
+        />
+      )}
 
       {!isLesson && (
       <ComposeTray

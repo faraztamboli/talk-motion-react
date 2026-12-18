@@ -36,7 +36,9 @@ export default function UnclearReview({ text, reasons, onSign, onDiscard }) {
         <QuestionCircleOutlined aria-hidden /> <strong>{t("audio.unclear", "Speech unclear")}.</strong> {uncertainWhy(reasons, t)}{" "}
         {t("audio.notSigned", "Not signed.")}
       </p>
-      <p className="tm-tr-output-text">“{text}”</p>
+      <p className="tm-tr-output-text">
+        <span className="tm-heard-tag">{t("audio.heard", "Heard")}</span> “{text}”
+      </p>
       {editing ? (
         <form className="tm-unclear__edit" onSubmit={save}>
           <Input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={t("audio.correctLabel", "What was said")} maxLength={1000} />

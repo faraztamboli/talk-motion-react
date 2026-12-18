@@ -39,12 +39,17 @@ describe("communication channels (AUD-3)", () => {
     expect(serverListeningState({ state: "listening", reason: null })).toEqual({ state: "listening" });
   });
 
+  it("D-27: a device that never chose listens turn by turn", () => {
+    expect(DEFAULT_LISTEN_MODE).toBe("turns");
+    expect(readListenMode()).toBe("turns");
+  });
+
   it("remembers the mode on this device, and only known modes", () => {
     expect(readListenMode()).toBe(DEFAULT_LISTEN_MODE);
-    saveListenMode("turns");
-    expect(readListenMode()).toBe("turns");
+    saveListenMode("together");
+    expect(readListenMode()).toBe("together");
     saveListenMode("deaf");
-    expect(readListenMode()).toBe("turns");
+    expect(readListenMode()).toBe("together");
     localStorage.setItem(LISTEN_MODE_KEY, "nonsense");
     expect(readListenMode()).toBe(DEFAULT_LISTEN_MODE);
   });
@@ -58,5 +63,18 @@ describe("communication channels (AUD-3)", () => {
     expect(micText({ state: "off", reason: "user" })).toBe("Off");
     expect(otherMicText({ state: "paused", reason: "signing" })).toBe("paused while they sign");
     expect(otherMicText(undefined)).toBeNull();
+  });
+});
+
+describe("micState for the screen (A-3)", () => {
+  const base = { available: true, wanted: true, mode: "turns", listenAnyway: false, signing: false, selfSpeaking: false, blocked: false, ended: false };
+  it("says when recognition fails or the connection is down", () => {
+    expect(micState({ ...base, failed: true })).toEqual({ state: "off", reason: "failed" });
+    expect(micState({ ...base, connected: false })).toEqual({ state: "paused", reason: "connection" });
+    expect(micState(base)).toEqual({ state: "listening", reason: null });
+  });
+  it("a person's own choice still comes first", () => {
+    expect(micState({ ...base, wanted: false, failed: true, connected: false }).reason).toBe("user");
+    expect(micState({ ...base, mode: "signing_only", connected: false }).reason).toBe("signing_only");
   });
 });

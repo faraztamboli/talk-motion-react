@@ -1,7 +1,16 @@
-import React from "react";
+import React, { useId, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Select } from "antd";
-import { AudioMutedOutlined, AudioOutlined, CameraOutlined, MobileOutlined, SoundOutlined, UserOutlined } from "@ant-design/icons";
+import {
+  AudioMutedOutlined,
+  AudioOutlined,
+  CameraOutlined,
+  DownOutlined,
+  MobileOutlined,
+  SoundOutlined,
+  UpOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { LISTEN_MODES, micText, otherMicText } from "../channels";
 
@@ -27,7 +36,9 @@ export function ChannelStrip({ mic, signAvailable, signing, speaking, theirWords
       id: "camera",
       icon: <CameraOutlined aria-hidden />,
       label: t("audio.channelCamera", "Camera"),
-      value: signing ? t("audio.cameraOn", "Reading your signs") : t("audio.cameraOff", "Off"),
+      // The sign panel turns the camera on only after its own tap, so this says what is open,
+      // not that signs are being read.
+      value: signing ? t("audio.cameraPanel", "Sign panel open") : t("audio.cameraOff", "Off"),
       on: signing,
     });
   }
@@ -77,6 +88,14 @@ ChannelStrip.propTypes = {
   others: PropTypes.arrayOf(PropTypes.shape({ participantId: PropTypes.string, name: PropTypes.string, entry: PropTypes.object })),
 };
 
+export function modeHelp(t) {
+  return {
+    together: t("audio.helpTogether", "Always: speech is captioned even while you sign or vocalise. Sounds that are not words are not signed."),
+    turns: t("audio.helpTurns", "Turn by turn: while you sign to the camera, or this device speaks, it does not listen. Speech said then is not captioned."),
+    signing_only: t("audio.helpSigningOnly", "Signing only: this device never turns sound into captions or signs, unless you choose to listen in this conversation."),
+  };
+}
+
 /** How this device listens: chosen once, kept on the device, changed here in one step. */
 export function ListenModePicker({ value, onChange, signAvailable }) {
   const { t } = useTranslation();
@@ -85,11 +104,7 @@ export function ListenModePicker({ value, onChange, signAvailable }) {
     turns: signAvailable ? t("audio.modeTurns", "Pause listening while I sign") : t("audio.modeTurnsNoSign", "Pause listening while I sign (signing is not on here)"),
     signing_only: t("audio.modeSigningOnly", "Signing only: don't listen"),
   };
-  const help = {
-    together: t("audio.helpTogether", "Speech is captioned even while you sign or vocalise. Sounds that are not words are not signed."),
-    turns: t("audio.helpTurns", "While the sign camera is open, this device does not listen. Speech said during that time is not captioned."),
-    signing_only: t("audio.helpSigningOnly", "This device never turns sound into captions or signs, unless you turn listening on for this conversation."),
-  };
+  const help = modeHelp(t);
   return (
     <div className="conv-listen-mode">
       <label htmlFor="conv-listen-mode">{t("audio.modeLabel", "How this device listens")}</label>
@@ -121,3 +136,156 @@ export function ListenAnyway({ onListen }) {
 }
 
 ListenAnyway.propTypes = { onListen: PropTypes.func.isRequired };
+
+/**
+ * The conversation's audio controls in one compact bar (AUD-3, phones first): what the microphone
+ * is doing, the one button that changes it (listen, pause, resume), how this device listens (one
+ * tap between the three ways), and "More" for everything else. It sits under the captions and
+ * never covers them. Nothing here turns a microphone on except the person's own tap.
+ */
+export function AudioBar({
+  mic,
+  canListen,
+  cannotListenText,
+  mode,
+  onMode,
+  signAvailable,
+  onListen,
+  onPause,
+  onListenAnyway,
+  level,
+  others = [],
+  channels,
+  settings,
+  notice,
+  problems,
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const listenedRef = useRef(false);
+  if (mic.state === "listening") listenedRef.current = true;
+
+  let action = null;
+  if (canListen && mic.reason !== "ended" && mic.reason !== "unavailable") {
+    if (mic.reason === "signing_only") {
+      action = { label: t("audio.listenAnyway", "Listen in this conversation"), run: onListenAnyway, icon: <AudioOutlined aria-hidden /> };
+    } else if (mic.reason === "blocked") {
+      // Nothing to pause: the browser refused. Stop trying until the person allows it and taps again.
+      action = { label: t("audio.stopTrying", "Stop trying to listen"), run: onPause, icon: <AudioMutedOutlined aria-hidden /> };
+    } else if (mic.reason === "user") {
+      action = listenedRef.current
+        ? { label: t("audio.resume", "Resume listening"), run: onListen, icon: <AudioOutlined aria-hidden /> }
+        : { label: t("audio.startListening", "Start listening"), run: onListen, icon: <AudioOutlined aria-hidden /> };
+    } else {
+      action = { label: t("audio.pause", "Pause listening"), run: onPause, icon: <AudioMutedOutlined aria-hidden /> };
+    }
+  }
+  const quietOthers = others
+    .map((o) => ({ ...o, text: otherMicText(o.entry, t) }))
+    .filter((o) => o.text && o.entry.state !== "listening");
+  const help = modeHelp(t);
+
+  return (
+    <section className="conv-audio-bar" aria-label={t("audio.barLabel", "Microphone and listening")}>
+      <div className="conv-audio-bar__row">
+        <span className={`conv-audio-bar__mic${mic.state === "listening" ? " is-on" : ""}`} role="status">
+          {mic.state === "listening" ? <AudioOutlined aria-hidden /> : <AudioMutedOutlined aria-hidden />}
+          <span>
+            {t("audio.channelMic", "Microphone")}: {canListen ? micText(mic, t) : cannotListenText || micText(mic, t)}
+          </span>
+          {level != null && (
+            <span className="conv-mic-level" style={{ "--level": level }} aria-hidden="true">
+              <span />
+            </span>
+          )}
+        </span>
+        {action && (
+          <Button className="conv-audio-bar__action" icon={action.icon} onClick={action.run}>
+            {action.label}
+          </Button>
+        )}
+        {canListen && (
+          // Native radios: a named group for screen readers, arrow keys between the three ways,
+          // and one tap to any of them.
+          <fieldset className="conv-audio-bar__mode">
+            <legend className="sr-only">{t("audio.modeLabel", "How this device listens")}</legend>
+            {[
+              { value: "turns", label: t("audio.modeShortTurns", "Turn by turn") },
+              { value: "together", label: t("audio.modeShortTogether", "Always") },
+              { value: "signing_only", label: t("audio.modeShortSigningOnly", "Signing only") },
+            ].map((option) => (
+              <label key={option.value} className={`conv-audio-bar__option${mode === option.value ? " is-checked" : ""}`}>
+                <input
+                  type="radio"
+                  name={`${panelId}-mode`}
+                  value={option.value}
+                  checked={mode === option.value}
+                  onChange={() => onMode(option.value)}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <Button
+          type="text"
+          className="conv-audio-bar__more"
+          aria-expanded={open}
+          aria-controls={panelId}
+          icon={open ? <UpOutlined aria-hidden /> : <DownOutlined aria-hidden />}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {t("audio.more", "More")}
+        </Button>
+      </div>
+      {quietOthers.length > 0 && (
+        <p className="conv-audio-bar__others">
+          {quietOthers.map((o) => (
+            <span key={o.participantId}>
+              <MobileOutlined aria-hidden /> {t("audio.micOf", "Microphone of")} {o.name}: {o.text}
+            </span>
+          ))}
+        </p>
+      )}
+      {notice}
+      {problems}
+      <div id={panelId} className="conv-audio-bar__panel" hidden={!open}>
+        {open && (
+          <>
+            {settings}
+            <ChannelStrip mic={mic} others={others} {...channels} />
+            {canListen && <p className="conv-audio-bar__help">{help[mode]}</p>}
+            {!signAvailable && canListen && mode === "turns" && (
+              <p className="conv-audio-bar__help">{t("audio.turnsNoSign", "Signing to the camera is not on here, so turn by turn pauses only while this device speaks.")}</p>
+            )}
+            <p className="conv-audio-bar__help">
+              {t(
+                "audio.noRecording",
+                "TalkMotion does not record or keep the sound. Captions are the speech recognition's words; words marked unclear are not saved, and your corrections stay on this device."
+              )}
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+AudioBar.propTypes = {
+  mic: PropTypes.shape({ state: PropTypes.string, reason: PropTypes.string }).isRequired,
+  canListen: PropTypes.bool,
+  cannotListenText: PropTypes.string,
+  mode: PropTypes.string.isRequired,
+  onMode: PropTypes.func.isRequired,
+  signAvailable: PropTypes.bool,
+  onListen: PropTypes.func.isRequired,
+  onPause: PropTypes.func.isRequired,
+  onListenAnyway: PropTypes.func.isRequired,
+  level: PropTypes.number,
+  others: PropTypes.array,
+  channels: PropTypes.object,
+  settings: PropTypes.node,
+  notice: PropTypes.node,
+  problems: PropTypes.node,
+};
