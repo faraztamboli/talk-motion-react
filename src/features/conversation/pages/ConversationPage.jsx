@@ -13,6 +13,7 @@ export default function ConversationPage() {
       conversationId={conversationId}
       getToken={getAccessToken}
       initialShare={location.state}
+      startWith={location.state?.startWith || null}
     />
   );
 }

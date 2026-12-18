@@ -114,12 +114,21 @@ function speechLang(spoken) {
  * @param {() => string} getToken   access token, or the guest's participant token
  * @param {boolean} guest
  * @param {{joinCode?: string, expiresAt?: string}} initialShare  show the code right away
+ * @param {"captions"|"type"|"phrases"|"signs"|null} startWith  what to open with, from Home's
+ *   one-tap start (WP5-5): captions start listening, phrases open the phrase board, signs open
+ *   the sign tray where signing is available. Each can be turned off as usual.
  */
-export default function ConversationView({ conversationId, getToken, guest = false, initialShare = null }) {
+export default function ConversationView({
+  conversationId,
+  getToken,
+  guest = false,
+  initialShare = null,
+  startWith = null,
+}) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const conv = useSelector((state) => state.conversationV2);
-  const [listen, setListen] = useState(false);
+  const [listen, setListen] = useState(startWith === "captions");
   // Caption size and how their words show: the preferences document with the preferences flag
   // (kept in the account, the same on every device), otherwise this device's older keys.
   const prefsOn = useFlag("preferences");
@@ -131,7 +140,7 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   const [serverAsrFailed, setServerAsrFailed] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
-  const [signOpen, setSignOpen] = useState(false);
+  const [signOpen, setSignOpen] = useState(startWith === "signs");
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
   const theirWords = prefsOn ? userPrefs.communication.their_words : legacyTheirWords;
   const setTheirWords = (value) => {
@@ -157,6 +166,12 @@ export default function ConversationView({ conversationId, getToken, guest = fal
   // draft.suggestions, by request_id
   const trayWaitersRef = useRef(new Map());
   const [prefs, setPref] = useSpeakPrefs();
+  // Open the phrase board once, when the conversation opens with phrases (WP5-5).
+  const openPhrasesRef = useRef(startWith === "phrases");
+  useEffect(() => {
+    if (openPhrasesRef.current && !prefs.phrasesOpen) setPref("phrasesOpen", true);
+    openPhrasesRef.current = false;
+  }, [prefs.phrasesOpen, setPref]);
   // The newest reply-suggestion request: older answers are dropped when they arrive late.
   const latestSuggestRef = useRef(null);
   const autoTimerRef = useRef(null);
