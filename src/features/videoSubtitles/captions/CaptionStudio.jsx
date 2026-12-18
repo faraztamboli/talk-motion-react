@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import { Alert, Button, Checkbox, Collapse, Dropdown, Input, InputNumber, Modal, Popconfirm, Progress, Select, Space, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Progress, Select, Space, Tooltip, Typography } from "antd";
+import AccessibleConfirm from "../../../components/accessibility/AccessibleConfirm";
+import AccessibleDropdown from "../../../components/accessibility/AccessibleDropdown";
+import AccessibleModal from "../../../components/accessibility/AccessibleModal";
 import {
   AudioOutlined,
   CheckCircleFilled,
@@ -284,7 +287,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
   return (
     <div className="tm-cc">
       {contextHolder}
-      <Modal
+      <AccessibleModal
         open={Boolean(mergePrompt)}
         title={t("subtitles.captions.mergeTitle", "You already have captions")}
         onCancel={() => setMergePrompt(null)}
@@ -305,9 +308,9 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
             existing: cues.length,
             count: mergePrompt.incoming.length,
           })}
-      </Modal>
+      </AccessibleModal>
 
-      <Modal
+      <AccessibleModal
         open={Boolean(paste)}
         title={t("subtitles.captions.pasteTitle", "Paste the YouTube transcript")}
         onCancel={() => setPaste(null)}
@@ -333,7 +336,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
           {t("subtitles.captions.pasteCheck", "YouTube's automatic captions can have mistakes. Read them through afterwards.")}
         </Typography.Paragraph>
         {paste?.error && <Alert type="error" showIcon message={paste.error} />}
-      </Modal>
+      </AccessibleModal>
 
       <div className="tm-cc-head">
         <div>
@@ -520,7 +523,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                       {t("subtitles.captions.auto", "Make captions from an audio file")}
                     </Button>
                   </Tooltip>
-                  <Dropdown
+                  <AccessibleDropdown
                     disabled={!cues.length}
                     menu={{
                       items: [
@@ -532,7 +535,7 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                     }}
                   >
                     <Button icon={<DownloadOutlined />}>{t("subtitles.captions.export", "Download")}</Button>
-                  </Dropdown>
+                  </AccessibleDropdown>
                 </Space>
                 <Space wrap>
                   <label className="tm-sub-inline">
@@ -543,11 +546,11 @@ export default function CaptionStudio({ recordingId, tracks, captionsAvailable, 
                     {t("subtitles.captions.applyShift", "Move")}
                   </Button>
                   {track && (
-                    <Popconfirm title={t("subtitles.captions.deleteTrackQ", "Delete the {{lang}} captions?", { lang: languageLabel(language) })} okText={t("subtitles.delete", "Delete")} okButtonProps={{ danger: true }} onConfirm={removeTrack}>
+                    <AccessibleConfirm title={t("subtitles.captions.deleteTrackQ", "Delete the {{lang}} captions?", { lang: languageLabel(language) })} okText={t("subtitles.delete", "Delete")} okButtonProps={{ danger: true }} onConfirm={removeTrack}>
                       <Button size="small" danger loading={deleteState.isLoading}>
                         {t("subtitles.captions.deleteTrack", "Delete all {{lang}} captions", { lang: languageLabel(language) })}
                       </Button>
-                    </Popconfirm>
+                    </AccessibleConfirm>
                   )}
                 </Space>
               </div>

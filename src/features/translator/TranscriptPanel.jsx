@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
-import { Button, Empty, Popconfirm } from "antd";
+import { Button, Empty } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { MdDelete, MdPanTool, MdRecordVoiceOver } from "react-icons/md";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -31,7 +32,7 @@ export default function TranscriptPanel() {
           <p className="tm-tr-muted">{t("translator.conversationSub", "Everything signed or spoken, in order")}</p>
         </div>
         {entries.length > 0 && (
-          <Popconfirm
+          <AccessibleConfirm
             title={t("translator.clearConversationQ", "Clear the conversation?")}
             okText={t("translator.clearConversationOk", "Clear")}
             cancelText={t("translator.cancel", "Cancel")}
@@ -40,7 +41,7 @@ export default function TranscriptPanel() {
             <Button type="text" icon={<MdDelete size={18} aria-hidden />} aria-label={t("translator.clearConversation", "Clear conversation")}>
               {t("translator.clearConversationShort", "Clear")}
             </Button>
-          </Popconfirm>
+          </AccessibleConfirm>
         )}
       </header>
       <div

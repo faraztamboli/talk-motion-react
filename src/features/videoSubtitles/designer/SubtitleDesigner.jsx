@@ -22,6 +22,7 @@ import { rpcErrorMessage } from "../../../api/rpc";
 import "../videoSubtitles.css";
 import "../studio.css";
 import { useNotices } from "../../../components/accessibility/notices";
+import confirmDialog from "../../../components/accessibility/confirmDialog";
 
 const STEPS = ["choose", "sign", "captions", "publish"];
 const PENDING = new Set(["recording", "stopping", "queued", "uploading"]);
@@ -226,7 +227,7 @@ export default function SubtitleDesigner() {
         return;
       }
       if (recording) {
-        Modal.confirm({
+        confirmDialog(Modal, {
           title: t("subtitles.newRecordingQ", "Start a new recording with this video?"),
           content: t("subtitles.newRecordingBody", "Your current recording stays in My Videos."),
           okText: t("subtitles.newRecording", "Start a new recording"),

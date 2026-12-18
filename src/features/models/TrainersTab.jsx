@@ -6,6 +6,7 @@ import { rpcErrorMessage } from "../../api/rpc";
 import { useModelContext } from "./ModelPage";
 import { useAddTrainerMutation, useRemoveTrainerMutation } from "./modelsApi";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 /** People who can record samples for this model and train it. The owner manages the list. */
 export default function TrainersTab() {
@@ -33,7 +34,7 @@ export default function TrainersTab() {
   };
 
   const remove = (tr) =>
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("models.trainers.removeTitle", "Remove {{name}}?", { name: tr.fullname || tr.username }),
       content: t("models.trainers.removeBody", "They can no longer record samples or train this model. Samples they recorded stay."),
       okText: t("models.trainers.removeOk", "Remove"),

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Alert, Button, Form, Input, Modal, Skeleton, Tag, Typography } from "antd";
+import { Alert, Button, Form, Input, Skeleton, Tag, Typography } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { PlusOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import MetaDecorator from "../../components/MetaDecorator";
@@ -43,7 +44,7 @@ export function NameModal({ open, title, okText, initial, onSubmit, onClose, nam
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       title={title}
       onCancel={onClose}
@@ -73,7 +74,7 @@ export function NameModal({ open, title, okText, initial, onSubmit, onClose, nam
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </Form>
       {error && <Alert type="error" showIcon message={error} />}
-    </Modal>
+    </AccessibleModal>
   );
 }
 

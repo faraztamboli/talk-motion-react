@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Button, Form, Input, Modal, Radio, Upload } from "antd";
+import { Button, Form, Input, Radio, Upload } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import { MdOutlineNewLabel } from "react-icons/md";
 import { InboxOutlined } from "@ant-design/icons";
 import useMessageApi from "../../hooks/useMessageApi";
@@ -11,7 +12,7 @@ const CollectionCreateForm = (props) => {
   const [form] = Form.useForm();
 
   return (
-    <Modal
+    <AccessibleModal
       open={props.open}
       title="Create a new Classroom"
       destroyOnClose
@@ -97,7 +98,7 @@ const CollectionCreateForm = (props) => {
           </Radio.Group>
         </Form.Item>
       </Form>
-    </Modal>
+    </AccessibleModal>
   );
 };
 

@@ -15,7 +15,12 @@ const closeLabel = () => (i18n.isInitialized ? i18n.t("notices.close", "Close") 
  * - other notices close after a reading time (readingSeconds), or stay until closed when the
  *   person chose "Keep notices until I close them" (accessibility.notices);
  * - the same error again replaces the open one instead of stacking a copy;
- * - every text notice is also read out by screen readers (announcer.js), errors assertively.
+ * - every text notice is also read out by screen readers (announcer.js), errors assertively; the
+ *   same text again within REPEAT_MS (two parts of a screen reporting one failure) is read once;
+ * - the last HISTORY_SIZE notices are kept for this visit, in memory only, and listed by the
+ *   Notices button in the header (NoticeHistory.jsx), so a notice that was missed, closed or
+ *   timed out can be read again with the keyboard, without hovering. A repeat updates its entry
+ *   ("3 times") instead of adding copies.
  *
  * Without the flag nothing changes: static calls behave as antd's message.* did (3 s), and the
  * useMessageApi hook keeps its reading time.
@@ -48,6 +53,71 @@ export function noticeSeconds(type, text, { action = false, fallback } = {}, cur
 
 let counter = 0;
 
+// ---------- Recent notices (this visit only, never stored) ----------
+export const HISTORY_SIZE = 20;
+export const REPEAT_MS = 1500;
+let history = [];
+let unread = 0;
+const listeners = new Set();
+const emit = () => listeners.forEach((fn) => fn());
+
+/** The recent notices, newest first: [{ id, type, text, at, count, fresh }]. "New" counts entries
+ * not yet seen, so a notice repeated three times is one new entry (browser check, 2026-12-16). */
+export const getNoticeHistory = () => history;
+export const getUnreadNotices = () => unread;
+export function subscribeNoticeHistory(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export function markNoticesRead() {
+  if (!unread) return;
+  unread = 0;
+  history = history.map((h) => (h.fresh ? { ...h, fresh: false } : h));
+  emit();
+}
+export function clearNoticeHistory() {
+  history = [];
+  unread = 0;
+  emit();
+}
+
+function remember(type, text, now) {
+  const [top, ...rest] = history;
+  if (top && top.type === type && top.text === text) {
+    if (!top.fresh) unread += 1;
+    history = [{ ...top, at: now, count: top.count + 1, fresh: true }, ...rest];
+  } else {
+    history = [{ id: ++counter, type, text, at: now, count: 1, fresh: true }, ...history].slice(0, HISTORY_SIZE);
+    unread = history.filter((h) => h.fresh).length;
+  }
+  emit();
+}
+
+let lastSpoken = { text: null, at: 0 };
+function speak(text, kind, now) {
+  if (lastSpoken.text === text && now - lastSpoken.at < REPEAT_MS) return;
+  lastSpoken = { text, at: now };
+  announce(text, kind === "error" ? "assertive" : "polite");
+}
+
+/** For tests. */
+export function resetNoticesForTests() {
+  history = [];
+  unread = 0;
+  lastSpoken = { text: null, at: 0 };
+  emit();
+}
+
+/**
+ * After a notice's Close button, focus would fall to the page's start (the notice is gone). It
+ * goes to the header's Notices button instead, where the same notice can be read again
+ * (independent review, 2026-12-16).
+ */
+function focusNoticesButton() {
+  const buttons = [...document.querySelectorAll(".tm-notices-btn")];
+  (buttons.find((b) => b.offsetParent !== null) || buttons[0])?.focus();
+}
+
 function body(api, key, content, action, closable) {
   return (
     <span className="tm-notice">
@@ -65,7 +135,14 @@ function body(api, key, content, action, closable) {
         </button>
       )}
       {closable && (
-        <button type="button" className="tm-notice-btn tm-notice-close" onClick={() => api.destroy(key)}>
+        <button
+          type="button"
+          className="tm-notice-btn tm-notice-close"
+          onClick={() => {
+            api.destroy(key);
+            focusNoticesButton();
+          }}
+        >
           {closeLabel()}
         </button>
       )}
@@ -87,11 +164,14 @@ export function showNotice(api, type, content, options = {}) {
     api.open({ type: kind, content, ...(seconds === undefined ? {} : { duration: seconds }) });
   } else {
     const stays = seconds === 0;
-    // The same important notice again replaces the open one.
-    const key = stays && text ? `tm-notice:${kind}:${text}` : `tm-notice-${++counter}`;
+    // The same notice again replaces the open one (and restarts its time) instead of stacking a
+    // copy under it.
+    const key = text ? `tm-notice:${kind}:${text}` : `tm-notice-${++counter}`;
     api.open({ key, type: kind, content: stays || action ? body(api, key, content, action, stays) : content, duration: seconds });
   }
-  if (text && (options.announce ?? policy.keep)) announce(text, kind === "error" ? "assertive" : "polite");
+  const now = Date.now();
+  if (text && policy.keep) remember(kind, text, now);
+  if (text && (options.announce ?? policy.keep)) speak(text, kind, now);
 }
 
 /** A config object such as { content, key, duration } rather than the content itself. */

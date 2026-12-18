@@ -4,7 +4,6 @@ import {
   Input,
   Space,
   Button,
-  Dropdown,
   Modal,
   Empty,
   Tag,
@@ -15,6 +14,7 @@ import {
   Tooltip,
   Badge,
 } from "antd";
+import AccessibleDropdown from "../components/accessibility/AccessibleDropdown";
 import {
   SearchOutlined,
   FolderOutlined,
@@ -558,7 +558,7 @@ function CourseTreeManager(props) {
               </Tooltip>
             </>
           )}
-          <Dropdown
+          <AccessibleDropdown
             menu={{
               items: menuItems,
               onClick: ({ key }) => handleContextMenuClick({ key, node }),
@@ -580,7 +580,7 @@ function CourseTreeManager(props) {
                 }}
               />
             </Tooltip>
-          </Dropdown>
+          </AccessibleDropdown>
         </Space>
       </div>
     );

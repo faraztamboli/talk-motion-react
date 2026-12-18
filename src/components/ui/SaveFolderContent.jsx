@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Modal, Form, Input, Button, Tabs, List, Typography } from "antd";
+import { Form, Input, Button, Tabs, List, Typography } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import { AndroidOutlined, AppleOutlined } from "@ant-design/icons";
 import useMessageApi from "../../hooks/useMessageApi";
 import useSubtitleVideos from "../../hooks/useSubtitleVideos";
@@ -60,7 +61,7 @@ function ModelPrice(props) {
   }
 
   return (
-    <Modal
+    <AccessibleModal
       open={props.open}
       title="Add a video recording or a model"
       destroyOnClose
@@ -158,7 +159,7 @@ function ModelPrice(props) {
           };
         })}
       />
-    </Modal>
+    </AccessibleModal>
   );
 }
 

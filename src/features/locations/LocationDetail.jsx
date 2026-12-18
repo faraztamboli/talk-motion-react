@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Form, Input, List, Popconfirm, Select, Skeleton, Space, Switch, Tag, Typography } from "antd";
+import { Alert, Button, Card, Form, Input, List, Select, Skeleton, Space, Switch, Tag, Typography } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../components/accessibility/notices";
 import { PrinterOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Link, useParams } from "react-router-dom";
@@ -244,11 +245,11 @@ export default function LocationDetail() {
               <List.Item
                 actions={[
                   m.user_id !== meId && (
-                    <Popconfirm key="rm" title={`Remove ${m.display_name}?`} okText="Remove" onConfirm={() => remove(m.user_id)}>
+                    <AccessibleConfirm key="rm" title={`Remove ${m.display_name}?`} okText="Remove" onConfirm={() => remove(m.user_id)}>
                       <Button danger size="small">
                         Remove
                       </Button>
-                    </Popconfirm>
+                    </AccessibleConfirm>
                   ),
                 ].filter(Boolean)}
               >

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Modal,
   Button,
   Space,
   Typography,
@@ -13,8 +12,9 @@ import {
   Alert,
   Tabs,
   Avatar,
-  Popconfirm,
 } from "antd";
+import AccessibleConfirm from "../accessibility/AccessibleConfirm";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import {
   UserOutlined,
   TeamOutlined,
@@ -175,7 +175,8 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
               renderItem={(item) => (
                 <List.Item
                   actions={[
-                    <Popconfirm
+                    <AccessibleConfirm
+                      key="remove"
                       title="Remove this permission?"
                       onConfirm={() => handleRemovePermission(item.id)}
                       okText="Yes"
@@ -189,7 +190,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
                       >
                         Remove
                       </Button>
-                    </Popconfirm>,
+                    </AccessibleConfirm>,
                   ]}
                 >
                   <List.Item.Meta
@@ -283,7 +284,8 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
               renderItem={(item) => (
                 <List.Item
                   actions={[
-                    <Popconfirm
+                    <AccessibleConfirm
+                      key="remove"
                       title="Remove this permission?"
                       onConfirm={() => handleRemovePermission(item.id)}
                       okText="Yes"
@@ -297,7 +299,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
                       >
                         Remove
                       </Button>
-                    </Popconfirm>,
+                    </AccessibleConfirm>,
                   ]}
                 >
                   <List.Item.Meta
@@ -340,7 +342,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
         Permissions
       </Button>
 
-      <Modal
+      <AccessibleModal
         open={open}
         title={
           <Space>
@@ -367,7 +369,7 @@ const FolderPermissionsModal = ({ folderId, course, onSuccess }) => {
         />
 
         <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
-      </Modal>
+      </AccessibleModal>
     </>
   );
 };

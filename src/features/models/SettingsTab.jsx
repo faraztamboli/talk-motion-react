@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Card, Input, Modal, Space, Typography } from "antd";
+import { Alert, Button, Card, Input, Space, Typography } from "antd";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
 import { useModelContext } from "./ModelPage";
@@ -106,7 +107,7 @@ export default function SettingsTab() {
         error={editError}
       />
 
-      <Modal
+      <AccessibleModal
         open={deleting}
         title={t("models.settings.confirmTitle", "Delete “{{title}}”?", { title: model.title })}
         okText={t("models.settings.delete", "Delete model")}
@@ -123,7 +124,7 @@ export default function SettingsTab() {
           {t("models.settings.confirmBody", "Type the model's name to confirm:")} <strong>{model.title}</strong>
         </Typography.Paragraph>
         <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-label={t("models.settings.confirmLabel", "Model name")} autoFocus />
-      </Modal>
+      </AccessibleModal>
     </div>
   );
 }

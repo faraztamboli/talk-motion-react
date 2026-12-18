@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Card, Button, Dropdown, Avatar, Tooltip, Space, Badge } from "antd";
+import { Card, Button, Avatar, Tooltip, Space, Badge } from "antd";
+import AccessibleDropdown from "../accessibility/AccessibleDropdown";
 import { MdOutlineArrowRightAlt, MdMoreVert } from "react-icons/md";
 import { Link } from "react-router-dom";
 import { UserOutlined, UserAddOutlined } from "@ant-design/icons";
@@ -174,7 +175,7 @@ export const ClassroomCard = (props) => {
           />
         </div>
 
-        <Dropdown menu={{ items }} placement="bottomRight" trigger={["click"]}>
+        <AccessibleDropdown menu={{ items }} placement="bottomRight" trigger={["click"]}>
           <Button
             className="flex"
             style={{
@@ -194,7 +195,7 @@ export const ClassroomCard = (props) => {
           >
             <MdMoreVert size={20} aria-hidden="true" />
           </Button>
-        </Dropdown>
+        </AccessibleDropdown>
       </div>
 
       <div className="card_content" style={{ marginTop: "1.5rem" }}>

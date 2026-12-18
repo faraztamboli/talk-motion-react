@@ -1,7 +1,9 @@
 /** Dialogs used on the course page: add videos, share, move. */
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Checkbox, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import { Alert, Button, Checkbox, Empty, Input, List, Segmented, Select, Skeleton, Tag, Typography } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { CheckOutlined, PlayCircleOutlined, SearchOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -58,7 +60,7 @@ export function AddVideosModal({ course, open, onClose }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={() => onClose(0)}
       title={t("teach.addVideos.title", "Add videos to “{{name}}”", { name: course.name })}
@@ -146,7 +148,7 @@ export function AddVideosModal({ course, open, onClose }) {
         />
       )}
       {error && <Alert type="error" showIcon message={error} className="tm-gap-sm" />}
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -186,7 +188,7 @@ export function ShareCourseModal({ course, open, onClose }) {
   const teaching = classrooms?.rows || [];
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       title={t("teach.shareCourse.title", "Share “{{name}}”", { name: course.name })}
@@ -209,7 +211,7 @@ export function ShareCourseModal({ course, open, onClose }) {
             renderItem={(s) => (
               <List.Item
                 actions={[
-                  <Popconfirm
+                  <AccessibleConfirm
                     key="stop"
                     title={t("teach.shareCourse.stopConfirm", "Stop sharing with {{name}}?", { name: s.name })}
                     okText={t("teach.classroom.unshare", "Stop sharing")}
@@ -217,7 +219,7 @@ export function ShareCourseModal({ course, open, onClose }) {
                     onConfirm={() => doUnshare(s)}
                   >
                     <Button loading={busy === `${s.type}-${s.id}`}>{t("teach.classroom.unshare", "Stop sharing")}</Button>
-                  </Popconfirm>,
+                  </AccessibleConfirm>,
                 ]}
               >
                 <List.Item.Meta
@@ -286,7 +288,7 @@ export function ShareCourseModal({ course, open, onClose }) {
           </Button>
         )}
       />
-    </Modal>
+    </AccessibleModal>
   );
 }
 
@@ -321,7 +323,7 @@ export function MoveModal({ item, open, onClose, onMoved }) {
   };
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       onOk={submit}
@@ -331,6 +333,7 @@ export function MoveModal({ item, open, onClose, onMoved }) {
       cancelButtonProps={{ size: "large" }}
       confirmLoading={moving}
       title={t("teach.move.title", "Move “{{name}}”", { name: item?.name })}
+      dirty={destination !== null}
       destroyOnClose
     >
       <Typography.Paragraph className="tm-teach-help">
@@ -349,6 +352,6 @@ export function MoveModal({ item, open, onClose, onMoved }) {
         aria-label={t("teach.move.placeholder", "Choose a course or section")}
       />
       {error && <Alert type="error" showIcon message={error} className="tm-gap-sm" />}
-    </Modal>
+    </AccessibleModal>
   );
 }

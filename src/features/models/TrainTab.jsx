@@ -7,6 +7,7 @@ import { useModelContext } from "./ModelPage";
 import { useCancelTrainingMutation, useGetTrainingReadinessQuery, useListTrainingJobsQuery, useStartTrainingMutation } from "./modelsApi";
 import useTrainingJob from "./train/useTrainingJob";
 import { STAGES, isTerminal, parseProgress, percent, progressPercent } from "./train/trainingProgress";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 const JOB_TAG = {
   queued: { color: "default", label: "Waiting" },
@@ -67,7 +68,7 @@ export default function TrainTab() {
   };
 
   const cancel = () =>
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("models.train.cancelTitle", "Stop training?"),
       content: t("models.train.cancelBody", "The model keeps its previous version. You can start again any time."),
       okText: t("models.train.cancelOk", "Stop training"),

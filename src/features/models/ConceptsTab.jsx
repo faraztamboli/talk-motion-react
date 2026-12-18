@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Card,
-  Dropdown,
   Empty,
   Form,
   Input,
@@ -17,6 +16,8 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import AccessibleDropdown from "../../components/accessibility/AccessibleDropdown";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { MoreOutlined, PlayCircleOutlined, PlusOutlined, VideoCameraAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { rpcErrorMessage } from "../../api/rpc";
@@ -30,6 +31,7 @@ import {
 } from "./modelsApi";
 import ConceptVideoModal from "./ConceptVideoModal";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 /** "hello, thank you\nplease" -> ["hello", "thank you", "please"] (trimmed, unique, non-empty). */
 export function splitConceptInput(text) {
@@ -97,17 +99,19 @@ export default function ConceptsTab() {
 
   const changeTarget = (c) => {
     let value = c.target;
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("models.concepts.targetTitle", "Sample target for “{{label}}”", { label: c.label }),
       content: (
         <Space direction="vertical">
           <Typography.Text type="secondary">
             {t("models.concepts.targetHelp", "More samples make recognition more reliable. 15 to 30 is a good range.")}
           </Typography.Text>
-          <InputNumber min={1} max={500} defaultValue={c.target} onChange={(v) => (value = v)} aria-label="Target" />
+          <InputNumber min={1} max={500} defaultValue={c.target} onChange={(v) => (value = v)} aria-label="Target" autoFocus />
         </Space>
       ),
       okText: t("models.form.save", "Save"),
+      // Focus starts in the number field, the thing this dialog asks for.
+      autoFocusButton: null,
       onOk: () => updateConcept({ modelId, concept: c.concept, target: value }).unwrap().catch((err) => {
         messageApi.error(rpcErrorMessage(err));
       }),
@@ -115,7 +119,7 @@ export default function ConceptsTab() {
   };
 
   const confirmDelete = (c) =>
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("models.concepts.deleteTitle", "Delete “{{label}}”?", { label: c.label }),
       content:
         c.sampleCount > 0
@@ -152,7 +156,7 @@ export default function ConceptsTab() {
       }
     };
     if (target && target.concept !== renaming.concept) {
-      modal.confirm({
+      confirmDialog(modal, {
         title: t("models.concepts.mergeTitle", "Merge into “{{label}}”?", { label: target.label }),
         content: t("models.concepts.mergeBody", "“{{a}}” already exists. Its samples and these will be combined.", { a: target.label }),
         okText: t("models.concepts.mergeOk", "Merge"),
@@ -227,7 +231,7 @@ export default function ConceptsTab() {
               {t("models.concepts.record", "Record")}
             </Button>
           )}
-          <Dropdown
+          <AccessibleDropdown
             trigger={["click"]}
             menu={{
               items: [
@@ -251,7 +255,7 @@ export default function ConceptsTab() {
             }}
           >
             <Button size="small" icon={<MoreOutlined />} aria-label={t("models.concepts.more", "More actions for {{label}}", { label: c.label })} />
-          </Dropdown>
+          </AccessibleDropdown>
         </Space>
       ),
     },
@@ -344,7 +348,7 @@ export default function ConceptsTab() {
 
       <ConceptVideoModal open={Boolean(videoFor)} modelId={modelId} concept={videoFor} onClose={() => setVideoFor(null)} />
 
-      <Modal
+      <AccessibleModal
         open={Boolean(renaming)}
         title={t("models.concepts.renameTitle", "Rename “{{label}}”", { label: renaming?.label })}
         okText={t("models.concepts.renameOk", "Rename")}
@@ -361,7 +365,7 @@ export default function ConceptsTab() {
             <Input autoFocus />
           </Form.Item>
         </Form>
-      </Modal>
+      </AccessibleModal>
     </div>
   );
 }

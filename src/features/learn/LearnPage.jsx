@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Collapse, Popconfirm, Progress, Skeleton, Space, Typography } from "antd";
+import { Alert, Button, Card, Collapse, Progress, Skeleton, Space, Typography } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../components/accessibility/notices";
 import { HeartOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
@@ -162,9 +163,9 @@ export default function LearnPage() {
             <Link to="/classrooms/find">{t("learn.joinClass", "join a classroom here")}</Link>.
           </Typography.Paragraph>
           {progress.length > 0 && (
-            <Popconfirm title={t("learn.resetConfirm", "Start over? Your practice history is deleted.")} onConfirm={reset}>
+            <AccessibleConfirm title={t("learn.resetConfirm", "Start over? Your practice history is deleted.")} onConfirm={reset}>
               <Button type="link" danger style={{ padding: 0 }}>{t("learn.reset", "Start over")}</Button>
-            </Popconfirm>
+            </AccessibleConfirm>
           )}
         </>
       )}

@@ -8,6 +8,7 @@ import { useModelContext } from "./ModelPage";
 import { useDeleteSamplesMutation, useGetConceptSamplesQuery, useGetSampleFramesQuery } from "./modelsApi";
 import SampleReplay from "./SampleReplay";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 const HAND = { 1: "Right", 2: "Left", 3: "Both" };
 const FLAG = {
@@ -51,7 +52,7 @@ export default function ConceptSamples() {
   }
 
   const remove = (ids) =>
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("models.samples.deleteTitle", "Delete {{count}} sample(s)?", { count: ids.length }),
       content: t("models.samples.deleteBody", "They won't be used the next time the model is trained."),
       okText: t("models.concepts.deleteOk", "Delete"),

@@ -17,6 +17,7 @@ import TestModeNotice from "./TestModeNotice";
 import "../models/models.css";
 import "./store.css";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 const STATUS = {
   active: { color: "success", label: "Active" },
@@ -58,7 +59,7 @@ export default function PurchasesPage() {
 
   const cancel = (p) => {
     const renewing = p.status === "active" && p.renews_at;
-    modal.confirm({
+    confirmDialog(modal, {
       title: t("store.cancelTitle", "Cancel “{{name}}”?", { name: p.name }),
       content: renewing
         ? t("store.cancelBodyRenewing", "You won't be charged again. You can keep using it until {{date}}, and change your mind before then.", {

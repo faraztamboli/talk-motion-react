@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Breadcrumb, Button, Dropdown, List, Modal, Skeleton, Tag, Typography } from "antd";
+import { Breadcrumb, Button, List, Modal, Skeleton, Tag, Typography } from "antd";
+import AccessibleDropdown from "../../components/accessibility/AccessibleDropdown";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -29,6 +30,7 @@ import { AddVideosModal, MoveModal, ShareCourseModal } from "./courseModals";
 import CourseLessons, { lessonLink } from "./CourseLessons";
 import useNavState from "../../hooks/useNavState";
 import { useNotices } from "../../components/accessibility/notices";
+import confirmDialog from "../../components/accessibility/confirmDialog";
 
 export { lessonLink };
 
@@ -137,7 +139,7 @@ export default function CoursePage() {
         setTarget(item);
         setDialog("move");
       } else if (key === "delete") {
-        modal.confirm({
+        confirmDialog(modal, {
           title: self
             ? t("teach.course.deleteSelf", "Delete “{{name}}” and everything in it?", { name: item.name })
             : t("teach.course.deleteSection", "Delete the section “{{name}}” and everything in it?", { name: item.name }),
@@ -184,9 +186,9 @@ export default function CoursePage() {
                 </Button>
               )}
               {isOwner && (
-                <Dropdown menu={itemMenu(course, true)} trigger={["click"]}>
+                <AccessibleDropdown menu={itemMenu(course, true)} trigger={["click"]}>
                   <Button size="large" icon={<MoreOutlined />} aria-label={t("teach.course.more", "More options")} />
-                </Dropdown>
+                </AccessibleDropdown>
               )}
             </>
           )
@@ -254,9 +256,9 @@ export default function CoursePage() {
                       </Button>,
                       ...(canEdit
                         ? [
-                            <Dropdown key="more" menu={itemMenu(s)} trigger={["click"]}>
+                            <AccessibleDropdown key="more" menu={itemMenu(s)} trigger={["click"]}>
                               <Button icon={<MoreOutlined />} aria-label={t("teach.course.moreFor", "More options for {{name}}", { name: s.name })} />
-                            </Dropdown>,
+                            </AccessibleDropdown>,
                           ]
                         : []),
                     ]}

@@ -2560,6 +2560,50 @@ html[dir="rtl"] .ant-layout-footer {
   outline: 2px solid var(--tm-border-strong);
 }
 
+/* The Notices button and its list (components/accessibility/NoticeHistory.jsx). */
+.tm-notices-btn {
+  position: relative;
+}
+.tm-notices-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--tm-action-primary-bg, #0b57d0);
+  color: var(--tm-action-primary-fg, #ffffff);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 20px;
+}
+.tm-notices-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-notices-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tm-border-subtle, #d7dce3);
+}
+.tm-notices-kind {
+  font-weight: 600;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-notices-item--error .tm-notices-kind {
+  color: var(--tm-status-error-fg, #b42318);
+}
+.tm-notices-item--warning .tm-notices-kind {
+  color: var(--tm-status-warning-fg, #8a3b00);
+}
+.tm-notices-text {
+  color: var(--tm-text-primary, #16181d);
+  overflow-wrap: anywhere;
+}
+.tm-notices-meta {
+  font-size: 0.875rem;
+  color: var(--tm-text-muted, #555d69);
+}
+
 /* Notices that stay until closed (components/accessibility/notices.jsx). */
 .tm-notice {
   display: inline-flex;

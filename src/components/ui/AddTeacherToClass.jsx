@@ -1,12 +1,13 @@
 import React, { useState } from "react";
-import { Form, Input, Modal } from "antd";
+import { Form, Input } from "antd";
+import AccessibleModal from "../accessibility/AccessibleModal";
 import useMessageApi from "../../hooks/useMessageApi";
 
 const CollectionCreateForm = (props) => {
   const [form] = Form.useForm();
 
   return (
-    <Modal
+    <AccessibleModal
       open={props.open}
       title="Add Teacher to classroom"
       destroyOnClose
@@ -44,7 +45,7 @@ const CollectionCreateForm = (props) => {
           <Input />
         </Form.Item>
       </Form>
-    </Modal>
+    </AccessibleModal>
   );
 };
 

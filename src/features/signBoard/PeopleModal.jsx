@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Alert, AutoComplete, Avatar, Button, Input, List, Modal, Popconfirm, Select, Space, Typography } from "antd";
+import { Alert, AutoComplete, Avatar, Button, Input, List, Select, Space, Typography } from "antd";
+import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
+import AccessibleModal from "../../components/accessibility/AccessibleModal";
 import { UserAddOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { initials } from "./boardLogic";
@@ -56,7 +58,7 @@ export default function PeopleModal({ open, onClose, me }) {
     .map((p) => ({ value: p.username, label: <Person {...p} />, person: p }));
 
   return (
-    <Modal
+    <AccessibleModal
       open={open}
       onCancel={onClose}
       footer={<Button onClick={onClose}>{t("common.done", "Done")}</Button>}
@@ -108,7 +110,7 @@ export default function PeopleModal({ open, onClose, me }) {
                   { value: "admin", label: t("signBoard.people.admin", "Admin") },
                 ]}
               />,
-              <Popconfirm
+              <AccessibleConfirm
                 key="remove"
                 title={t("signBoard.people.removeConfirm", "Remove {{name}} from the board?", { name: m.name })}
                 okText={t("signBoard.people.remove", "Remove")}
@@ -119,14 +121,14 @@ export default function PeopleModal({ open, onClose, me }) {
                 <Button type="link" danger disabled={m.username === me}>
                   {t("signBoard.people.remove", "Remove")}
                 </Button>
-              </Popconfirm>,
+              </AccessibleConfirm>,
             ]}
           >
             <Person {...m} />
           </List.Item>
         )}
       />
-    </Modal>
+    </AccessibleModal>
   );
 }
 

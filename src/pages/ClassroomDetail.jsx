@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import {
   Avatar,
   Button,
-  Dropdown,
   Empty,
   List,
   Skeleton,
@@ -13,6 +12,7 @@ import {
   Divider,
   Badge,
 } from "antd";
+import AccessibleDropdown from "../components/accessibility/AccessibleDropdown";
 import {
   DownOutlined,
   UserOutlined,
@@ -450,7 +450,7 @@ const ClassroomDetail = () => {
             </div>
             {isStaff && <StartLessonButton classroomName={classroomInfo.name} />}
             {isStaff && menuProps && (
-              <Dropdown menu={menuProps} trigger={["click"]}>
+              <AccessibleDropdown menu={menuProps} trigger={["click"]}>
                 <Button>
                   <Space>
                     <SettingOutlined aria-hidden="true" />
@@ -458,7 +458,7 @@ const ClassroomDetail = () => {
                     <DownOutlined aria-hidden="true" />
                   </Space>
                 </Button>
-              </Dropdown>
+              </AccessibleDropdown>
             )}
             {!isStaff && (
               <Space>
