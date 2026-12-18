@@ -34,6 +34,7 @@ import {
   utterancesLoaded,
 } from "../state/conversationV2Slice";
 import "../conversation.css";
+import Suggestion from "../../destinations/Suggestion";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -514,6 +515,8 @@ export default function ConversationView({ conversationId, getToken, guest = fal
             ),
           ]}
         />
+        {/* Right after a conversation: a natural moment to save the phrases said in it (WP4-R4). */}
+        {!guest && <Suggestion id="save-phrases" />}
       </div>
     );
   }

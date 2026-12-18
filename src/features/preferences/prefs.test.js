@@ -47,7 +47,7 @@ describe("preferences document", () => {
       communication: { start_mode: "phrases", allergies: "penicillin", voice_id: "v".repeat(101), auto_speak_signs: "yes" },
       favourites: ["conversation", "conversation", "Bad Id", 7, "translate"],
       interests: ["learn", "astrology"],
-      onboarding: { state: "done", goals: ["teach", "teach"] },
+      onboarding: { state: "done", goals: ["teach", "teach"], dismissed: ["save-phrases", "Bad Id", "save-phrases", 3] },
     });
     expect(d).not.toHaveProperty("hearing_level");
     expect(d.accessibility).not.toHaveProperty("diagnosis");
@@ -60,7 +60,7 @@ describe("preferences document", () => {
     expect(d.communication.auto_speak_signs).toBeNull(); // not a yes/no: not a choice
     expect(d.favourites).toEqual(["conversation", "translate"]);
     expect(d.interests).toEqual(["learn"]);
-    expect(d.onboarding).toEqual({ state: "done", goals: ["teach"] });
+    expect(d.onboarding).toEqual({ state: "done", goals: ["teach"], dismissed: ["save-phrases"] });
   });
 
   it("changes one setting without touching the others", () => {
