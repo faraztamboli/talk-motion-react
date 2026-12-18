@@ -12,7 +12,9 @@
  *
  * A result found only through the start of a word ("mode" -> "model") is dropped when some
  * feature, offered or not, has one of the query's words in full: with screen colours not released,
- * "dark mode" gave Sign models (owner decision 2026-12-16). Hidden features are never shown or
+ * "dark mode" gave Sign models (owner decision 2026-12-16). Only finished words count: the last
+ * word is still being typed unless the query ends with a space, so "mode" on the way to "model"
+ * keeps Sign models (reviewer, 2026-12-17). Hidden features are never shown or
  * hinted at (TM-INV-014); the list is just empty.
  */
 import { FEATURES, availableFeatures } from "./features";
@@ -120,7 +122,8 @@ export function searchFeatures(query, flags = {}, { limit = 8 } = {}) {
   });
   // Only the start of a word matched here, but the query has a whole word some feature knows:
   // the query is about that feature, not this one.
-  if (results.some((r) => !r.whole) && anyWholeWord(qWords)) {
+  const finished = /[\s.,!?;:]$/.test(query) ? qWords : qWords.slice(0, -1);
+  if (results.some((r) => !r.whole) && finished.length && anyWholeWord(finished)) {
     for (let i = results.length - 1; i >= 0; i -= 1) if (!results[i].whole) results.splice(i, 1);
   }
   results.sort((a, b) => b.score - a.score || a.order - b.order);
