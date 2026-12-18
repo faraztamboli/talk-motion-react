@@ -30,6 +30,11 @@ const noAuthLayoutPages = [
   "admin",
   // Sign experts record the words the avatar spells.
   "signs-to-record",
+  // Deaf-first WP4: the destination hub pages (flag `destinations`).
+  "communicate",
+  "learning",
+  "community",
+  "me",
 ];
 
 // First path segments of pages that work without the RemotePy socket (they use the

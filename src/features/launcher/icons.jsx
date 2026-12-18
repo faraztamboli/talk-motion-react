@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AppstoreOutlined,
+  BgColorsOutlined,
   BookOutlined,
   CameraOutlined,
   CommentOutlined,
@@ -10,11 +11,13 @@ import {
   FontSizeOutlined,
   HeartOutlined,
   HistoryOutlined,
+  HomeOutlined,
   LineChartOutlined,
   MailOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   ShopOutlined,
+  ShoppingCartOutlined,
   SoundOutlined,
   TeamOutlined,
   TranslationOutlined,
@@ -29,6 +32,7 @@ import {
 const ICONS = {
   message: <MessageOutlined />,
   fontSize: <FontSizeOutlined />,
+  colours: <BgColorsOutlined />,
   interpreter: <CustomerServiceOutlined />,
   sound: <SoundOutlined />,
   phrases: <CommentOutlined />,
@@ -49,6 +53,8 @@ const ICONS = {
   chart: <LineChartOutlined />,
   mail: <MailOutlined />,
   audio: <AudioOutlined />,
+  home: <HomeOutlined />,
+  cart: <ShoppingCartOutlined />,
 };
 
 export function featureIcon(key) {

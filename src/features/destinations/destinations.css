@@ -1,0 +1,188 @@
+/* Hub pages and Home's pinned row (HubPage.jsx, PinnedRow.jsx). Theme tokens throughout, with
+   light values as fallbacks; no literal needs a dark or high-contrast copy. */
+.tm-hub {
+  padding: 24px;
+  max-width: 960px;
+}
+.tm-hub__title {
+  margin: 0 0 4px;
+  font-size: 28px;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-hub__intro {
+  margin: 0 0 20px;
+  font-size: 16px;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-hub__section {
+  margin-bottom: 28px;
+}
+.tm-hub__heading {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-hub__list,
+.tm-hub__pinned,
+.tm-pinned__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.tm-hub__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--tm-border-subtle, #d4d8de);
+  border-radius: 12px;
+  background: var(--tm-surface-primary, #ffffff);
+}
+.tm-hub__link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--tm-text-primary, #16181d);
+  text-decoration: none;
+}
+.tm-hub__link:focus-visible,
+.tm-hub__pin:focus-visible,
+.tm-hub__pinned-actions button:focus-visible,
+.tm-hub__reset:focus-visible,
+.tm-pinned__link:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
+.tm-hub__icon,
+.tm-pinned__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 10px;
+  font-size: 20px;
+  background: var(--tm-surface-secondary, #f2f4f7);
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-hub__text {
+  display: grid;
+  gap: 2px;
+}
+.tm-hub__name {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tm-hub__desc,
+.tm-hub__hint {
+  font-size: 15px;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-hub__hint {
+  font-style: italic;
+}
+.tm-hub__pin,
+.tm-hub__pinned-actions button,
+.tm-hub__reset {
+  min-height: 44px; /* a large enough target */
+  padding: 6px 12px;
+  border: 2px solid var(--tm-border-strong, #6b7280);
+  border-radius: 10px;
+  background: var(--tm-surface-primary, #ffffff);
+  color: var(--tm-text-primary, #16181d);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tm-hub__pin[aria-pressed="true"] {
+  /* not colour alone: the words change too ("Pinned") */
+  background: var(--tm-selected-bg, #e6efff);
+  border-color: var(--tm-focus-ring, #0b57d0);
+}
+.tm-hub__pin:disabled,
+.tm-hub__pinned-actions button:disabled {
+  cursor: not-allowed;
+  color: var(--tm-text-muted, #555d69);
+}
+.tm-hub__pinned-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-border-subtle, #d4d8de);
+  border-radius: 12px;
+  background: var(--tm-surface-primary, #ffffff);
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-hub__pinned-name {
+  font-weight: 600;
+}
+.tm-hub__pinned-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tm-hub__reset {
+  margin-top: 10px;
+}
+.tm-hub__empty {
+  color: var(--tm-text-secondary, #3f4651);
+}
+.tm-hub__setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--tm-text-primary, #16181d);
+}
+
+/* Home: what the person pinned, first. */
+.tm-pinned {
+  margin: 0 0 16px;
+}
+.tm-pinned__heading {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: var(--tm-text-primary, #16181d);
+}
+.tm-pinned__list {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.tm-pinned__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-border-subtle, #d4d8de);
+  border-radius: 12px;
+  background: var(--tm-surface-primary, #ffffff);
+  color: var(--tm-text-primary, #16181d);
+  font-weight: 600;
+  text-decoration: none;
+}
+.tm-pinned__edit {
+  display: inline-block;
+  margin-top: 6px;
+  min-height: 44px;
+  line-height: 44px;
+  color: var(--tm-action-secondary-fg, #0b57d0);
+}
+
+@media (max-width: 575px) {
+  .tm-hub {
+    padding: 12px;
+  }
+  .tm-hub__item {
+    flex-wrap: wrap;
+  }
+  .tm-hub__pin {
+    margin-left: 52px; /* under the text, past the icon */
+  }
+}

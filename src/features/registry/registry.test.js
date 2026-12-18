@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DESTINATIONS, FEATURES, availableFeatures } from "./features";
 import { normalize, searchFeatures } from "./match";
 
-const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true };
+const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true, theme_choice: true };
 const routes = readFileSync(join(__dirname, "..", "..", "routes", "AppRoutes.jsx"), "utf8");
 
 function routeExists(route) {
@@ -98,6 +98,25 @@ describe("launcher search", () => {
     expect(a).toEqual(b);
     expect(searchFeatures("   ", ALL_ON)).toEqual([]);
     expect(searchFeatures("zzzz qqqq", ALL_ON)).toEqual([]);
+  });
+
+  it("finds Screen colours for dark mode only while themes are released (P3-12)", () => {
+    expect(searchFeatures("dark mode", ALL_ON)[0].feature.id).toBe("screen-colours");
+    expect(searchFeatures("turn on dark mode", ALL_ON)[0].feature.id).toBe("screen-colours");
+    const off = { ...ALL_ON, theme_choice: false };
+    expect(searchFeatures("dark mode", off).map((r) => r.feature.id)).not.toContain("screen-colours");
+    // ...and nothing unrelated instead: "mode" is the start of "model", not a match for Sign models.
+    expect(searchFeatures("dark mode", off)).toEqual([]);
+    expect(searchFeatures("turn on dark mode", off).map((r) => r.feature.id)).not.toContain("models");
+    // A word still being typed keeps finding the start of a name.
+    expect(searchFeatures("mod", ALL_ON).map((r) => r.feature.id)).toContain("models");
+    // ...also when that word is, on its own, a whole word of a hidden feature: typing "model"
+    // passes through "mode", and Sign models must not vanish and come back (reviewer, 2026-12-17).
+    for (const typed of ["mo", "mod", "mode", "model"]) {
+      expect(searchFeatures(typed, off).map((r) => r.feature.id)).toContain("models");
+    }
+    // A finished "mode" (followed by a space) is that whole word.
+    expect(searchFeatures("dark mode ", off)).toEqual([]);
   });
 
   it("normalizes punctuation and apostrophes", () => {

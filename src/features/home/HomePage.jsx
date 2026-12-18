@@ -23,6 +23,7 @@ import { ContinueBanner, OpenClassesForNewcomers, YourClassrooms, YourCourses, Y
 import MetaDecorator from "../../components/MetaDecorator";
 import { visibleTasks } from "./tasks";
 import usePhone from "../../hooks/usePhone";
+import PinnedRow from "../destinations/PinnedRow";
 import "./home.css";
 
 const { Title, Text } = Typography;
@@ -132,6 +133,10 @@ export default function HomePage({ sm }) {
             </div>
             <NotificationsPanel />
           </header>
+
+          <ErrorBoundary compact>
+            <PinnedRow />
+          </ErrorBoundary>
 
           <ErrorBoundary compact>
             <WaitingBanner />

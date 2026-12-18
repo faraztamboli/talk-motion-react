@@ -19,6 +19,8 @@ import {
   FileTextOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
+import { DESTINATIONS, navFeatures } from "../features/registry/features";
+import { featureIcon } from "../features/launcher/icons";
 
 /**
  * The sidebar is a short, flat list in plain words, grouped by what a person wants to do.
@@ -116,13 +118,45 @@ export function buildSidebarItems(flags = {}) {
 }
 
 /**
+ * The sidebar with the `destinations` flag (Deaf-first WP4): Home, then the four other
+ * destinations, each a section that opens to its features. Built from the feature registry,
+ * so it lists exactly what search and the hub pages list (TM-INV-014). Each section starts with
+ * its hub page ("Everything in Learn"), which also shows the settings and help the menu leaves
+ * out. Section keys start with "d-" (see destinationOpenKey).
+ */
+export function buildDestinationItems(flags = {}) {
+  const features = navFeatures(flags);
+  const out = [];
+  for (const destination of DESTINATIONS) {
+    if (destination.id === "home") {
+      out.push({ label: destination.name, key: destination.route, icon: <HomeOutlined /> });
+      continue;
+    }
+    const children = [
+      { label: `Everything in ${destination.name}`, key: destination.route, icon: featureIcon(destination.icon) },
+      ...features
+        .filter((f) => f.destination === destination.id)
+        .map((f) => ({ label: f.name, key: f.route, icon: featureIcon(f.icon) })),
+    ];
+    out.push({ label: destination.name, key: `d-${destination.id}`, icon: featureIcon(destination.icon), children });
+  }
+  return out;
+}
+
+/** The section key to open for a destination id ("learn" -> "d-learn"); none for Home. */
+export function destinationOpenKey(destinationId) {
+  return destinationId && destinationId !== "home" ? `d-${destinationId}` : null;
+}
+
+/**
  * The icon-only (collapsed) sidebar can't show section names, which get cut off, so sections
- * become thin dividers. Labels stay for the hover tooltips.
+ * become thin dividers. Labels stay for the hover tooltips. Destination sections (sub-menus)
+ * stay as they are: collapsed, they open as a pop-out list beside the icon.
  */
 export function collapsedSidebarItems(built) {
   const out = [];
   built.forEach((entry) => {
-    if (!entry.children) {
+    if (!entry.children || entry.type !== "group") {
       out.push(entry);
       return;
     }
@@ -138,8 +172,8 @@ export function collapsedSidebarItems(built) {
  * label, so screen readers and the collapsed tooltip say it too; collapsed, the icon gets a dot.
  */
 export function withCounts(built, counts = {}) {
-  const mark = (entry) => {
-    const count = Number(counts[entry.key] || 0);
+  const mark = (entry, total) => {
+    const count = total ?? Number(counts[entry.key] || 0);
     if (count <= 0) return entry;
     return {
       ...entry,
@@ -155,7 +189,14 @@ export function withCounts(built, counts = {}) {
       ),
     };
   };
-  return built.map((entry) => (entry.children ? { ...entry, children: entry.children.map(mark) } : mark(entry)));
+  // A closed destination section hides its items, so it carries their total too.
+  const markSection = (entry) => {
+    const children = entry.children.map((child) => mark(child));
+    if (entry.type === "group") return { ...entry, children };
+    const total = entry.children.reduce((sum, child) => sum + Number(counts[child.key] || 0), 0);
+    return total > 0 ? { ...mark(entry, total), children } : { ...entry, children };
+  };
+  return built.map((entry) => (entry.children ? markSection(entry) : mark(entry)));
 }
 
 /** Every navigable key in a built menu, in order. */

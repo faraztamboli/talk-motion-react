@@ -1,11 +1,17 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Layout, Menu } from "antd";
-import { useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
-import { buildSidebarItems, accountFlags, collapsedSidebarItems, selectedSidebarKey, withCounts } from "../../data/sidebarNav";
+import {
+  buildDestinationItems,
+  buildSidebarItems,
+  collapsedSidebarItems,
+  destinationOpenKey,
+  selectedSidebarKey,
+  withCounts,
+} from "../../data/sidebarNav";
+import { destinationForPath } from "../../features/registry/features";
+import useNavFlags from "../../features/registry/useNavFlags";
 import useWaitingRequests from "../../features/teach/useWaitingRequests";
-import useSignBoardRole from "../../features/signBoard/useSignBoardRole";
-import { useFlags } from "../../hooks/useFlag";
 import logoImg from "../../media/images/logo.png";
 import logoSmall from "../../media/images/logo-small.png";
 import "./sidebar.css";
@@ -13,17 +19,26 @@ import "./sidebar.css";
 const { Sider } = Layout;
 
 const Sidebar = (props) => {
-  const flags = useFlags();
+  const flags = useNavFlags();
   const navigate = useNavigate();
   const location = useLocation();
-  const apiUser = useSelector((state) => state.apiAuth?.user);
   const waiting = useWaitingRequests().length;
-  const signBoard = Boolean(useSignBoardRole());
+  const destinations = Boolean(flags.destinations);
   const items = useMemo(
-    () => withCounts(buildSidebarItems({ ...flags, ...accountFlags(apiUser), sign_board: signBoard }), { "/classrooms": waiting }),
-    [flags, apiUser, waiting, signBoard]
+    () => withCounts((destinations ? buildDestinationItems : buildSidebarItems)(flags), { "/classrooms": waiting }),
+    [flags, waiting, destinations]
   );
   const selected = selectedSidebarKey(items, location.pathname, location.search, location.state?.navFrom);
+
+  // Destination menu: the section you are in is open; others open and close on click. Moving
+  // to another section opens that one and closes the rest.
+  const navFrom = location.state?.navFrom;
+  const here = destinationOpenKey(destinationForPath(navFrom && selected === navFrom ? navFrom : location.pathname));
+  const [openKeys, setOpenKeys] = useState(here ? [here] : []);
+  useEffect(() => {
+    setOpenKeys(here ? [here] : []);
+  }, [here]);
+  const sections = destinations && !props.collapsed ? { openKeys, onOpenChange: setOpenKeys } : {};
 
   return (
     <Sider
@@ -48,6 +63,7 @@ const Sidebar = (props) => {
         selectedKeys={selected ? [selected] : []}
         items={props.collapsed ? collapsedSidebarItems(items) : items}
         onClick={({ key }) => navigate(key)}
+        {...sections}
       />
     </Sider>
   );
