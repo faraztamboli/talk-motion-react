@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { Badge, Dropdown, List, Button, Empty, Space, Tag, Typography } from "antd";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Badge, List, Button, Empty, Space, Tag, Typography, theme } from "antd";
 import { BellOutlined, CheckOutlined, DeleteOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import useNotifications from "../../hooks/useNotifications";
@@ -8,13 +8,33 @@ import { formatDistanceToNow } from "../../utils/dateUtils";
 
 const { Text } = Typography;
 
+/**
+ * The bell on Home and its list of notifications.
+ *
+ * A disclosure (Deaf-first closure, reviewer's keyboard run on #78 4f2d6b7, 2026-12-17): the bell
+ * says whether the list is open (aria-expanded) and which panel it opens (aria-controls). The panel
+ * sits right after the bell in the page, so Tab goes from the bell into it. It used to be an antd
+ * Dropdown: the panel was a portal at the end of the page, Tab skipped it, and it closed as soon as
+ * focus left the bell. Its delete buttons had no name, and the only way to mark one notice read was
+ * a mouse click on it.
+ *
+ * Escape closes the panel and returns to the bell; so does a click outside. Every notice has a named
+ * Delete button and, while unread, a named "Mark as read" button.
+ */
 export const NotificationsPanel = () => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
   const { getUserNotifications, markNotificationAsRead, markAllNotificationsAsRead, deleteNotification } =
     useNotifications();
   const { contextHolder, showMessage } = useMessageApi();
+  const { token } = theme.useToken();
+  const panelId = `tm-notifications-${useId()}`;
+  const headingId = `${panelId}-title`;
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     loadNotifications();
@@ -22,6 +42,33 @@ export const NotificationsPanel = () => {
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  const close = useCallback((refocus) => {
+    setOpen(false);
+    if (refocus) buttonRef.current?.focus();
+  }, []);
+
+  // A click anywhere outside closes the panel (focus stays where the person clicked).
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) close(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open, close]);
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape" && open) {
+      e.stopPropagation();
+      close(true);
+    }
+  };
+
+  // Tabbing past the last control (or back before the bell) closes the panel.
+  const onBlur = (e) => {
+    if (open && e.relatedTarget && !wrapRef.current?.contains(e.relatedTarget)) close(false);
+  };
 
   const loadNotifications = async () => {
     try {
@@ -53,6 +100,8 @@ export const NotificationsPanel = () => {
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       setUnreadCount(0);
       showMessage("success", "All notifications marked as read");
+      // The button that was pressed is gone now: keep focus in the panel.
+      panelRef.current?.focus();
     } catch (err) {
       console.error("Error marking all as read:", err);
       showMessage("error", "Failed to mark all as read");
@@ -65,6 +114,8 @@ export const NotificationsPanel = () => {
       await deleteNotification(notificationId);
       setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
       showMessage("success", "Notification deleted");
+      // The deleted notice's button is gone: keep focus in the panel, not on the page body.
+      panelRef.current?.focus();
     } catch (err) {
       console.error("Error deleting notification:", err);
       showMessage("error", "Failed to delete notification");
@@ -74,9 +125,6 @@ export const NotificationsPanel = () => {
   const handleNotificationClick = (notification) => {
     if (!notification.read) {
       handleMarkAsRead(notification.id);
-    }
-    if (notification.actionUrl) {
-      // Navigation will be handled by Link component
     }
   };
 
@@ -88,18 +136,42 @@ export const NotificationsPanel = () => {
     }
   };
 
-  const notificationContent = (
-    <div style={{ width: "320px", maxHeight: "400px" }}>
+  const panel = (
+    <div
+      id={panelId}
+      ref={panelRef}
+      role="region"
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      hidden={!open}
+      className="tm-notifications__panel"
+      style={{
+        position: "absolute",
+        top: "100%",
+        right: 0,
+        zIndex: 1050,
+        marginTop: 4,
+        width: "min(320px, calc(100vw - 24px))",
+        background: token.colorBgElevated,
+        borderRadius: token.borderRadiusLG,
+        boxShadow: token.boxShadowSecondary,
+        textAlign: "start",
+      }}
+    >
       <div
         style={{
           padding: "12px 16px",
-          borderBottom: "1px solid #f0f0f0",
+          borderBottom: `1px solid ${token.colorSplit}`,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 8,
+          flexWrap: "wrap",
         }}
       >
-        <Text strong>Notifications</Text>
+        <Text strong id={headingId}>
+          Notifications
+        </Text>
         {unreadCount > 0 && (
           <Button type="link" size="small" onClick={handleMarkAllAsRead}>
             Mark all as read
@@ -124,41 +196,55 @@ export const NotificationsPanel = () => {
               <List.Item
                 style={{
                   padding: "12px 16px",
-                  backgroundColor: notification.read ? "transparent" : "#f6ffed",
-                  cursor: notification.actionUrl ? "pointer" : "default",
+                  backgroundColor: notification.read ? "transparent" : token.colorSuccessBg,
                 }}
                 onClick={() => handleNotificationClick(notification)}
               >
                 <List.Item.Meta
                   title={
-                    <Space>
+                    <Space wrap>
                       <Text strong={!notification.read}>{notification.title}</Text>
-                      {!notification.read && <Tag color="green" size="small">New</Tag>}
+                      {!notification.read && <Tag color="green">New</Tag>}
                     </Space>
                   }
                   description={
                     <div>
                       <div style={{ marginBottom: "4px" }}>{notification.message}</div>
-                      <div style={{ fontSize: "var(--tm-font-11)", color: "#8c8c8c" }}>
+                      <div style={{ fontSize: "var(--tm-font-11)", color: token.colorTextDescription }}>
                         {formatTime(notification.timestamp)}
                       </div>
                     </div>
                   }
                 />
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<DeleteOutlined />}
-                  onClick={(e) => handleDelete(notification.id, e)}
-                  danger
-                />
+                <Space size={0}>
+                  {!notification.read && (
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<CheckOutlined />}
+                      aria-label={`Mark as read: ${notification.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleMarkAsRead(notification.id);
+                      }}
+                    />
+                  )}
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    aria-label={`Delete notification: ${notification.title}`}
+                    onClick={(e) => handleDelete(notification.id, e)}
+                    danger
+                  />
+                </Space>
               </List.Item>
             )}
           />
         )}
       </div>
       {notifications.length > 0 && (
-        <div style={{ padding: "8px 16px", borderTop: "1px solid #f0f0f0", textAlign: "center" }}>
+        <div style={{ padding: "8px 16px", borderTop: `1px solid ${token.colorSplit}`, textAlign: "center" }}>
           <Link to="/notifications" style={{ fontSize: "var(--tm-font-12)" }}>
             View all notifications
           </Link>
@@ -170,24 +256,29 @@ export const NotificationsPanel = () => {
   return (
     <>
       {contextHolder}
-      <Dropdown
-        dropdownRender={() => notificationContent}
-        trigger={["click"]}
-        placement="bottomRight"
-        dropdownStyle={{ padding: 0 }}
+      <div
+        ref={wrapRef}
+        className="tm-notifications"
+        style={{ position: "relative", display: "inline-block" }}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
       >
         <Badge count={unreadCount} offset={[-5, 5]}>
           <Button
+            ref={buttonRef}
             type="text"
             icon={<BellOutlined style={{ fontSize: "20px" }} />}
             style={{ fontSize: "20px" }}
             aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
           />
         </Badge>
-      </Dropdown>
+        {panel}
+      </div>
     </>
   );
 };
 
 export default NotificationsPanel;
-
