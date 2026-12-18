@@ -88,6 +88,17 @@ describe("NotificationsPanel (the Home bell)", () => {
     expect(bell).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("after Mark as read, focus moves to the same notice's Delete button, not the page (reviewer, 862cf60)", async () => {
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    const mark = await screen.findByRole("button", { name: "Mark as read: Class starts soon" });
+    mark.focus();
+    fireEvent.click(mark);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read: Class starts soon" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete notification: Class starts soon" })));
+    expect(screen.getByRole("button", { name: "Notifications" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("marks one read with its button, and keeps focus in the panel after a delete", async () => {
     renderBell();
     const bell = await screen.findByRole("button", { name: /Notifications/ });

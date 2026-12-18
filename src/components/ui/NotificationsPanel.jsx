@@ -19,7 +19,8 @@ const { Text } = Typography;
  * a mouse click on it.
  *
  * Escape closes the panel and returns to the bell; so does a click outside. Every notice has a named
- * Delete button and, while unread, a named "Mark as read" button.
+ * Delete button and, while unread, a named "Mark as read" button. That button goes away once the
+ * notice is read, so focus moves to the same notice's Delete button (reviewer, on 862cf60).
  */
 export const NotificationsPanel = () => {
   const [notifications, setNotifications] = useState([]);
@@ -35,6 +36,8 @@ export const NotificationsPanel = () => {
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
   const panelRef = useRef(null);
+  // A notice whose "Mark as read" button had focus: focus its Delete button once it is read.
+  const focusDeleteOf = useRef(null);
 
   useEffect(() => {
     loadNotifications();
@@ -42,6 +45,16 @@ export const NotificationsPanel = () => {
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const id = focusDeleteOf.current;
+    if (id == null) return;
+    const target = panelRef.current?.querySelector(`[data-delete-id="${id}"]`);
+    if (target && notifications.some((n) => n.id === id && n.read)) {
+      focusDeleteOf.current = null;
+      target.focus();
+    }
+  }, [notifications]);
 
   const close = useCallback((refocus) => {
     setOpen(false);
@@ -225,7 +238,13 @@ export const NotificationsPanel = () => {
                       aria-label={`Mark as read: ${notification.title}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleMarkAsRead(notification.id);
+                        focusDeleteOf.current = notification.id;
+                        // If marking failed, a later refresh must not move focus.
+                        handleMarkAsRead(notification.id).finally(() =>
+                          setTimeout(() => {
+                            if (focusDeleteOf.current === notification.id) focusDeleteOf.current = null;
+                          }, 0)
+                        );
                       }}
                     />
                   )}
@@ -234,6 +253,7 @@ export const NotificationsPanel = () => {
                     size="small"
                     icon={<DeleteOutlined />}
                     aria-label={`Delete notification: ${notification.title}`}
+                    data-delete-id={notification.id}
                     onClick={(e) => handleDelete(notification.id, e)}
                     danger
                   />
