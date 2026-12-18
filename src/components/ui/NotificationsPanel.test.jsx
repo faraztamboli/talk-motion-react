@@ -99,6 +99,46 @@ describe("NotificationsPanel (the Home bell)", () => {
     expect(screen.getByRole("button", { name: "Notifications" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("with two unread and a slow server, focus still moves to that notice's Delete button (reviewer, 3daca7e)", async () => {
+    // The answer comes from the network a moment later, as in the browser: React renders the change
+    // outside the click. 3daca7e cleared the pending focus on a timer that could run first.
+    api.getUserNotifications.mockResolvedValue({
+      notifications: [
+        { id: 501, title: "Jo Park asked to join", message: "ASL 101", read: false, timestamp: new Date().toISOString() },
+        { id: 502, title: "Class starts soon", message: "At 3 pm", read: false, timestamp: new Date().toISOString() },
+      ],
+      unreadCount: 2,
+    });
+    api.markNotificationAsRead.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({}), 30)));
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications (2 unread)" }));
+    const mark = await screen.findByRole("button", { name: "Mark as read: Jo Park asked to join" });
+    mark.focus();
+    fireEvent.click(mark);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read: Jo Park asked to join" })).toBeNull());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete notification: Jo Park asked to join" }));
+    expect(screen.getByRole("button", { name: "Notifications (1 unread)" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("if marking fails, the button stays and a later refresh does not move focus", async () => {
+    api.markNotificationAsRead.mockRejectedValueOnce(new Error("offline"));
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    const mark = await screen.findByRole("button", { name: "Mark as read: Class starts soon" });
+    mark.focus();
+    fireEvent.click(mark);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: "Mark as read: Class starts soon" })).toBeVisible();
+    const other = screen.getByRole("button", { name: "Delete notification: New video" });
+    other.focus();
+    // The server now says it is read (another device): focus stays where the person is.
+    api.getUserNotifications.mockResolvedValue({ notifications: NOTICES.map((n) => ({ ...n, read: true })), unreadCount: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read: Class starts soon" })).toBeNull());
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Delete notification: Class starts soon" }));
+  });
+
   it("marks one read with its button, and keeps focus in the panel after a delete", async () => {
     renderBell();
     const bell = await screen.findByRole("button", { name: /Notifications/ });

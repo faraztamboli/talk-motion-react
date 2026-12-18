@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Badge, List, Button, Empty, Space, Tag, Typography, theme } from "antd";
 import { BellOutlined, CheckOutlined, DeleteOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
@@ -46,7 +46,9 @@ export const NotificationsPanel = () => {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
+  // During the commit that shows the notice as read (a layout effect: no timer can clear the
+  // request first; with two unread, 3daca7e's timer did, in Chrome).
+  useLayoutEffect(() => {
     const id = focusDeleteOf.current;
     if (id == null) return;
     const target = panelRef.current?.querySelector(`[data-delete-id="${id}"]`);
@@ -95,6 +97,7 @@ export const NotificationsPanel = () => {
     }
   };
 
+  // Resolves true once the notice is read, false if marking failed.
   const handleMarkAsRead = async (notificationId) => {
     try {
       await markNotificationAsRead(notificationId);
@@ -102,8 +105,10 @@ export const NotificationsPanel = () => {
         prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
+      return true;
     } catch (err) {
       console.error("Error marking notification as read:", err);
+      return false;
     }
   };
 
@@ -239,12 +244,10 @@ export const NotificationsPanel = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         focusDeleteOf.current = notification.id;
-                        // If marking failed, a later refresh must not move focus.
-                        handleMarkAsRead(notification.id).finally(() =>
-                          setTimeout(() => {
-                            if (focusDeleteOf.current === notification.id) focusDeleteOf.current = null;
-                          }, 0)
-                        );
+                        // If marking failed, the button stays and a later refresh must not move focus.
+                        handleMarkAsRead(notification.id).then((ok) => {
+                          if (!ok && focusDeleteOf.current === notification.id) focusDeleteOf.current = null;
+                        });
                       }}
                     />
                   )}
