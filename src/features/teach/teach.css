@@ -63,7 +63,8 @@
   margin-bottom: 16px;
 }
 .tm-teach-muted {
-  color: #6b7280;
+  /* #6b7280 was 4.47:1 on the page background ("3 classes"); the muted token is 6.2:1. */
+  color: var(--tm-text-muted, #555d69);
 }
 .tm-visually-hidden {
   position: absolute !important;
@@ -1206,7 +1207,9 @@ a.tm-card--pictured:hover {
 .tm-banner__actions .ant-btn-default:not(:disabled):hover {
   background: rgba(255, 255, 255, 0.12);
 }
-.tm-banner__actions .ant-btn:focus-visible {
+/* White on the banner's dark cover colour; repeated classes so the shared focus ring
+   (src/theme/components.css, blue, 1.8:1 on #312e81) does not replace it. */
+.tm-banner__actions .ant-btn.ant-btn.ant-btn:not(:disabled):focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }

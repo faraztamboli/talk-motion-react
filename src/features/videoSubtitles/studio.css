@@ -44,15 +44,17 @@
   white-space: nowrap;
 }
 .tm-save.is-ok {
-  color: var(--tm-ok);
+  /* Status text uses the checked status colours: the studio's own green and blue were 3.2:1 and
+     about 4:1 on these tints. */
+  color: var(--tm-status-success-fg, #166534);
   background: rgba(47, 158, 68, 0.1);
 }
 .tm-save.is-busy {
-  color: var(--tm-busy);
+  color: var(--tm-action-secondary-fg, #0b57d0);
   background: rgba(22, 119, 255, 0.08);
 }
 .tm-save.is-error {
-  color: var(--tm-err);
+  color: var(--tm-status-error-fg, #b42318);
   background: rgba(217, 45, 32, 0.08);
 }
 
@@ -384,7 +386,10 @@
 .tm-bar-settings {
   min-width: 260px;
 }
-@media (max-width: 640px) {
+/* The bar needs about 550 px in one row (switch, 240 px record button, camera settings). With the
+   sidebar showing, a 768-830 px window leaves it about 510 px and the page scrolled sideways
+   (independent review, studio at 768). Below 860 px the record button takes its own row. */
+@media (max-width: 860px) {
   .tm-bar {
     grid-template-columns: 1fr auto;
   }
@@ -394,7 +399,10 @@
   }
   .tm-bigbtn.ant-btn {
     width: 100%;
+    min-width: 0;
   }
+}
+@media (max-width: 640px) {
   .tm-bar-settings-label {
     display: none;
   }
@@ -873,4 +881,26 @@
   .tm-viewer.is-side .tm-viewer-caption {
     left: 50%;
   }
+}
+
+/* ---------- Dark and high contrast (src/theme, flag theme_choice) ----------
+ * Light keeps the values above. The stage, picture-in-picture and countdown stay dark. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-studio {
+  --tm-muted: var(--tm-text-muted);
+  --tm-accent: var(--tm-action-primary-bg);
+  --tm-ok: var(--tm-status-success-fg);
+  --tm-busy: var(--tm-action-secondary-fg);
+  --tm-err: var(--tm-status-error-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-step-n,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tl-track {
+  background: var(--tm-surface-secondary);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-step.is-current .tm-step-n {
+  background: var(--tm-action-primary-bg);
+  color: var(--tm-action-primary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tl-playhead,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tl-playhead::before {
+  background: var(--tm-text-primary);
 }

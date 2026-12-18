@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { COLOR_TOKENS } from "./tokens";
+import { COLOR_TOKENS, themeStylesheet } from "./tokens";
 
 const SRC = join(__dirname, "..");
 
@@ -26,7 +26,10 @@ function cssFiles(dir) {
   });
 }
 
-const files = cssFiles(SRC).map((path) => ({
+// tokens.css is where the values are defined (generated from tokens.js), not a user of them.
+const TOKEN_FILE = "theme/tokens.css";
+
+const files = cssFiles(SRC).filter((path) => !relative(SRC, path).replace(/\\/g, "/").endsWith(TOKEN_FILE)).map((path) => ({
   name: relative(SRC, path).replace(/\\/g, "/"),
   css: readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, ""),
 }));
@@ -41,6 +44,11 @@ function rules(css) {
 }
 
 describe("theme CSS", () => {
+  it("tokens.css is tokens.js as generated (node scripts/gen-theme-css.mjs)", () => {
+    const css = readFileSync(join(SRC, TOKEN_FILE), "utf8").replace(/\r\n/g, "\n");
+    expect(css.replace(/^\/\*[\s\S]*?\*\/\n\n/, "")).toBe(`${themeStylesheet()}\n`);
+  });
+
   it("only uses --tm- variables that exist", () => {
     const unknown = [];
     for (const { name, css } of files) {
@@ -66,7 +74,15 @@ describe("theme CSS", () => {
     expect(literals).toEqual([]);
   });
 
-  it("has dark and high-contrast rules for the shell and daily-communication screens", () => {
+  it("gives the field labels on log in, sign up and password pages a theme colour (finding P1-1)", () => {
+    const auth = files.find((f) => f.name === "features/account/auth.css");
+    const rule = rules(auth.css).find(
+      ({ selector }) => /data-theme="dark"/.test(selector) && selector.includes(".tm-auth .ant-form-item-label > label")
+    );
+    expect(rule?.body).toMatch(/color:\s*var\(--tm-text-primary\)/);
+  });
+
+  it("has dark and high-contrast rules for every page area (DESIGN_AUDIT.md section 4)", () => {
     const themedFiles = files.filter(({ css }) => /data-theme="dark"/.test(css)).map((f) => f.name);
     expect(themedFiles).toEqual(
       expect.arrayContaining([
@@ -75,6 +91,12 @@ describe("theme CSS", () => {
         "features/conversation/conversation.css",
         "features/signInput/signInput.css",
         "features/home/home.css",
+        "features/translator/translator.css",
+        "features/account/auth.css",
+        "features/teach/teach.css",
+        "features/videoSubtitles/videoSubtitles.css",
+        "features/videoSubtitles/studio.css",
+        "features/signBoard/signBoard.css",
       ])
     );
   });

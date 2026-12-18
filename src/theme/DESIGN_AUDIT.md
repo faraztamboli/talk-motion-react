@@ -177,13 +177,13 @@ There are 78 in total. Grouped by area:
    - AAA target in high contrast
 5. **Video stages and caption overlays stay dark in all themes**, with their own tokens (`--tm-video-*`, `--tm-caption-*`).
 
-## 8. Progress (2026-12-13)
+## 8. Progress (2026-12-13, part 2 on 2026-12-15)
 
 | Step | State |
 |---|---|
 | 1. Tokens, antd mapping, undefined variables defined | Done: `tokens.js` (`antdTokens`, `antdComponents`), `index.css` aliases. `PHONE_THEME` still nested; antd merges it with the root theme |
-| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed; the high-contrast media block stays for people whose device asks for it until the theme ships |
-| 3. Surfaces read tokens | Shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. **Not yet:** classroom, course and video pages beyond shared cards, studio, sign board, store, `videoSubtitles.css`. The flag stays off |
+| 2. Explicit choice, no flash, persisted | Done (localStorage; preferences in WP3). Dark media block removed. The "no flash" claim was wrong until 2026-12-16: see section 10. The old `prefers-contrast: high` block never matched any browser and is removed (section 10) |
+| 3. Surfaces read tokens | Done. Part 1: shell, Conversation Mode, sign input, Home, `teach.css` shared cards and checklist, Translator, account page. Part 2: the video page's About box, the studio (steps, timeline, playhead, hints, save status), Signs to record, and every antd preset tag and off switch. Classrooms, courses, the library, My videos, folders, My sign models and the store already read correctly through the shared cards and the mapped `--color-*` variables; the browser check confirms it. The flag stays off until the owner releases it |
 | 4. Contrast test | Done: every pair, every theme (`theme.contrast.test.js`); `themeCss.test.js` guards the CSS |
 | 5. Video stages stay dark | Done for the surfaces above (stage, captions and hints untouched) |
 
@@ -193,6 +193,77 @@ Browser check: `node e2e/layout/run.mjs themes`, which covers Home, Talk, Transl
 - The check runs in desktop Chrome with device emulation, not on phones.
 - It skips text over pictures and gradients, so the screenshots were looked at too.
 
+Part 2 (2026-12-15): the same check over 24 pages (the 5 above plus My classrooms, a classroom, Find a classroom, join requests, New classroom, My courses, a course, the video library, a video, My videos, Make a video (new and an existing one), folders, Signs to record, My sign models, the store, cart, purchases, Learn signs at home) at 320, 390 and 1440 px in 3 themes. Pass the page list as `THEME_PAGES` and widths as `THEME_WIDTHS` (JSON).
+- First pass over the new pages: 40 low-contrast items in dark and high contrast on the pages that rendered, and the studio editor, sign board and store had not rendered (wrong video, no board data in the mock, store flag off). With those fixed in the check, the sign board added 17 per view.
+- After the fixes: 219 page views, 0 failed, 0 low-contrast items in dark and high contrast. In light, 3 (the classes count, 4.47:1) before the last fix, then 0.
+- The check now blends semi-transparent backgrounds and skips text clipped out of view (an antd switch keeps its other label there). The "1:00" duration badges over thumbnails were false positives before that.
+
 Deliberate light changes, visible with the flag off:
 - the skip link (7:1, was 4.1:1);
-- antd empty-state text (7:1, was 1.8:1).
+- antd empty-state text (7:1, was 1.8:1);
+- antd preset tags in green, orange, gold and red ("Public", "Needs a signer", "You can watch this course") use the status token pairs (was about 3.4:1);
+- off switches get a pale track with a visible edge and dark label (antd's was a 1.8:1 grey track with a white label);
+- small fixes: Signs to record rank numbers (5.8:1, was 3.7:1) and done tick (6.5:1, was 3.0:1), the studio's save status (was 3.2:1), the classes count on Find a classroom (6.2:1, was 4.47:1).
+
+## 9. Shared accessible components (2026-12-15)
+
+| Piece | What it does | Tests |
+|---|---|---|
+| `components/accessibility/announcer.js` | Two lasting live regions (polite, assertive), created empty at start-up (`main.jsx`); `announce()` changes their text, clearing it first so a repeat is read again. `announceToScreenReader` now uses it: it used to add a region already holding its text, which screen readers often skip | `announcer.test.js` (9) |
+| `hooks/useMessageApi.js` (correction 2026-12-16: on #76 only the routed Contact and Dashboard pages used it, not 41 screens; the live screens moved in WP3, #77) | A notice stays up for its reading time (4 s, 8 s for errors and warnings, up to 20 s for long sentences; antd pauses it under the pointer), not a fixed 2.5 s. Only text is announced | `useMessageApi.test.jsx` (3; 2 fail on the old hook) |
+| `components/accessibility/AccessibleModal.jsx` (correction 2026-12-16: imported by no live screen on #76; dialogs are migrated in the closure work, section 10) | antd's Modal with the defaults every dialog here should have: one close handler, no close on a click outside, contents removed when closed. antd already traps focus, closes on Escape and returns focus; the old wrapper's own trap took the first dialog on the page and added a hidden duplicate title with a fixed id | `AccessibleModal.test.jsx` (3; 2 fail on the old component) |
+| `utils/contrastChecker.js` | The one contrast calculation (`utils/accessibility.js` re-exports it); reads 3-digit colours | `contrastChecker.test.js` (4) |
+| `VisualNotification.jsx` | Removed: unused, closed itself after 5 s even for errors, and duplicated the notices above | — |
+
+Not built, on purpose: a shared button, tabs or search component. antd's are used directly and the registry launcher (#70) is the search; a wrapper would add a second way to do the same thing.
+
+## 10. Review corrections (2026-12-16)
+
+The independent review of #76 at a8b132e (`talkmotion-review-evidence/web76-a8b132e/REVIEW.md`) found statements here that were not true. Corrected:
+
+- **"Light keeps the values above" does not mean the light theme is unchanged by the flag.** Each CSS file's dark/high-contrast block leaves that file's light rules alone, which is true. But turning `theme_choice` on also passes the token theme to antd in light, so antd parts change (primary buttons go from 4.10:1 to passing contrast). The flag is not light-neutral.
+- **"No flash" was not true.** With the flag coming from `/me`, every load painted dark (first-paint script), then light (React started with the flag still off), then dark again when `/me` answered: 0.5 to 1.8 s. With a build-wide flag the page was white for about 200 ms because the token CSS was injected by JavaScript. Fixed (finding P1-2):
+  - the token variables are a static stylesheet (`tokens.css`, generated from `tokens.js` by `node scripts/gen-theme-css.mjs`, checked by `themeCss.test.js`), so the build puts them in a `<link>` in `<head>` and the first paint has them;
+  - `tm_theme_resolved` is `{"t": theme, "u": account id or null}`; the first-paint script uses it only for the account whose session is stored on the device (`startupTheme.js`; `startupTheme.test.js` runs the inline script itself);
+  - `ThemeProvider` keeps the theme already on the page while a stored session is being checked or the API cannot be reached, and writes the record only once the user's flags are known;
+  - antd always gets a theme object, so the flags arriving no longer remounts the app.
+- **Shared components:** `useMessageApi` and `AccessibleModal` existed and were tested in isolation, but live screens did not use them (section 9 corrected).
+
+### First paint and a Content-Security-Policy
+
+There is no CSP today. A CSP that blocks inline scripts must allow the first-paint script in `index.html` by its hash, computed from the built file (line endings change the hash, so compute it on the build machine):
+
+```
+node -e "const h=require('fs').readFileSync('dist/index.html','utf8');const s=[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(x=>x.includes('tm_theme_resolved'));console.log(\"'sha256-\"+require('crypto').createHash('sha256').update(s).digest('base64')+\"'\")"
+```
+
+and add the printed value to `script-src`. Any edit to the script changes the hash.
+
+### What changes with the flags off (owner decision D-10, revised 2026-12-16)
+
+D-10 allows narrowly scoped, application-wide accessibility corrections through the shared design system when they improve existing controls, flag or not, and does not allow global overrides that force a theme onto existing pages. Everything below applies to every user in the light theme as soon as #69/#76 merge. Each is one component and one defect; nothing changes layout.
+
+| Change | Where | Before -> after (light) |
+|---|---|---|
+| Off switches: visible edge, dark label | `theme/components.css` (moved from `index.css`) | track 1.8:1, white label -> edge 4.8:1, label 15.7:1 |
+| Status tags (green, orange/gold, red) | `theme/components.css` (moved from `index.css`) | about 3.4:1 -> 4.5:1 or more |
+| Empty-state text | `theme/components.css` (moved from `index.css`) | 1.8:1 -> 7:1 |
+| Segmented controls: chosen option has a 2px edge | `theme/components.css` | background tint only -> tint plus edge (P1-3) |
+| Keyboard focus ring on antd buttons, menus and menu items, segmented options, tabs, collapse headers, pagination, switches, checkboxes, radios, radio buttons, breadcrumb links, dialog close buttons, slider handles | `theme/components.css` | antd's pale 4px tint, 1.6:1 -> 2px focus token, 6.4:1 on white (white ring on the navy sidebar) (P2-4) |
+| Keyboard focus ring on text boxes, selects, number boxes and date pickers (on the visible box) | `theme/components.css` | border colour plus a 1.1:1 glow -> 2px focus token outside the box |
+| Home task cards, Translator transcript: focus ring colour | `features/home/home.css`, `features/translator/translator.css` | the card's own accent (1.9:1 on some cards), fixed #0b57d0 -> focus token (same colour in light) |
+| Focus in forced colours (Windows contrast themes) on those controls and antd inputs, selects, pickers, sliders | `theme/components.css` | none -> system Highlight outline |
+| Danger buttons ("Discard", "Delete", about 80 uses): filled and outlined | `theme/components.css` | white on #ff4d4f 3.27:1 (2.56:1 on hover), #ff4d4f on white 3.27:1 -> error token pair, 5.8:1 filled, 6.6:1 outlined (dark 9.6:1, high contrast 10.4:1 filled); hover underlines instead of lightening |
+| Studio record bar below 860 px: the record button takes its own row | `features/videoSubtitles/studio.css` | 768-830 px with the sidebar scrolled sideways (782 px of content) -> fits; the only layout change in this list |
+| Language selector edge | `components/ui/LanguageSelector.css` | 1.32:1 -> 4.8:1 (P3-9) |
+| Contact page intro | `pages/ContactUs.jsx` | `#666` (5.7:1) -> muted text token (7:1) (P2-7) |
+| Skip link, Signs to record rank and tick, studio save status, classes count | as section 8 | as section 8 |
+| Screen-reader announcer: no empty alert on load | `components/accessibility/announcer.js` | one empty alert event per page load -> none (P3-10) |
+| `prefers-contrast: high` block removed | `index.css` | never matched any browser: no visible change |
+| `.converter-btns` edge when the device asks for more contrast | `index.css` | the query used `high` and never matched -> `more` |
+
+Not changed with the flag off: page surfaces, text colours outside the rows above, antd's own token values, the sidebar and header colours. "Nothing changes layout" above has one exception: the studio record bar row.
+
+**Specificity.** antd 5 injects its styles after ours and some of its rules are four or five classes deep (a focused select's box gets `outline: 0`; a collapse header `outline: none`). The shared rules repeat a class where needed to win. A page's own focus rule that must win over the shared one repeats classes too (the white ring on dark classroom banners, `teach.css`).
+
+**Browser re-check, 2026-12-16** (headless Chrome, build of the fixed tree, phones emulated; `deaf-first-evidence/closure/out-fix/fixcheck2.json`): 6 pages (Home, a course, Translate, account, Signs to record, models) x 4 settings (flag off, light, dark, high contrast) x 390 and 1440 px, 40 Tab stops each: 1836 focused stops, none with a ring under 3:1 against what is behind it, none without a ring. Forced colours (emulated), flag off and on: 288 stops, all with an outline. Studio at 641 to 1440 px: no sideways scroll.

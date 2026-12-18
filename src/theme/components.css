@@ -1,0 +1,203 @@
+/*
+ * Shared component styles (owner decision D-10, as revised 2026-12-16).
+ *
+ * D-10 allows narrowly scoped, application-wide accessibility corrections through the shared
+ * design system when they improve existing controls, even with the theme_choice flag off. It does
+ * not allow global CSS overrides that force a theme onto existing pages. So every rule in this
+ * file targets one antd component and one defect, uses the semantic tokens (src/theme/tokens.js),
+ * and is listed in DESIGN_AUDIT.md section 6 ("What changes with the flags off").
+ *
+ * WITH THE FLAGS OFF these rules apply to everyone, in the light theme:
+ *   1. Off switches: a visible edge and dark label (antd: 1.8:1 track, white label).
+ *   2. Status tags (green/orange/red): text on their tint at 4.5:1 or more (antd: about 3.4:1).
+ *   3. Empty-state text: muted text, 7:1 (antd: disabled grey, 1.8:1).
+ *   4. Segmented controls: the chosen option has a 2px edge, not only a lighter background
+ *      (review finding P1-3).
+ *   5. Keyboard focus on antd buttons, menus and menu items, segmented options, tabs, collapse
+ *      headers, checkboxes, radios, switches, breadcrumb links, dialog close buttons, slider
+ *      handles, text boxes, selects, number boxes and date pickers: a 2px ring in the focus
+ *      token, 3:1 or more (antd: a pale 4px tint, 1.6:1, or a border colour and 1.1:1 glow;
+ *      finding P2-4 and the browser re-check of 2026-12-16).
+ *   6. Forced colours (Windows contrast themes): the same controls and antd inputs and selects
+ *      show focus with a system-colour outline (antd draws focus with box-shadow, which forced
+ *      colours removes).
+ *   7. Danger buttons ("Discard", "Delete"): antd's red is 3.27:1 against white whichever way
+ *      round (2.56:1 on hover); with the themes on, antd put white text on the pale error token.
+ *      They use the error token pair instead (light 5.8:1 filled, 6.6:1 outlined).
+ * Rules under :root[data-theme="dark" | "high-contrast"] apply only with theme_choice on.
+ */
+
+/* 1. Off switches */
+.ant-switch:not(.ant-switch-checked) {
+  background: var(--tm-surface-secondary);
+  box-shadow: inset 0 0 0 1px var(--tm-control-border);
+}
+.ant-switch:not(.ant-switch-checked):hover:not(.ant-switch-disabled) {
+  background: var(--tm-surface-secondary);
+  box-shadow: inset 0 0 0 2px var(--tm-focus-ring);
+}
+.ant-switch:not(.ant-switch-checked) .ant-switch-inner-unchecked {
+  color: var(--tm-text-primary);
+}
+
+/* 2. Status tags: green and success use the success pair, orange, gold and warning the warning
+   pair, red and error the error pair (all checked by theme.contrast.test.js). The tag's words
+   carry the meaning; colour is never the only cue. */
+.ant-tag:is(.ant-tag-green, .ant-tag-success) {
+  background: var(--tm-status-success-bg);
+  color: var(--tm-status-success-fg);
+}
+.ant-tag:is(.ant-tag-orange, .ant-tag-gold, .ant-tag-warning) {
+  background: var(--tm-status-warning-bg);
+  color: var(--tm-status-warning-fg);
+}
+.ant-tag:is(.ant-tag-red, .ant-tag-error) {
+  background: var(--tm-status-error-bg);
+  color: var(--tm-status-error-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) :is(.ant-tag-blue, .ant-tag-processing, .ant-tag-geekblue, .ant-tag-cyan, .ant-tag-purple, .ant-tag-magenta, .ant-tag-pink, .ant-tag-volcano, .ant-tag-lime) {
+  background: var(--tm-selected-bg);
+  color: var(--tm-action-secondary-fg);
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-tag[class*="ant-tag-"] {
+  border-color: var(--tm-border-subtle);
+}
+
+/* 3. Empty-state text ("You don't have a model to translate with yet.") tells people what to do
+   next. antd sets it as .ant-empty-normal .ant-empty-description. */
+.ant-empty.ant-empty-normal .ant-empty-description,
+.ant-empty.ant-empty-small .ant-empty-description,
+.ant-empty.ant-empty .ant-empty-description {
+  color: var(--tm-text-muted);
+}
+
+/* 4. Segmented controls (Translator direction, Video/Avatar, speed, sign board tools). The chosen
+   option gets a 2px edge in the action colour as well as antd's background, so the choice does
+   not rest on a tint or on text colour alone. antd also paints a sliding "thumb" while the choice
+   moves; it gets the same edge. */
+.ant-segmented .ant-segmented-item.ant-segmented-item-selected,
+.ant-segmented .ant-segmented-thumb {
+  box-shadow: inset 0 0 0 2px var(--tm-action-secondary-border);
+}
+/* antd 5.6 shows no keyboard focus on a segmented option (its radio input is hidden). */
+.ant-segmented .ant-segmented-item:has(.ant-segmented-item-input:focus-visible) {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 1px;
+}
+
+/* 5. Keyboard focus: the focus token, not antd's pale tint. antd's own rules are as specific as
+   four classes (".ant-collapse > .ant-collapse-item > .ant-collapse-header:focus" sets no
+   outline), so some selectors repeat a class to win. */
+.ant-btn.ant-btn:not(:disabled):focus-visible,
+.ant-tabs .ant-tabs-tab .ant-tabs-tab-btn:focus-visible,
+.ant-collapse .ant-collapse-item > .ant-collapse-header.ant-collapse-header:focus-visible,
+.ant-pagination .ant-pagination-item:focus-visible,
+.ant-switch.ant-switch:focus-visible,
+.ant-checkbox-wrapper .ant-checkbox-input:focus-visible + .ant-checkbox-inner,
+.ant-radio-wrapper .ant-radio-input:focus-visible + .ant-radio-inner,
+.ant-radio-button-wrapper.ant-radio-button-wrapper:has(:focus-visible),
+.ant-breadcrumb.ant-breadcrumb a:focus-visible,
+.ant-modal .ant-modal-close.ant-modal-close:focus-visible,
+.ant-slider .ant-slider-handle.ant-slider-handle:focus-visible {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 2px;
+}
+/* Text boxes, selects, number boxes and date pickers: antd marks focus with a border colour and a
+   faint 2px glow (1.1:1). The ring goes on the box people see; for a select or a box with an icon
+   that is the wrapper around the focused input. antd sets "outline: 0" on a focused select's box
+   with five classes and is injected after this file, so the select rule repeats classes. */
+.ant-input.ant-input:focus-visible,
+.ant-input-affix-wrapper.ant-input-affix-wrapper:has(:focus-visible),
+.ant-input-number.ant-input-number:has(:focus-visible),
+.ant-picker.ant-picker:has(:focus-visible),
+.ant-select.ant-select.ant-select:has(.ant-select-selection-search-input:focus-visible) .ant-select-selector.ant-select-selector {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: 1px;
+}
+/* The inner input of a wrapped box does not draw a second ring. */
+.ant-input-affix-wrapper.ant-input-affix-wrapper > input.ant-input:focus-visible {
+  outline: none;
+}
+/* Menu items sit edge to edge in a scrolling list, so the ring goes inside them. The sidebar is
+   antd's dark (navy) menu in the light theme, where the blue token is under 3:1: it gets white. */
+.ant-menu .ant-menu-item.ant-menu-item:focus-visible,
+.ant-menu .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+.ant-menu.ant-menu:focus-visible {
+  outline: 2px solid var(--tm-focus-ring);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.ant-menu.ant-menu-dark .ant-menu-item.ant-menu-item:focus-visible,
+.ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+.ant-menu.ant-menu-dark.ant-menu-dark:focus-visible {
+  outline-color: #ffffff;
+}
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark .ant-menu-item.ant-menu-item:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark .ant-menu-submenu-title.ant-menu-submenu-title:focus-visible,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu.ant-menu-dark.ant-menu-dark:focus-visible {
+  outline-color: var(--tm-focus-ring);
+}
+/* The selected sidebar item is filled with the action colour in dark and high contrast, the
+   same colour as the ring: the ring then uses the text colour on that fill. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu .ant-menu-item-selected.ant-menu-item:focus-visible {
+  outline-color: var(--tm-action-primary-fg);
+}
+
+/* The open section's heading in the sidebar (WP4 destinations, #75). antd paints the title of
+   the section holding the current page in the selected item's text colour, which in dark and
+   high contrast is the dark text meant for the filled selected item, with no fill behind it:
+   1.03:1 ("Me" on /me). It uses the action colour instead, and is bold, so it does not rest on
+   colour alone. Light (antd's navy menu) keeps white. */
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .ant-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: var(--tm-action-secondary-fg);
+  font-weight: 600;
+}
+
+/* 7. Danger buttons. Filled: error colour behind, the error tint as text (a tested token pair, in
+   every theme). Outlined, text and link: error colour as text. Hover keeps the same colours and
+   adds an underline, so it never drops under 4.5:1. */
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled),
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled):hover,
+.ant-btn.ant-btn-dangerous.ant-btn-primary:not(:disabled):active {
+  background: var(--tm-status-error-fg);
+  border-color: var(--tm-status-error-fg);
+  color: var(--tm-status-error-bg);
+}
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled),
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):hover,
+.ant-btn.ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):active {
+  color: var(--tm-status-error-fg);
+}
+.ant-btn.ant-btn-dangerous.ant-btn-default:not(:disabled),
+.ant-btn.ant-btn-dangerous.ant-btn-default:not(:disabled):hover {
+  border-color: var(--tm-status-error-fg);
+}
+.ant-btn.ant-btn-dangerous:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+/* 6. Forced colours: system colours only; an outline survives where box-shadow does not. */
+@media (forced-colors: active) {
+  .ant-btn:focus-visible,
+  .ant-menu-item:focus-visible,
+  .ant-menu-submenu-title:focus-visible,
+  .ant-segmented-item:has(.ant-segmented-item-input:focus-visible),
+  .ant-tabs-tab-btn:focus-visible,
+  .ant-collapse .ant-collapse-item > .ant-collapse-header.ant-collapse-header:focus-visible,
+  .ant-switch:focus-visible,
+  .ant-menu.ant-menu:focus-visible,
+  .ant-breadcrumb.ant-breadcrumb a:focus-visible,
+  .ant-input.ant-input:focus,
+  .ant-input-affix-wrapper.ant-input-affix-wrapper-focused,
+  .ant-input-number.ant-input-number-focused,
+  .ant-select.ant-select.ant-select-focused .ant-select-selector.ant-select-selector,
+  .ant-picker.ant-picker-focused,
+  .ant-slider .ant-slider-handle.ant-slider-handle:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .ant-segmented .ant-segmented-item-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

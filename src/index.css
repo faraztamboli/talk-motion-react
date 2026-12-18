@@ -59,20 +59,10 @@ textarea:focus-visible {
   box-shadow: 0 0 0 4px var(--color-primary-light);
 }
 
-/* High contrast mode support. Kept for people whose device asks for more contrast until the
-   high-contrast theme ships (src/theme, flag theme_choice); then the theme replaces it. */
-@media (prefers-contrast: high) {
-  :root {
-    --color-text: #000000;
-    --color-bg: #ffffff;
-    --color-border: #000000;
-    --color-primary: #0000ff;
-  }
-  
-  * {
-    border-color: var(--color-border) !important;
-  }
-}
+/* A device that asks for more contrast gets the high-contrast theme (src/theme/ThemeProvider.jsx,
+   flag theme_choice, choice "System"). The block that stood here used "prefers-contrast: high",
+   which no browser matches (the value is "more"), so removing it changes nothing for anyone
+   (review finding P3-11). */
 
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
@@ -1080,10 +1070,8 @@ header.ant-layout-header.site-layout-background
   outline-offset: 2px;
 }
 
-/* Accessibility: High contrast mode support */
-@media (prefers-contrast: high) {
-  
-  
+/* Accessibility: a device that asks for more contrast ("high" matched no browser, P3-11) */
+@media (prefers-contrast: more) {
   .converter-btns {
     border: 2px solid currentColor;
   }
@@ -2501,13 +2489,18 @@ html[dir="rtl"] .ant-layout-footer {
   background: var(--color-neutral-50, #f9fafb);
 }
 
-/* antd's empty-state text ("You don't have a model to translate with yet.") is drawn in its
-   disabled colour, 1.8:1 on white. It tells people what to do next, so it uses muted text
-   (7:1 on white) in every theme. antd sets it as .ant-empty-normal .ant-empty-description. */
-.ant-empty.ant-empty-normal .ant-empty-description,
-.ant-empty.ant-empty-small .ant-empty-description,
-.ant-empty.ant-empty .ant-empty-description {
-  color: var(--tm-text-muted, #555d69);
+/* antd switches, status tags and empty-state text: shared component styles in
+   src/theme/components.css (owner decision D-10). */
+
+/* The "page not found" page (pages/Errors/404Error.jsx): its own surface and text colours. */
+.tm-notfound {
+  background: var(--tm-bg-app);
+}
+.tm-notfound .ant-result-title {
+  color: var(--tm-text-primary);
+}
+.tm-notfound .ant-result-subtitle {
+  color: var(--tm-text-secondary);
 }
 
 /* ---------- Dark and high contrast: shell (src/theme, flag theme_choice) ---------- */
@@ -2521,3 +2514,4 @@ html[dir="rtl"] .ant-layout-footer {
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .user-menu-items:hover {
   background-color: var(--tm-selected-bg);
 }
+
