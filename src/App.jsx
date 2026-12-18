@@ -9,6 +9,7 @@ import useMediaQueries from "./hooks/useMediaQueries";
 import AppRoutes from "./routes/AppRoutes";
 import ThemeProvider from "./theme/ThemeProvider";
 import PreferencesSync from "./features/preferences/PreferencesSync";
+import { RecentTracker } from "./features/home/recent";
 import { useLocation } from "react-router-dom";
 import { useLanguage } from "./contexts/LanguageContext";
 import { useApiAuthBootstrap } from "./hooks/useApiAuth";
@@ -65,6 +66,7 @@ const App = () => {
   return (
     <ThemeProvider direction={direction}>
       <PreferencesSync />
+      <RecentTracker />
       <div className="App">
         {body}
       </div>

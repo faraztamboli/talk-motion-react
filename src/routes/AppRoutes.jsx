@@ -72,6 +72,7 @@ const ResetPasswordPage = React.lazy(() =>
 const ContactUs = React.lazy(() => import("../pages/ContactUs"));
 const HubPage = React.lazy(() => import("../features/destinations/HubPage"));
 const AccessibilityPage = React.lazy(() => import("../features/preferences/AccessibilityPage"));
+const HomeSetupPage = React.lazy(() => import("../features/home/HomeSetupPage"));
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
 // TalkMotion 2.0 Conversation Mode
 const ConversationStart = React.lazy(() =>
@@ -434,6 +435,17 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <AccessibilityPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      {/* Deaf-first WP5-5: change the onboarding answers (what Home shows, how conversations start). */}
+      <Route path="/me/start" element={<FlagRoute flag="destinations" auth="any" fallback="404" />}>
+        <Route
+          path="/me/start"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <HomeSetupPage />
             </React.Suspense>
           }
         />

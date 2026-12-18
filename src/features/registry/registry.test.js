@@ -39,8 +39,9 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures({ ...ALL_ON, preferences: true })).toHaveLength(FEATURES.length);
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true })).toHaveLength(FEATURES.length);
     expect(availableFeatures(ALL_ON).map((f) => f.id)).not.toContain("accessibility");
+    expect(availableFeatures(ALL_ON).map((f) => f.id)).not.toContain("home-setup"); // WP5-5, destinations
   });
 });
 

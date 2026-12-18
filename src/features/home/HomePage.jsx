@@ -24,6 +24,10 @@ import MetaDecorator from "../../components/MetaDecorator";
 import { visibleTasks } from "./tasks";
 import usePhone from "../../hooks/usePhone";
 import PinnedRow from "../destinations/PinnedRow";
+import usePreferences from "../preferences/store";
+import FirstScreen from "./FirstScreen";
+import HomeOnboarding from "./HomeOnboarding";
+import { InterestRows, RecentRow } from "./HomeRows";
 import "./home.css";
 
 const { Title, Text } = Typography;
@@ -68,10 +72,22 @@ export function TaskCard({ task, onOpen }) {
 /** Tasks shown on a phone before "More things to do". */
 export const PHONE_TASKS = 4;
 
-/** Home: one question, "What would you like to do?", answered with big plain-language cards. */
+// Home cards the first screen already offers (WP5-1), left out of "More things to do".
+const ON_FIRST_SCREEN = new Set(["talk", "translate", "explain"]);
+
+/**
+ * Home: one question, "What would you like to do?", answered with big plain-language cards.
+ *
+ * With the `destinations` flag (Deaf-first WP5), in this order: the first screen (start a
+ * conversation with one tap, then Live captions, Type to speak, Sign recognition, Understand a
+ * document), the optional questions until answered or skipped, Pinned, Used recently, the
+ * classroom notices, a row per stated interest, the rest of the cards when no interest was
+ * chosen, then the person's own classrooms, courses and videos. Without the flag, unchanged.
+ */
 export default function HomePage({ sm }) {
   const navigate = useNavigate();
   const flags = useFlags();
+  const [prefs] = usePreferences();
   const { getUserProfile } = useProfile();
   const [first, setFirst] = useState("");
 
@@ -119,20 +135,90 @@ export default function HomePage({ sm }) {
     </>
   );
 
+  const header = (
+    <header className="tm-home__hello">
+      <div>
+        <Title level={1} className="tm-home__title">
+          {greeting()}{first ? `, ${first}` : ""}
+        </Title>
+        <Text className="tm-home__sub">What would you like to do today?</Text>
+      </div>
+      <NotificationsPanel />
+    </header>
+  );
+
+  const ownRows = (
+    <>
+      <ErrorBoundary compact>
+        <YourClassrooms />
+      </ErrorBoundary>
+      <ErrorBoundary compact>
+        <YourCourses />
+      </ErrorBoundary>
+      <ErrorBoundary compact>
+        <YourVideos />
+      </ErrorBoundary>
+      <ErrorBoundary compact>
+        <OpenClassesForNewcomers />
+      </ErrorBoundary>
+    </>
+  );
+
+  if (flags.destinations) {
+    const otherTasks = tasks.filter((task) => !ON_FIRST_SCREEN.has(task.key));
+    const noInterests = !(prefs.interests || []).some((i) => i !== "communicate");
+    return (
+      <>
+        <MetaDecorator title="Home - TalkMotion" description="Choose what you want to do with TalkMotion" />
+        <div className="layout-bg mh-100vh" style={{ padding: sm ? 12 : 24 }}>
+          <div className={`tm-home${phone ? " tm-home--phone" : ""}`}>
+            {header}
+            <ErrorBoundary compact>
+              <FirstScreen />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <HomeOnboarding />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <PinnedRow />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <RecentRow />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <WaitingBanner />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <ContinueBanner />
+            </ErrorBoundary>
+            <ErrorBoundary compact>
+              <InterestRows />
+            </ErrorBoundary>
+            {noInterests && otherTasks.length > 0 && (
+              <section aria-labelledby="tm-more-heading">
+                <h2 id="tm-more-heading" className="tm-pinned__heading">
+                  More things to do
+                </h2>
+                <nav aria-label="More things to do" className="tm-tasks">
+                  {otherTasks.map((task) => (
+                    <TaskCard key={task.key} task={task} onOpen={open} />
+                  ))}
+                </nav>
+              </section>
+            )}
+            {ownRows}
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <MetaDecorator title="Home - TalkMotion" description="Choose what you want to do with TalkMotion" />
       <div className="layout-bg mh-100vh" style={{ padding: sm ? 12 : 24 }}>
         <div className={`tm-home${phone ? " tm-home--phone" : ""}`}>
-          <header className="tm-home__hello">
-            <div>
-              <Title level={1} className="tm-home__title">
-                {greeting()}{first ? `, ${first}` : ""}
-              </Title>
-              <Text className="tm-home__sub">What would you like to do today?</Text>
-            </div>
-            <NotificationsPanel />
-          </header>
+          {header}
 
           <ErrorBoundary compact>
             <PinnedRow />
@@ -154,18 +240,7 @@ export default function HomePage({ sm }) {
 
           {!phone && taskCards}
 
-          <ErrorBoundary compact>
-            <YourClassrooms />
-          </ErrorBoundary>
-          <ErrorBoundary compact>
-            <YourCourses />
-          </ErrorBoundary>
-          <ErrorBoundary compact>
-            <YourVideos />
-          </ErrorBoundary>
-          <ErrorBoundary compact>
-            <OpenClassesForNewcomers />
-          </ErrorBoundary>
+          {ownRows}
         </div>
       </div>
     </>
