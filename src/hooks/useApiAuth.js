@@ -9,6 +9,7 @@ import {
   apiAuthUnavailable,
 } from "../app/features/apiAuthSlice";
 import { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
+import { claimDevice } from "../features/account/deviceOwner";
 
 /** Load the API user and their flags into the store. Flags first, so routes never see a
  * signed-in user with stale flags.
@@ -19,6 +20,8 @@ import { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
  * the API checks every request itself. */
 async function establishSession(dispatch) {
   const me = await fetchMe();
+  // Before anything reads the device's personal data: another account's is removed (R-1).
+  claimDevice("api", me.id);
   dispatch(setServerFlags(me.flags || {}));
   dispatch(
     apiAuthSucceeded({

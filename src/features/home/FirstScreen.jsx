@@ -60,7 +60,7 @@ export default function FirstScreen() {
     setBusy(key);
     setError(null);
     try {
-      const next = await startConversation(setup, { locations, startWith: mode });
+      const next = await startConversation(setup, { locations, startWith: mode, remember: true });
       navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err?.message || "The conversation could not be started.");
