@@ -10,7 +10,6 @@ import DevFlagPanel from "../../components/flags/DevFlagPanel";
 import { rpc, sessionToken } from "../../api/rpc";
 import { handleLogout } from "../../data/userMenuList";
 import { setProfileImg } from "../../app/features/userSlice";
-import { nameIsTaken } from "../../hooks/useSignup";
 import { profileDetails } from "../../data/PageDetails";
 import { pictureUrl } from "./picture";
 import { forgiveOnEdit, keepFocus } from "./formHelp";
@@ -30,9 +29,10 @@ export function initials(profile) {
 }
 
 /**
- * The arguments for SessionServer.updateUserProfile: the new name and e-mail, with everything
- * the page doesn't show (middle name, address, photos) passed back unchanged. The server
- * overwrites every column, so leaving any out would erase it.
+ * The arguments for SessionServer.updateUserProfile: the new name, with everything the page
+ * doesn't change here (middle name, e-mail, address, photos) passed back unchanged. The server
+ * overwrites every column, so leaving any out would erase it. The e-mail is never changed this
+ * way: that needs the password, through changeEmail (TM-F-029).
  */
 export function profileUpdateArgs(token, profile, values) {
   const keep = (key) => profile?.[key] ?? null;
@@ -41,7 +41,7 @@ export function profileUpdateArgs(token, profile, values) {
     values.first?.trim() || null,
     keep("middle"),
     values.last?.trim() || null,
-    values.email.trim(),
+    keep("email"),
     keep("street"),
     keep("city"),
     keep("country"),
@@ -50,6 +50,33 @@ export function profileUpdateArgs(token, profile, values) {
     pictureUrl(profile?.sm_img),
     pictureUrl(profile?.lg_img),
   ];
+}
+
+const sameEmail = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+/** What changeEmail's answer means for the form: the field to mark and what to say, or null when done. */
+export function emailChangeProblem(status, t) {
+  switch (status) {
+    case "changed":
+    case "unchanged":
+      return null;
+    case "wrong_password":
+      return { name: "currentPassword", text: t("account.passwordWrong", "That password isn't right.") };
+    case "too_many_attempts":
+      return {
+        name: "currentPassword",
+        text: t("account.passwordTooMany", "Too many tries. Please wait 15 minutes, then try again."),
+      };
+    case "taken":
+      return { name: "email", text: t("account.emailTaken", "Another account already uses this email.") };
+    case "invalid":
+      return {
+        name: "email",
+        text: t("auth.signup.emailBad", "This doesn't look like an email. It should be like name@example.com."),
+      };
+    default:
+      throw new Error(`changeEmail: unexpected answer ${status}`);
+  }
 }
 
 function readAsDataUrl(file) {
@@ -91,6 +118,10 @@ export default function AccountPage() {
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [photoBroken, setPhotoBroken] = useState(false);
+  // When the name is saved but the e-mail is not (WB-2): says which is which, until the next save.
+  const [partial, setPartial] = useState(null);
+  const typedEmail = Form.useWatch("email", form);
+  const emailChanging = Boolean(profile) && typeof typedEmail === "string" && !sameEmail(typedEmail, profile.email);
 
   const load = async () => {
     setLoadFailed(false);
@@ -113,17 +144,41 @@ export default function AccountPage() {
 
   const save = async (values) => {
     setSaving(true);
+    setPartial(null);
+    let nameSaved = false;
     try {
       const email = values.email.trim();
-      if (email.toLowerCase() !== String(profile.email || "").toLowerCase() && (await nameIsTaken(email)) === true) {
-        form.setFields([{ name: "email", errors: [t("account.emailTaken", "Another account already uses this email.")] }]);
-        return;
+      const emailChanged = !sameEmail(email, profile.email);
+      const nameChanged =
+        (values.first?.trim() || "") !== (profile.first || "") || (values.last?.trim() || "") !== (profile.last || "");
+      if (nameChanged || !emailChanged) {
+        await rpc("SessionServer.updateUserProfile", profileUpdateArgs(sessionToken(), profile, values), { timeoutMs: TIMEOUT_MS });
+        setProfile((p) => ({ ...p, first: values.first?.trim() || null, last: values.last?.trim() || null }));
+        nameSaved = nameChanged;
       }
-      await rpc("SessionServer.updateUserProfile", profileUpdateArgs(sessionToken(), profile, values), { timeoutMs: TIMEOUT_MS });
+      if (emailChanged) {
+        // The e-mail is where password-reset links go, so changing it needs the password (TM-F-029).
+        const res = await rpc("changeEmail", [sessionToken(), values.currentPassword || "", email], { timeoutMs: TIMEOUT_MS });
+        const problem = emailChangeProblem(res?.status, t);
+        if (problem) {
+          form.setFields([{ name: problem.name, errors: [problem.text] }]);
+          if (nameSaved) {
+            setPartial(`${t("account.nameSavedEmailNot", "Your name is saved. Your email is not changed:")} ${problem.text}`);
+          }
+          return;
+        }
+      }
+      form.setFieldValue("currentPassword", undefined);
       messageApi.success(t("account.saved", "Saved."));
       await load();
     } catch {
-      messageApi.error(t("account.saveFailed", "We couldn't save that. Please try again."));
+      if (nameSaved) {
+        setPartial(
+          t("account.nameSavedEmailFailed", "Your name is saved. We couldn't change your email. Please try again.")
+        );
+      } else {
+        messageApi.error(t("account.saveFailed", "We couldn't save that. Please try again."));
+      }
     } finally {
       setSaving(false);
     }
@@ -229,6 +284,17 @@ export default function AccountPage() {
           >
             <Input type="email" autoComplete="email" inputMode="email" />
           </Form.Item>
+          {emailChanging && (
+            <Form.Item
+              name="currentPassword"
+              label={t("account.currentPassword", "Your password")}
+              extra={t("account.currentPasswordWhy", "To change your email, type the password you log in with.")}
+              rules={[{ required: true, message: t("account.currentPasswordNeeded", "Please type your password.") }]}
+            >
+              <Input.Password autoComplete="current-password" />
+            </Form.Item>
+          )}
+          {partial && <Alert type="warning" showIcon className="tm-acct__partial" message={partial} />}
           <Button type="primary" htmlType="submit" size="large" loading={saving} disabled={!dirty} {...keepFocus}>
             {t("account.save", "Save changes")}
           </Button>
