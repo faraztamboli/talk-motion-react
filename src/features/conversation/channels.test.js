@@ -65,3 +65,16 @@ describe("communication channels (AUD-3)", () => {
     expect(otherMicText(undefined)).toBeNull();
   });
 });
+
+describe("micState for the screen (A-3)", () => {
+  const base = { available: true, wanted: true, mode: "turns", listenAnyway: false, signing: false, selfSpeaking: false, blocked: false, ended: false };
+  it("says when recognition fails or the connection is down", () => {
+    expect(micState({ ...base, failed: true })).toEqual({ state: "off", reason: "failed" });
+    expect(micState({ ...base, connected: false })).toEqual({ state: "paused", reason: "connection" });
+    expect(micState(base)).toEqual({ state: "listening", reason: null });
+  });
+  it("a person's own choice still comes first", () => {
+    expect(micState({ ...base, wanted: false, failed: true, connected: false }).reason).toBe("user");
+    expect(micState({ ...base, mode: "signing_only", connected: false }).reason).toBe("signing_only");
+  });
+});

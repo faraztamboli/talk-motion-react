@@ -36,7 +36,9 @@ export function ChannelStrip({ mic, signAvailable, signing, speaking, theirWords
       id: "camera",
       icon: <CameraOutlined aria-hidden />,
       label: t("audio.channelCamera", "Camera"),
-      value: signing ? t("audio.cameraOn", "Reading your signs") : t("audio.cameraOff", "Off"),
+      // The sign panel turns the camera on only after its own tap, so this says what is open,
+      // not that signs are being read.
+      value: signing ? t("audio.cameraPanel", "Sign panel open") : t("audio.cameraOff", "Off"),
       on: signing,
     });
   }
@@ -168,6 +170,9 @@ export function AudioBar({
   if (canListen && mic.reason !== "ended" && mic.reason !== "unavailable") {
     if (mic.reason === "signing_only") {
       action = { label: t("audio.listenAnyway", "Listen in this conversation"), run: onListenAnyway, icon: <AudioOutlined aria-hidden /> };
+    } else if (mic.reason === "blocked") {
+      // Nothing to pause: the browser refused. Stop trying until the person allows it and taps again.
+      action = { label: t("audio.stopTrying", "Stop trying to listen"), run: onPause, icon: <AudioMutedOutlined aria-hidden /> };
     } else if (mic.reason === "user") {
       action = listenedRef.current
         ? { label: t("audio.resume", "Resume listening"), run: onListen, icon: <AudioOutlined aria-hidden /> }

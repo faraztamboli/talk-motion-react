@@ -1,6 +1,6 @@
 {
   "about": "Synthetic transcripts, written the way speech recognisers print sounds and speech. No recording of any person. Shared between talkmotion server/api/tests/transcript_acceptance_vectors.json and talk-motion-react src/features/audio/acceptanceVectors.json: both copies must stay identical, and both test suites run every case. 'recent' = words TalkMotion said aloud in the last 30 s. Optional 'limits' = measured limits and the scores a recogniser gave (min_confidence, confidence, max_no_speech_prob, no_speech_prob); the numbers here are made up to test the rule, they are not measured limits.",
-  "policy": "aud4-2",
+  "policy": "aud4-3",
   "cases": [
     {"group": "silence", "text": "", "outcome": "rejected", "reasons": ["no_words"]},
     {"group": "silence", "text": "   ", "outcome": "rejected", "reasons": ["no_words"]},
@@ -51,6 +51,11 @@
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": 0.9}, "outcome": "accepted", "reasons": []},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": 0.2}, "outcome": "uncertain", "reasons": ["low_confidence"]},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"confidence": 0.01}, "outcome": "accepted", "reasons": [], "note": "No limit set: a score alone changes nothing."},
+    {"group": "recogniser_phrase", "text": "Thanks for watching!", "outcome": "uncertain", "reasons": ["recogniser_phrase"], "note": "Printed over silence or music by recognisers trained on video subtitles."},
+    {"group": "recogniser_phrase", "text": "Subtitles by the Amara.org community", "outcome": "uncertain", "reasons": ["recogniser_phrase"]},
+    {"group": "recogniser_phrase", "text": "Please subscribe.", "outcome": "uncertain", "reasons": ["recogniser_phrase"]},
+    {"group": "recogniser_phrase", "text": "Thank you.", "outcome": "accepted", "reasons": [], "note": "KNOWN LIMIT: also printed over silence, but people say it all the time; not withheld."},
+    {"group": "recogniser_phrase", "text": "Thanks for waiting", "outcome": "accepted", "reasons": []},
     {"group": "whispered", "text": "can you hear me", "outcome": "accepted", "reasons": []},
     {"group": "other_language", "text": "¿Dónde está el baño?", "outcome": "accepted", "reasons": []},
     {"group": "other_language", "text": "سلام", "outcome": "accepted", "reasons": []},

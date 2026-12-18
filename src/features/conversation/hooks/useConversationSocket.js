@@ -3,7 +3,9 @@ import { refreshTokens, wsUrl } from "../../../api/http";
 import { envelope } from "../protocol";
 
 // Close codes from the server (see conversations_ws.py). These mean "don't retry".
-const FINAL_CLOSE_CODES = new Set([1000, 4403, 4404, 4409]);
+// 4426: this page is older than the server's listening rules (audio_intent); reload, don't retry.
+export const CLIENT_OUTDATED = 4426;
+const FINAL_CLOSE_CODES = new Set([1000, 4403, 4404, 4409, CLIENT_OUTDATED]);
 const UNAUTHORIZED = 4401;
 const MAX_QUEUE = 50;
 
@@ -23,6 +25,9 @@ export function backoffDelay(attempt, random = Math.random) {
  * @param {(data: ArrayBuffer) => void} opts.onBinary
  * @param {(status: string) => void} opts.onStatus   connecting | open | reconnecting | closed
  * @param {() => void} opts.onOpen            after every successful (re)connect
+ * @param {() => {type: string, payload: object}} opts.getHello
+ *   the first frame on every (re)connect, sent before anything queued while disconnected, so the
+ *   server knows this page and whether its microphone is listening before any queued message
  */
 export default function useConversationSocket({
   conversationId,
@@ -33,6 +38,7 @@ export default function useConversationSocket({
   onBinary,
   onStatus,
   onOpen,
+  getHello,
 }) {
   const [status, setStatus] = useState("idle");
   const wsRef = useRef(null);
@@ -41,7 +47,7 @@ export default function useConversationSocket({
   const timerRef = useRef(null);
   const stoppedRef = useRef(false);
   const handlers = useRef({});
-  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen };
+  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello };
 
   const report = useCallback((next) => {
     setStatus(next);
@@ -69,6 +75,8 @@ export default function useConversationSocket({
       ws.onopen = () => {
         attemptRef.current = 0;
         report("open");
+        const hello = handlers.current.getHello?.();
+        if (hello) ws.send(JSON.stringify(envelope(hello.type, hello.payload)));
         const pending = queueRef.current.splice(0);
         pending.forEach((frame) => ws.send(frame));
         handlers.current.onOpen?.();
@@ -117,15 +125,19 @@ export default function useConversationSocket({
     };
   }, [conversationId, enabled, canRefresh, report]);
 
-  /** Send a JSON message; queued while reconnecting (audio is never queued). */
-  const send = useCallback((type, payload = {}) => {
+  /**
+   * Send a JSON message; queued while reconnecting (audio is never queued). With queue: false
+   * a message that cannot go now is dropped: speech heard while the connection was down is not
+   * sent later as if it had just been said.
+   */
+  const send = useCallback((type, payload = {}, { queue = true } = {}) => {
     const frame = JSON.stringify(envelope(type, payload));
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(frame);
       return true;
     }
-    if (queueRef.current.length < MAX_QUEUE) queueRef.current.push(frame);
+    if (queue && queueRef.current.length < MAX_QUEUE) queueRef.current.push(frame);
     return false;
   }, []);
 

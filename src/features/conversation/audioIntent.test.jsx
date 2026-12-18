@@ -83,7 +83,7 @@ function final(text, acceptance, participant = "pat") {
     source: "speech",
     modality: "speech_browser",
     text,
-    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-2", words_kept: acceptance === "accepted" } : null,
+    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-3", words_kept: acceptance === "accepted" } : null,
   });
 }
 
@@ -237,7 +237,7 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign/ }));
     expect(browserAsr.props.enabled).toBe(false);
     expect(micLine()).toBe("Microphone: Paused while you sign");
-    expect(more().getByText("Reading your signs")).toBeTruthy();
+    expect(more().getByText("Sign panel open")).toBeTruthy();
     expect(lastListening(ws)).toEqual({ state: "paused", reason: "signing" });
     // A late result from before the pause is not sent (AUDIO-INV-06).
     act(() => browserAsr.props.onFinal("mm hmm", 0.4));
@@ -289,7 +289,7 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     const bar = document.querySelector(".conv-audio-bar");
     expect(within(bar).getByRole("alert").textContent).toMatch(/Allow it in the browser settings/);
     // The one action turns the request off again, so nothing keeps asking.
-    fireEvent.click(screen.getByRole("button", { name: "Pause listening" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop trying to listen" }));
     expect(browserAsr.props.enabled).toBe(false);
   });
 
@@ -419,5 +419,69 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     act(() => ws.serverSend(env("listening.state", { participant_id: "pat", state: "paused", reason: "signing" })));
     expect(document.querySelector(".conv-audio-bar__others").textContent).toMatch(/Microphone of Pat: paused while they sign/);
     expect(more().getByText("Microphone of Pat:")).toBeTruthy();
+  });
+});
+
+describe("connection and status (reviewer A-1, A-2, A-3)", () => {
+  let restore;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    resetPreferencesForTests();
+    localStorage.clear();
+    mic.props = browserAsr.props = tts.props = avatar.props = null;
+    mic.error = browserAsr.error = null;
+  });
+  afterEach(() => restore());
+
+  it("hello goes first, says this page knows the listening rules, and that it is not listening yet", () => {
+    const ws = open();
+    const first = ws.sentJson()[0];
+    expect(first.type).toBe("hello");
+    expect(first.payload.caps.audio_intent).toBe(1);
+    expect(first.payload.listening).toEqual({ state: "off", reason: "user" });
+  });
+
+  it("words heard while the connection is down are dropped, and the new hello says signing only", async () => {
+    const ws = open();
+    listen();
+    act(() => ws.serverClose(1006));
+    expect(micLine()).toBe("Microphone: Paused: no connection");
+    act(() => browserAsr.props.onFinal("Help me please", 0.9));
+    act(() => browserAsr.props.onPartial("Help"));
+    mode("Signing only");
+    await wait(1100); // first reconnect after 0.5 to 1 s
+    const ws2 = FakeWebSocket.instances[1];
+    act(() => ws2.serverOpen());
+    const frames = ws2.sentJson();
+    expect(frames[0].type).toBe("hello");
+    expect(frames[0].payload.listening).toEqual({ state: "off", reason: "signing_only" });
+    expect(frames.filter((m) => m.type === "caption.external")).toHaveLength(0);
+  });
+
+  it("a page the server calls out of date is not reconnected", async () => {
+    const ws = open();
+    act(() => ws.serverSend(env("error", { code: "client_outdated", message: "This page is out of date. Reload it to keep using this conversation." })));
+    act(() => ws.serverClose(4426));
+    await wait(1100);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(screen.getByText(/This page is out of date/)).toBeTruthy();
+  });
+
+  it("speech recognition erroring shows as not working, not as listening", () => {
+    browserAsr.error = "network";
+    open();
+    listen();
+    expect(micLine()).toBe("Microphone: Not working, trying again");
+    expect(browserAsr.props.enabled).toBe(true); // still retrying; the screen says so
+  });
+
+  it("a blocked microphone offers to stop trying, not to pause", () => {
+    browserAsr.error = "mic_denied";
+    open();
+    listen();
+    expect(micLine()).toBe("Microphone: Blocked by the browser");
+    expect(screen.queryByRole("button", { name: "Pause listening" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop trying to listen" }));
+    expect(browserAsr.props.enabled).toBe(false);
   });
 });

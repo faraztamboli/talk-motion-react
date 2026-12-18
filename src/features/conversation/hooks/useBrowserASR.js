@@ -31,6 +31,8 @@ export default function useBrowserASR({ enabled, lang = "en-US", onPartial, onFi
     rec.lang = lang;
 
     rec.onresult = (event) => {
+      // Words arrived, so a passing error (network, audio-capture) is over; a refusal is not.
+      setError((current) => (current && current !== "mic_denied" ? null : current));
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];

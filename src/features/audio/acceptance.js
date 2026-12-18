@@ -19,7 +19,7 @@
  * about the audio or the text, never about who someone is or how they hear (AUDIO-INV-06).
  */
 
-export const POLICY_VERSION = "aud4-2";
+export const POLICY_VERSION = "aud4-3";
 export const ACCEPTED = "accepted";
 export const UNCERTAIN = "uncertain";
 export const REJECTED = "rejected";
@@ -30,7 +30,7 @@ export const ECHO_WINDOW_MS = 30000;
 export const REASONS = Object.freeze([
   "no_words", "sound_label_only", "sound_label", "vocal_sound_only", "matches_own_speech", "low_confidence",
   "no_speech_likely", "channel_inactive", "duplicate", "confidence_missing", "no_speech_score_missing",
-  "check_failed",
+  "check_failed", "recogniser_phrase",
 ]);
 /** Speech that reached the screen without an outcome, while one was required. */
 export const CHECK_UNAVAILABLE = "check_unavailable";
@@ -47,6 +47,15 @@ const VOCAL_SOUNDS = [
   "(?:h+a+)+h*", "(?:h+e+){2,}h*", "a*h+a+", "u+g+h+", "s+h+", "p+s+t+", "w+h*o+a+", "a+w+",
 ];
 const VOCAL_SOUND = new RegExp(`^(?:${VOCAL_SOUNDS.join("|")})$`, "u");
+
+// Lines speech recognisers are known to print over silence, music or noise, learnt from video
+// subtitles. Held as unclear (shown, never signed on their own), not rejected: someone may really
+// say one. Ordinary short phrases such as "Thank you." are NOT here: people say them constantly.
+const RECOGNISER_PHRASES = [
+  ["thanks", "for", "watching"], ["thank", "you", "for", "watching"], ["subtitles", "by"],
+  ["captions", "by"], ["transcribed", "by"], ["amara", "org"], ["please", "subscribe"],
+  ["like", "and", "subscribe"], ["see", "you", "in", "the", "next", "video"],
+];
 
 export function tokens(text) {
   return (String(text || "").toLowerCase().match(TOKEN) || [])
@@ -97,6 +106,7 @@ export function assessTranscript(
   if (labels.length) reasons.push("sound_label");
   const words = tokens(remainder);
   if (words.length && words.every((w) => VOCAL_SOUND.test(w))) reasons.push("vocal_sound_only");
+  if (words.length && RECOGNISER_PHRASES.some((phrase) => containsRun(words, phrase))) reasons.push("recogniser_phrase");
   if (words.length && recentSpeech.some((said) => containsRun(said, words) || (said.length >= 2 && containsRun(words, said)))) {
     reasons.push("matches_own_speech");
   }
@@ -162,6 +172,9 @@ export function uncertainWhy(reasons = [], t = (key, fallback) => fallback) {
     return t("audio.whyOwnSpeech", "These may be this device's own spoken words, heard by the microphone.");
   }
   if (reasons.includes("vocal_sound_only")) return t("audio.whyVocal", "This may be a sound rather than words.");
+  if (reasons.includes("recogniser_phrase")) {
+    return t("audio.whyRecogniserPhrase", "Speech recognition often writes these words when no one is speaking.");
+  }
   if (reasons.includes("sound_label")) return t("audio.whySoundLabel", "A sound was heard along with these words.");
   return t("audio.whyUnclear", "The speech recognition was not sure of these words.");
 }

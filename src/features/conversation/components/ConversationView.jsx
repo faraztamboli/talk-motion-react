@@ -172,6 +172,8 @@ export default function ConversationView({
   const partialIdRef = useRef(newId());
   const signCapRef = useRef(false);
   const statusRef = useRef("connecting");
+  // The listening state for hello: off until the page has worked it out (A-1).
+  const listeningStateRef = useRef({ state: "off", reason: "user" });
   // Sign tray requests (gloss_to_english, fingerspell_completion) waiting for their
   // draft.suggestions, by request_id
   const trayWaitersRef = useRef(new Map());
@@ -255,15 +257,27 @@ export default function ConversationView({
 
   useEffect(() => () => clearTimeout(autoTimerRef.current), []);
 
-  const onOpen = useCallback(() => {
-    sendRef.current("hello", {
-      client: "talk-motion-react",
-      caps: {
-        browser_asr: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
-        mic_stream: micStreamSupported(),
-        sign_input: signCapRef.current,
+  // Sent first on every (re)connect, before anything queued (A-1): the server learns that this
+  // page understands the listening rules (audio_intent: 1; older pages are closed with 4426 when
+  // the flag is on) and whether this microphone is listening now.
+  const getHello = useCallback(
+    () => ({
+      type: "hello",
+      payload: {
+        client: "talk-motion-react",
+        caps: {
+          browser_asr: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+          mic_stream: micStreamSupported(),
+          sign_input: signCapRef.current,
+          audio_intent: 1,
+        },
+        listening: listeningStateRef.current,
       },
-    });
+    }),
+    []
+  );
+
+  const onOpen = useCallback(() => {
     // Catch up on anything said while we were disconnected.
     listUtterances(conversationId, { afterId: lastIdRef.current, token: guest ? getToken() : undefined })
       .then((res) => dispatch(utterancesLoaded(res.items)))
@@ -279,6 +293,7 @@ export default function ConversationView({
     onBinary: player.chunk,
     onStatus: (next) => dispatch(socketChanged(next)),
     onOpen,
+    getHello,
   });
   sendRef.current = send;
   statusRef.current = status;
@@ -329,6 +344,7 @@ export default function ConversationView({
   // The server is told too, so a result that arrives from a paused or closed microphone is
   // refused there as well (AUDIO-INV-01), and other phones can show this one's state.
   const listeningState = serverListeningState(captureMic);
+  listeningStateRef.current = listeningState;
   useEffect(() => {
     if (!audioIntent || status !== "open") return;
     sendRef.current("listening.state", listeningState);
@@ -346,13 +362,15 @@ export default function ConversationView({
     lang,
     onPartial: (text) => {
       if (!selfMutedRef.current && micLiveRef.current) {
-        send("caption.external", { text, is_final: false, partial_id: partialIdRef.current });
+        send("caption.external", { text, is_final: false, partial_id: partialIdRef.current }, { queue: !audioIntent });
       }
     },
     onFinal: (text, confidence) => {
       // Nothing with no words in it becomes a sentence (AUDIO-INV-02).
       if (selfMutedRef.current || !micLiveRef.current || !hasWords(text)) return;
-      send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current });
+      // With audio_intent, words heard while the connection is down are dropped, not sent later
+      // as if just said (A-1); the screen says the microphone is paused meanwhile.
+      send("caption.external", { text, is_final: true, confidence, partial_id: partialIdRef.current }, { queue: !audioIntent });
       partialIdRef.current = newId();
     },
   });
@@ -582,6 +600,9 @@ export default function ConversationView({
         selfSpeaking: selfMuted,
         blocked: (serverAsr ? mic.error : asr.error) === "mic_denied",
         ended: conv.ended,
+        // For the screen only (A-3): recognition erroring and retrying, or the connection down.
+        failed: serverAsr ? mic.error === "mic_failed" : Boolean(asr.error) && asr.error !== "mic_denied",
+        connected: status === "open",
       })
     : null;
 
