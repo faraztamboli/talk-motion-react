@@ -16,6 +16,8 @@ import { Dropdown } from "antd";
  * - closes the menu when an item is chosen. The menu's `open` is always controlled here, and
  *   antd 5.6 closes a menu after a mouse click only through its own state, without calling
  *   onOpenChange: the menu stayed open above the dialog the item opened (reviewer, D-3).
+ *   An item chosen with Enter does not reopen it: focus is on the button by then, and Chrome
+ *   would click whatever has focus when the key's default action runs (browser check on 1a345d9).
  *
  * Use it like antd's Dropdown with a `menu`. Other props pass through.
  */
@@ -26,9 +28,13 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
   const triggerRef = useRef(null);
   // An item with its own onClick also reaches the menu's onClick: close once per choice.
   const closedRef = useRef(false);
+  // Set for the moment an item is chosen: a request to open in that moment is the same key or
+  // click reaching the button, not the person asking again.
+  const choosingRef = useRef(false);
 
   const change = useCallback(
     (next, info) => {
+      if (next && choosingRef.current) return;
       if (openProp === undefined) setOpenState(next);
       onOpenChange?.(next, info);
     },
@@ -53,7 +59,13 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
 
   // An item's own onClick runs before the menu's: wrap both, so focus is on the button first.
   // Close first, then focus the button, then run the action (which may open a dialog).
-  const back = () => {
+  const back = (info) => {
+    const event = info?.domEvent;
+    if (event?.type?.startsWith("key")) event.preventDefault();
+    choosingRef.current = true;
+    setTimeout(() => {
+      choosingRef.current = false;
+    }, 0);
     if (!closedRef.current) {
       closedRef.current = true;
       change(false, { source: "menu" });
@@ -64,12 +76,12 @@ export default function AccessibleDropdown({ children, menu, open: openProp, onO
     items?.map((item) => {
       if (!item || typeof item !== "object") return item;
       const next = { ...item };
-      if (item.onClick) next.onClick = (info) => { back(); item.onClick(info); };
+      if (item.onClick) next.onClick = (info) => { back(info); item.onClick(info); };
       if (item.children) next.children = wrapItems(item.children);
       return next;
     });
   const onClick = (info) => {
-    back();
+    back(info);
     menu?.onClick?.(info);
   };
 

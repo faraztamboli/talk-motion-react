@@ -70,6 +70,26 @@ describe("AccessibleDropdown", () => {
     expect(onMove).toHaveBeenCalledTimes(1);
   });
 
+  it("an item chosen with Enter does not reopen the menu when the key reaches the button", async () => {
+    // Chrome clicks whatever has focus when Enter's default action runs; focus is on the button by
+    // then (browser check on 1a345d9: the menu reopened above the Rename and Move dialogs).
+    const onMove = vi.fn();
+    render(<Page onMove={onMove} />);
+    const button = screen.getByRole("button", { name: "More options" });
+    fireEvent.click(button);
+    const move = await screen.findByRole("menuitem", { name: "Move" });
+    const notCancelled = fireEvent.keyDown(move, { key: "Enter", keyCode: 13, which: 13 });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(notCancelled).toBe(false); // the key's own click is cancelled
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button); // what Chrome does with that click when it is not cancelled
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    // A later click is the person asking again.
+    await new Promise((r) => setTimeout(r, 10));
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
+  });
+
   it("tells a page that controls the menu that it closed", async () => {
     const onOpenChange = vi.fn();
     function Controlled() {
