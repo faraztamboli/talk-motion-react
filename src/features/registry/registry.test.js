@@ -110,6 +110,13 @@ describe("launcher search", () => {
     expect(searchFeatures("turn on dark mode", off).map((r) => r.feature.id)).not.toContain("models");
     // A word still being typed keeps finding the start of a name.
     expect(searchFeatures("mod", ALL_ON).map((r) => r.feature.id)).toContain("models");
+    // ...also when that word is, on its own, a whole word of a hidden feature: typing "model"
+    // passes through "mode", and Sign models must not vanish and come back (reviewer, 2026-12-17).
+    for (const typed of ["mo", "mod", "mode", "model"]) {
+      expect(searchFeatures(typed, off).map((r) => r.feature.id)).toContain("models");
+    }
+    // A finished "mode" (followed by a space) is that whole word.
+    expect(searchFeatures("dark mode ", off)).toEqual([]);
   });
 
   it("normalizes punctuation and apostrophes", () => {
