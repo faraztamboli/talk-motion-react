@@ -9,6 +9,7 @@
 //   node e2e/layout/run.mjs launcher   (only the launcher check)
 //   node e2e/layout/run.mjs destinations (only the five-destinations check)
 //   node e2e/layout/run.mjs accessibility (only the Accessibility settings check, WP3)
+//   node e2e/layout/run.mjs captions   (only the small-phone caption readability check)
 //
 // Needs Google Chrome (or CHROME_PATH). Screenshots and results.json go to e2e/layout/.output/.
 import fs from "node:fs";
@@ -96,6 +97,8 @@ try {
     code = await runChecks("destinations-checks.mjs");
   } else if (process.argv[2] === "accessibility") {
     code = await runChecks("accessibility-checks.mjs");
+  } else if (process.argv[2] === "captions") {
+    code = await runChecks("caption-checks.mjs");
   } else {
     const layout = await runChecks("checks.mjs");
     console.log("");

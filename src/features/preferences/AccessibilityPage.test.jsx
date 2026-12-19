@@ -147,3 +147,14 @@ describe("Accessibility settings page", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/kept on this device/i);
   });
 });
+
+describe("the saved line says what happened (R-3)", () => {
+  it("a refused save is never called saved", async () => {
+    const { statusText } = await import("./AccessibilityPage");
+    const t = (key, fallback) => fallback;
+    expect(statusText({ account: true, state: "saved" }, t)).toMatch(/^Saved to your account/);
+    expect(statusText({ account: true, state: "rejected" }, t)).toBe(
+      "Not saved to your account: the server did not accept them. They are kept on this device."
+    );
+  });
+});

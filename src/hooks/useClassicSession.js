@@ -6,6 +6,7 @@ import { getAccessToken, refreshTokens } from "../api/http";
 import { decodeJwtPayload, isRemotePyLoginOk, legacyUsernameOf } from "../api/remotepyLogin";
 import { sessionChecked, ssoFinished, ssoStarted } from "../app/features/loginSlice";
 import { setUser } from "../app/features/userSlice";
+import { claimDevice } from "../features/account/deviceOwner";
 import { classicApi, invalidateAllClassic } from "../app/classicApi";
 
 /** An API access token with at least a minute left, refreshed if needed; null if none. */
@@ -101,6 +102,7 @@ export default function useClassicSession() {
         const res = await checkStoredSession(rpc, token).catch(() => null);
         if (cancelled) return;
         if (res) {
+          claimDevice("classic", res.user?.username);
           dispatch(setUser({ username: res.user?.username, name: res.user?.first }));
           dispatch(sessionChecked({ isLoggedIn: true, token }));
         } else {
@@ -126,6 +128,8 @@ export default function useClassicSession() {
         const accessToken = await freshAccessToken();
         const result = await signInWithApiToken({ accessToken }).catch(() => null);
         if (cancelled || !result) return;
+        // Signed in from this API session (single sign-on): the same person as the API account.
+        claimDevice("classic", result.res.user?.username, undefined, { linked: true });
         dispatch(setUser({ username: result.res.user?.username, name: result.res.user?.first }));
         dispatch(sessionChecked({ isLoggedIn: true, token: result.sessionId }));
       } finally {

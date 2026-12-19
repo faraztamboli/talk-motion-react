@@ -1,0 +1,265 @@
+/* eslint-env node */
+// Caption readability on small phones (WP4/WP5 review: A-6b and R-LAYOUT, P1).
+// Opens a conversation at 320 x 568, 375 x 667, 390 x 664 and 667 x 375 with a simulated
+// conversation socket, and measures what a person can read: the lines of the newest caption that
+// lie fully inside the screen, inside every scrolling box around it and clear of any fixed bar.
+// Fails when, at the top of the page, the newest caption shows fewer than two of its lines (or
+// all of them when it has fewer), or the caption area shows less than 120 px, in any of:
+//   A  the interpreter notice open and reply suggestions showing,
+//   B  the notice closed and suggestions showing,
+//   H  suggestions hidden with "Hide" (they must come back with "Suggestions (3)"),
+//   D  suggestions dismissed with "Not these",
+// for caption size A+ and A+++, a short and a long conversation, flags off and on, and the
+// interface's extra-large text (flags on). Also fails on sideways scrolling, when caption size
+// does not change the captions, or when the interface text size changes them.
+// Reported, not failed: K, the typing box focused with an on-screen keyboard modelled as the
+// bottom 260 px of the screen covered (iOS Safari does not resize the page for its keyboard).
+// Desktop Chrome with phone emulation; not a real phone and no screen reader.
+// Usage: node caption-checks.mjs <webUrl> <outDir>
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright-core");
+const [WEB, OUT] = process.argv.slice(2);
+fs.mkdirSync(OUT, { recursive: true });
+
+function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const candidates = [
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) throw new Error("Google Chrome not found. Install it or set CHROME_PATH.");
+  return found;
+}
+
+const KB = 260;
+const SIZES = process.env.CAPTION_SIZES ? JSON.parse(process.env.CAPTION_SIZES) : [[320, 568], [375, 667], [390, 664], [667, 375]];
+const FLAGS_OFF = { conversation_v2: true };
+const FLAGS_ON = { conversation_v2: true, preferences: true, theme_choice: true, launcher: true, destinations: true, sign_input: true };
+const SHORT = ["Where is the lift?", "It is on the left, after the pharmacy and the cafe.", "Do you need anything else?"];
+const LONG = [
+  ...Array.from({ length: 29 }, (_, i) => (i % 3 === 2 ? `Line ${i + 1}: thank you for waiting, we are nearly ready for you.` : `Line ${i + 1}: okay.`)),
+  "The appointment has moved to Thursday at half past three, so please bring your letter, your medication list and the form from the front desk with you.",
+];
+const SUGGESTIONS = ["Thank you, that helps.", "Could you show me on the map?", "Can you write that down for me?"];
+
+const env = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
+const HELLO = env("hello.ack", {
+  participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
+  conversation: { mode: "two_device", settings: {}, spoken_language: "en" },
+  asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true,
+  participants: [
+    { participant_id: "me", role: "primary", display_name: "Me", online: true },
+    { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
+  ],
+});
+
+function measure(kb) {
+  const vh = window.innerHeight - kb;
+  const vw = window.innerWidth;
+  let coverTop = 0;
+  let coverBottom = vh;
+  for (const [x, y, atTop] of [[5, 2, true], [vw / 2, 2, true], [vw - 5, 2, true], [vw / 2, vh - 2, false]]) {
+    for (let n = document.elementFromPoint(x, y); n && n !== document.body; n = n.parentElement) {
+      const pos = getComputedStyle(n).position;
+      if (pos === "fixed" || pos === "sticky") {
+        // A bar across the screen (top bar, tab bar), not a side menu running its full height.
+        const r = n.getBoundingClientRect();
+        if (r.width < vw * 0.5 || r.height > vh * 0.4) continue;
+        if (atTop) coverTop = Math.max(coverTop, r.bottom);
+        else coverBottom = Math.min(coverBottom, r.top);
+        break;
+      }
+    }
+  }
+  const caps = document.querySelector(".conv-captions");
+  if (!caps) return null;
+  const cb = caps.getBoundingClientRect();
+  let top = cb.top, bot = cb.bottom, left = cb.left, right = cb.right;
+  for (let n = caps.parentElement; n && n !== document.body; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    const b = n.getBoundingClientRect();
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowY)) { top = Math.max(top, b.top); bot = Math.min(bot, b.bottom); }
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowX)) { left = Math.max(left, b.left); right = Math.min(right, b.right); }
+  }
+  top = Math.max(top, 0, coverTop); bot = Math.min(bot, vh, coverBottom); left = Math.max(left, 0); right = Math.min(right, vw);
+  const lines = (el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const rows = [];
+    for (const q of r.getClientRects()) {
+      if (q.width < 1 || q.height < 1) continue;
+      const row = rows.find((x) => Math.abs(x.top - q.top) < 3);
+      if (row) { row.bottom = Math.max(row.bottom, q.bottom); row.left = Math.min(row.left, q.left); row.right = Math.max(row.right, q.right); }
+      else rows.push({ top: q.top, bottom: q.bottom, left: q.left, right: q.right });
+    }
+    return rows;
+  };
+  const inside = (q) => q.top >= top - 1 && q.bottom <= bot + 1 && q.left >= left - 1 && q.right <= right + 1;
+  const items = [...document.querySelectorAll(".conv-caption")];
+  const last = items.at(-1);
+  const text = last?.querySelector(".conv-text") || last;
+  const rows = text ? lines(text) : [];
+  return {
+    visiblePx: Math.max(0, Math.round(bot - top)),
+    lines: rows.length,
+    linesVisible: rows.filter(inside).length,
+    fontPx: text ? parseFloat(getComputedStyle(text).fontSize) : null,
+    overflowX: document.documentElement.scrollWidth > vw + 1,
+  };
+}
+
+function apiStub(flags, prefs) {
+  const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
+  return (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
+    let body = {};
+    if (p === "/me") body = me;
+    else if (p === "/me/flags") body = flags;
+    else if (p === "/me/preferences" && prefs) body = { saved: true, preferences: { version: 1, ...prefs }, updated_at: "2026-12-18T00:00:00Z" };
+    else if (p === "/conversations") body = { items: [], total: 0 };
+    else if (p === "/phrases" || p.startsWith("/voices")) body = [];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  };
+}
+
+const scenarios = [];
+for (const on of [false, true])
+  for (const [w, h] of SIZES)
+    for (const size of ["m", "xl"])
+      for (const talk of ["short", "long"]) scenarios.push({ on, w, h, size, talk, ui: "m" });
+for (const [w, h] of SIZES.filter(([width]) => width < 400)) for (const talk of ["short", "long"]) scenarios.push({ on: true, w, h, size: "m", talk, ui: "xl" });
+
+const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+const results = [];
+const failures = [];
+try {
+  for (const s of scenarios) {
+    const flags = s.on ? FLAGS_ON : FLAGS_OFF;
+    const prefs = s.on ? { accessibility: { caption_size: s.size, text_size: s.ui } } : null;
+    const context = await browser.newContext({
+      viewport: { width: s.w, height: s.h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+    await context.addInitScript(([f, size]) => {
+      localStorage.setItem("token", "tok-signer");
+      localStorage.setItem("tm_access_token", "api-tok-signer");
+      localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
+      localStorage.setItem("tm_flags", f);
+      localStorage.setItem("tm_conv_text_size", size);
+      class FakeRecognition extends EventTarget { start() {} stop() {} abort() {} }
+      window.SpeechRecognition = FakeRecognition;
+      window.webkitSpeechRecognition = FakeRecognition;
+    }, [JSON.stringify(flags), s.size]);
+    await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
+    await context.route(/\/api\/v1\//, apiStub(flags, prefs));
+    // Only the simulated conversation socket is answered; every other socket is closed.
+    await context.routeWebSocket((url) => !/\/ws\/conversations\//.test(url.href), (ws) => ws.close());
+    const page = await context.newPage();
+    let sock = null;
+    await page.routeWebSocket(/\/ws\/conversations\//, (ws) => {
+      sock = ws;
+      ws.onMessage((raw) => {
+        const m = JSON.parse(String(raw));
+        if (m.type === "hello") ws.send(HELLO);
+        if (m.type === "draft.request" && m.payload?.kind === "predictive_replies") {
+          ws.send(env("draft.suggestions", { kind: "predictive_replies", request_id: m.payload.request_id, draft_id: "d1", available: true, items: SUGGESTIONS.map((text) => ({ text })) }));
+        }
+      });
+    });
+    await page.goto(`${WEB}/conversation/c1`, { waitUntil: "domcontentloaded", timeout: 240000 });
+    await page.waitForSelector(".conv-captions", { timeout: 60000 });
+    await page.waitForTimeout(800);
+    let id = 1;
+    for (const line of s.talk === "long" ? LONG : SHORT) {
+      sock?.send(env("utterance.final", { id: id++, participant_id: "pat", source: "speech", modality: "speech_browser", text: line, spoken_ts: "2026-12-18T10:00:00Z" }));
+      await page.waitForTimeout(s.talk === "long" ? 60 : 300);
+    }
+    await page.waitForTimeout(1800);
+    if (!(await page.locator(".conv-chips").count())) {
+      await page.getByRole("button", { name: /Suggest/ }).first().click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(800);
+    }
+    const name = `${s.on ? "on" : "off"}-${s.w}x${s.h}-${s.size}${s.ui === "xl" ? "-uiXL" : ""}-${s.talk}`;
+    const atTop = async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(150);
+      return page.evaluate(measure, 0);
+    };
+    const states = {};
+    states.A = await atTop();
+    await page.screenshot({ path: path.join(OUT, `captions-${name}-A.png`) });
+    await page.locator(".conv-interpreter .ant-alert-close-icon").click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(300);
+    states.B = await atTop();
+    states.chips = await page.locator(".conv-chips").count();
+    await page.locator(".conv-tray textarea").focus().catch(() => {});
+    await page.evaluate((kb) => {
+      const ta = document.querySelector(".conv-tray textarea");
+      if (!ta) return;
+      const want = window.innerHeight - kb - 8;
+      const r = ta.getBoundingClientRect();
+      if (r.bottom > want || r.top < 0) window.scrollBy(0, r.bottom - want);
+    }, KB);
+    await page.waitForTimeout(150);
+    states.K = await page.evaluate(measure, KB);
+    await page.evaluate(() => document.activeElement?.blur());
+    if (await page.locator(".conv-chips-hide").count()) {
+      await page.locator(".conv-chips-hide").click();
+      await page.waitForTimeout(300);
+      states.H = await atTop();
+      states.Hrestore = await page.locator(".conv-chips-show").count();
+      await page.locator(".conv-chips-show").click().catch(() => {});
+      await page.waitForTimeout(300);
+    } else {
+      states.H = null;
+    }
+    await page.getByRole("button", { name: "Not these" }).first().click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(300);
+    states.D = await atTop();
+    await page.screenshot({ path: path.join(OUT, `captions-${name}-D.png`) });
+    await context.close();
+
+    const problems = [];
+    if (!states.chips) problems.push("no reply suggestions appeared (the check needs them)");
+    if (states.H === null) problems.push("no Hide button on the suggestions");
+    else if (!states.Hrestore) problems.push("hidden suggestions cannot be brought back");
+    for (const k of ["A", "B", "H", "D"]) {
+      const m = states[k];
+      if (!m) continue;
+      const need = Math.min(2, m.lines);
+      if (m.linesVisible < need) problems.push(`${k}: newest caption ${m.linesVisible}/${m.lines} lines readable`);
+      if (m.visiblePx < 120) problems.push(`${k}: caption area ${m.visiblePx} px`);
+      if (m.overflowX) problems.push(`${k}: sideways scrolling`);
+    }
+    const row = { name, ...s, states, problems };
+    results.push(row);
+    if (problems.length) failures.push(`${name}: ${problems.join("; ")}`);
+    const f = (m) => (m ? `${m.linesVisible}/${m.lines} ${m.visiblePx}px` : "-");
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${name.padEnd(28)} A ${f(states.A)}  B ${f(states.B)}  H ${f(states.H)}  D ${f(states.D)}  | keyboard (reported) ${f(states.K)}  | font ${states.B?.fontPx}`);
+  }
+  // Caption size is its own setting: A+++ is larger than A+, and the interface text size leaves captions alone.
+  const font = (pred) => results.find(pred)?.states.B?.fontPx;
+  for (const on of [false, true]) {
+    const m = font((r) => r.on === on && r.size === "m" && r.ui === "m");
+    const xl = font((r) => r.on === on && r.size === "xl" && r.ui === "m");
+    if (!(xl > m)) failures.push(`caption size ${on ? "flags on" : "flags off"}: A+++ ${xl}px is not larger than A+ ${m}px`);
+  }
+  const uiM = font((r) => r.on && r.size === "m" && r.ui === "m");
+  const uiXL = font((r) => r.on && r.size === "m" && r.ui === "xl");
+  if (uiXL !== undefined && Math.abs(uiXL - uiM) > 0.5) failures.push(`extra-large interface text changed the captions: ${uiM}px -> ${uiXL}px`);
+} finally {
+  await browser.close();
+}
+fs.writeFileSync(path.join(OUT, "results-captions.json"), JSON.stringify(results, null, 1));
+if (failures.length) {
+  console.log(`\n${failures.length} caption readability problem(s):\n- ${failures.join("\n- ")}`);
+  process.exit(1);
+}
+console.log(`\nCaptions readable in all ${results.length} phone scenarios.`);

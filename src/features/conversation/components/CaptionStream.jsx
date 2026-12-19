@@ -52,15 +52,60 @@ export default function CaptionStream({
 }) {
   const { t } = useTranslation();
   const endRef = useRef(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [utterances.length, partials]);
+  const boxRef = useRef(null);
 
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
 
+  const pinnedRef = useRef(true); // following the newest caption (not scrolled up to read)
+  const hasPartialsRef = useRef(false);
+  hasPartialsRef.current = partialEntries.length > 0;
+
+  // Keep the newest caption in view by scrolling the caption box only: scrolling the page too
+  // (scrollIntoView) moved the typing box away while someone was writing. A newest caption
+  // taller than the box is shown from its first line, so it can be read from the start.
+  const showLatest = () => {
+    const box = boxRef.current;
+    if (!box) return;
+    const finals = box.querySelectorAll('[role="log"] > .conv-caption');
+    const latest = finals[finals.length - 1];
+    if (latest && !hasPartialsRef.current && latest.offsetHeight > box.clientHeight) {
+      box.scrollTop += latest.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    } else {
+      box.scrollTop = box.scrollHeight;
+    }
+  };
+
+  useEffect(() => {
+    pinnedRef.current = true;
+    showLatest();
+  }, [utterances.length, partials]); // showLatest reads refs, so these are the only triggers
+
+  // The box shrinks when suggestions, a notice or the keyboard take room after the last caption
+  // arrived; it used to stay where it was and cut the newest caption off. Follow it again,
+  // unless the person has scrolled up to read something earlier.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const onScroll = () => {
+      const finals = box.querySelectorAll('[role="log"] > .conv-caption');
+      const latest = finals[finals.length - 1];
+      const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+      const latestTopShown = latest && latest.getBoundingClientRect().top >= box.getBoundingClientRect().top - 2;
+      pinnedRef.current = atEnd || Boolean(latestTopShown);
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current) showLatest();
+    });
+    observer.observe(box);
+    box.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("scroll", onScroll);
+    };
+  }, []); // once: the observer reads the refs
+
   return (
-    <div className="conv-captions">
+    <div className="conv-captions" ref={boxRef}>
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t("conversation.captions", "Captions")}>
         {utterances.length === 0 && partialEntries.length === 0 && (
           <p className="conv-empty">

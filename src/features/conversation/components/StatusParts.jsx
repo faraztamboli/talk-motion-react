@@ -59,6 +59,7 @@ export function TurnIndicator({ speaking, talkingNames, typingNames, listening }
     icon = <AudioOutlined aria-hidden />;
     text = t("conversation.listening", "Listening. Speech will appear as captions.");
   }
+  if (!text) className += " is-idle"; // phones fold an idle line away (conversation.css)
   return (
     <div className={className} role="status" aria-live="polite">
       {icon}

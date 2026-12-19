@@ -10,11 +10,14 @@ import UserMenuProfileItem from "../components/ui/UserMenuProfileItem";
 import { AccessibilityIcon } from "../features/launcher/icons";
 import { rpc, sessionToken } from "../api/rpc";
 import { clearTokens } from "../api/http";
+import { clearPersonalDeviceData } from "../features/account/deviceOwner";
 
 export const handleLogout = () => {
   const token = sessionToken();
   // The TalkMotion 2.0 API session is client-side JWTs: drop them right away.
   clearTokens();
+  // The next person on this device must not see this person's recent pages or setup (R-1).
+  clearPersonalDeviceData();
   const finish = () => {
     window.localStorage.removeItem("token");
     window.location.href = "/login";

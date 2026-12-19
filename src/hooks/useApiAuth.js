@@ -9,11 +9,19 @@ import {
   apiAuthUnavailable,
 } from "../app/features/apiAuthSlice";
 import { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
+import { claimDevice } from "../features/account/deviceOwner";
 
 /** Load the API user and their flags into the store. Flags first, so routes never see a
- * signed-in user with stale flags. */
+ * signed-in user with stale flags.
+ *
+ * `orgs` and `is_platform_admin` are kept as /me gives them (R-6): the conversation setup sends
+ * a location's id only when it knows the person's locations, and the API applies that
+ * location's private mode only when the id is sent. They only choose what is offered on screen;
+ * the API checks every request itself. */
 async function establishSession(dispatch) {
   const me = await fetchMe();
+  // Before anything reads the device's personal data: another account's is removed (R-1).
+  claimDevice("api", me.id);
   dispatch(setServerFlags(me.flags || {}));
   dispatch(
     apiAuthSucceeded({
@@ -21,6 +29,8 @@ async function establishSession(dispatch) {
       username: me.username,
       email: me.email,
       displayName: me.display_name,
+      orgs: Array.isArray(me.orgs) ? me.orgs : [],
+      is_platform_admin: me.is_platform_admin === true,
     })
   );
   return me;
