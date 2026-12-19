@@ -13,6 +13,7 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { LISTEN_MODES, micHardwareNote, micText, otherMicText } from "../channels";
+import useCompactLayout from "../useCompactLayout";
 
 /**
  * What this device is doing right now, always on screen (AUD-3): microphone, camera, speaking
@@ -195,6 +196,34 @@ export function AudioBar({
     .filter((o) => o.text && o.entry.state !== "listening");
   const help = modeHelp(t);
   const stillOn = canListen && hardware ? micHardwareNote(mic, hardware, t) : null;
+  // Phones (W-4): the bar is one status line and one row of buttons, so the captions keep the
+  // screen. The way of listening is named in the status line and chosen in "More".
+  const compact = useCompactLayout() !== null;
+  const modes = [
+    { value: "turns", label: t("audio.modeShortTurns", "Turn by turn") },
+    { value: "together", label: t("audio.modeShortTogether", "Always") },
+    { value: "signing_only", label: t("audio.modeShortSigningOnly", "Signing only") },
+  ];
+  const modePicker = canListen && (
+    // Native radios: a named group for screen readers, arrow keys between the three ways,
+    // and one tap to any of them.
+    <fieldset className="conv-audio-bar__mode">
+      <legend className="sr-only">{t("audio.modeLabel", "How this device listens")}</legend>
+      {modes.map((option) => (
+        <label key={option.value} className={`conv-audio-bar__option${mode === option.value ? " is-checked" : ""}`}>
+          <input
+            type="radio"
+            name={`${panelId}-mode`}
+            value={option.value}
+            checked={mode === option.value}
+            onChange={() => onMode(option.value)}
+          />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+  const modeNow = modes.find((m) => m.value === mode)?.label;
 
   return (
     <section className="conv-audio-bar" aria-label={t("audio.barLabel", "Microphone and listening")}>
@@ -204,6 +233,7 @@ export function AudioBar({
           <span>
             {t("audio.channelMic", "Microphone")}: {canListen ? micText(mic, t) : cannotListenText || micText(mic, t)}
             {stillOn && <span className="conv-audio-bar__hw"> · {stillOn}</span>}
+            {compact && canListen && modeNow && <span className="conv-audio-bar__mode-now"> · {modeNow}</span>}
           </span>
           {level != null && (
             <span className="conv-mic-level" style={{ "--level": level }} aria-hidden="true">
@@ -224,29 +254,7 @@ export function AudioBar({
             {action.label}
           </Button>
         )}
-        {canListen && (
-          // Native radios: a named group for screen readers, arrow keys between the three ways,
-          // and one tap to any of them.
-          <fieldset className="conv-audio-bar__mode">
-            <legend className="sr-only">{t("audio.modeLabel", "How this device listens")}</legend>
-            {[
-              { value: "turns", label: t("audio.modeShortTurns", "Turn by turn") },
-              { value: "together", label: t("audio.modeShortTogether", "Always") },
-              { value: "signing_only", label: t("audio.modeShortSigningOnly", "Signing only") },
-            ].map((option) => (
-              <label key={option.value} className={`conv-audio-bar__option${mode === option.value ? " is-checked" : ""}`}>
-                <input
-                  type="radio"
-                  name={`${panelId}-mode`}
-                  value={option.value}
-                  checked={mode === option.value}
-                  onChange={() => onMode(option.value)}
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
-          </fieldset>
-        )}
+        {!compact && modePicker}
         <Button
           type="text"
           className="conv-audio-bar__more"
@@ -272,6 +280,7 @@ export function AudioBar({
       <div id={panelId} className="conv-audio-bar__panel" hidden={!open}>
         {open && (
           <>
+            {compact && modePicker}
             {settings}
             <ChannelStrip mic={mic} hardware={hardware} cameraOn={cameraOn} others={others} {...channels} />
             {canListen && <p className="conv-audio-bar__help">{help[mode]}</p>}

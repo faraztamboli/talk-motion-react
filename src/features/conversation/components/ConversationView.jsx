@@ -41,6 +41,7 @@ import {
 } from "../state/conversationV2Slice";
 import "../conversation.css";
 import Suggestion from "../../destinations/Suggestion";
+import useCompactLayout from "../useCompactLayout";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -138,7 +139,14 @@ export default function ConversationView({
   // Never on by itself (R-2, D-27): not even when the person chose to start with captions.
   const [listen, setListen] = useState(false);
   const [readyToListen, setReadyToListen] = useState(startWith === "captions");
+  // A2-2: with audio_intent, a browser refusal is remembered until the person acts on it, so the
+  // bar says "Blocked by the browser" with "Stop trying to listen", and this device is not
+  // reported as switched off by its user. The microphone is released either way.
+  const [refused, setRefused] = useState(false);
   const startListeningRef = useRef(null);
+  // "Start listening" removes itself: focus goes to the switch that now says listening (W-5).
+  const listenSwitchRef = useRef(null);
+  const focusListenSwitch = useRef(false);
   // Caption size and how their words show: the preferences document with the preferences flag
   // (kept in the account, the same on every device), otherwise this device's older keys.
   const prefsOn = useFlag("preferences");
@@ -156,6 +164,12 @@ export default function ConversationView({
   const [listenMode, setListenModeState] = useState(readListenMode);
   const [listenAnyway, setListenAnyway] = useState(false);
   const [decisions, setDecisions] = useState({});
+  // Phones (W-4): upright, the interpreter notice goes after the typing box; on their side the
+  // dock (right-hand column) opens at its bottom, where the typing box is.
+  const layout = useCompactLayout();
+  const landscapeDock = useCallback((node) => {
+    if (node) node.scrollTop = node.scrollHeight;
+  }, []);
   // Phones: the display options fold away so the captions keep the screen (always open on wider screens).
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
@@ -321,12 +335,12 @@ export default function ConversationView({
   const signAvailableNow = Boolean(signFlag) && !guest && conv.info?.settings?.kind !== "lesson";
   const captureMic = micState({
     available: serverAsr || (browserASRSupported() && !isPrivate),
-    wanted: listen,
+    wanted: listen || refused,
     mode: listenMode,
     listenAnyway,
     signing: signAvailableNow && signOpen,
     selfSpeaking: selfMuted,
-    blocked: false,
+    blocked: refused,
     ended: conv.ended,
   });
   // A pause for this device's own speech keeps the microphone open and holds back what it hears
@@ -388,12 +402,22 @@ export default function ConversationView({
     if (readyToListen) startListeningRef.current?.focus();
   }, []);
 
+  useEffect(() => {
+    if (readyToListen || !focusListenSwitch.current) return;
+    focusListenSwitch.current = false;
+    listenSwitchRef.current?.focus();
+  }, [readyToListen]);
+
   // A refused microphone is not "listening": the switch goes off and the reason stays on screen
   // (R-2). Turning it on again asks the browser again.
   const micDenied = (serverAsr ? mic.error : asr.error) === "mic_denied";
   useEffect(() => {
-    if (micDenied) setListen(false);
-  }, [micDenied]);
+    if (!micDenied) return;
+    // Only a request the person made can be refused: an old error on a page that is not
+    // listening changes nothing.
+    if (audioIntent && listen) setRefused(true);
+    setListen(false);
+  }, [micDenied, audioIntent]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
   const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
@@ -616,12 +640,12 @@ export default function ConversationView({
   const shownMic = audioIntent
     ? micState({
         available: serverAsr || (asr.supported && !isPrivate),
-        wanted: listen,
+        wanted: listen || refused,
         mode: listenMode,
         listenAnyway,
         signing: signAvailable && signOpen,
         selfSpeaking: selfMuted,
-        blocked: (serverAsr ? mic.error : asr.error) === "mic_denied",
+        blocked: refused || (serverAsr ? mic.error : asr.error) === "mic_denied",
         ended: conv.ended,
         // For the screen only (A-3): recognition erroring and retrying, or the connection down.
         failed: serverAsr ? mic.error === "mic_failed" : Boolean(asr.error) && asr.error !== "mic_denied",
@@ -721,6 +745,179 @@ export default function ConversationView({
         aria-label={prefsOn ? t("conversation.captionSize", "Caption size") : t("conversation.textSize", "Text size")}
       />
     </>
+  );
+
+  // The microphone controls. On a phone on its side they head the right-hand column, so the
+  // captions on the left reach down to the typing box (W-4, keyboard open); elsewhere they sit
+  // under the captions as before.
+  const listenInDock = layout === "landscape" && !isLesson;
+  // The audio bar (audio_intent): under the conversation, or heading the right-hand column on a
+  // phone on its side, like the microphone switch (W-4).
+  const audioBar = audioIntent && !isStudent && (
+      <AudioBar
+        mic={shownMic}
+        hardware={{ hardwareOn: serverAsr ? Boolean(mic.active) : Boolean(asr.listening), recogniser: serverAsr ? "server" : "browser" }}
+        cameraOn={cameraLive}
+        canListen={serverAsr || (asr.supported && !isPrivate)}
+        cannotListenText={
+          isPrivate
+            ? t("audio.privateNoMic", "Not available in private mode right now. Type instead.")
+            : t("audio.noBrowserMic", "This browser can't turn speech into text. Type instead.")
+        }
+        mode={listenMode}
+        onMode={setListenMode}
+        signAvailable={signAvailable}
+        onListen={() => {
+          setRefused(false); // asks the browser again
+          setListen(true);
+        }}
+        onPause={() => {
+          setRefused(false);
+          setListen(false);
+        }}
+        onListenAnyway={() => {
+          setRefused(false);
+          setListenAnyway(true);
+          setListen(true);
+        }}
+        level={serverAsr && mic.active && captureMic.state === "listening" ? mic.level : null}
+        others={others.map((p) => ({ participantId: p.participantId, name: p.displayName, entry: conv.listeningStates[p.participantId] }))}
+        settings={<div className="conv-audio-bar__settings">{displaySettings}</div>}
+        channels={{
+          signAvailable,
+          signing: signAvailable && signOpen,
+          speaking: conv.speaking,
+          theirWords: isTeacher ? "captions" : theirWords,
+        }}
+        notice={
+          <SoundNotice
+            event={conv.soundEvent}
+            name={
+              conv.soundEvent && conv.soundEvent.participantId !== meId
+                ? conv.participants[conv.soundEvent.participantId]?.displayName
+                : undefined
+            }
+          />
+        }
+        problems={
+          <>
+            {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
+              <p className="conv-audio-bar__problem">
+                {t("conversation.asrFallback", "Server speech recognition is unavailable, so this device is recognising speech instead.")}
+              </p>
+            )}
+            {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
+              <p className="conv-audio-bar__problem" role="alert">
+                {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
+              </p>
+            )}
+            {serverAsr && mic.error === "mic_failed" && (
+              <p className="conv-audio-bar__problem" role="alert">
+                {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
+              </p>
+            )}
+          </>
+        }
+      />
+  );
+
+  const listenControls = (
+    <>
+      {!isStudent && !audioIntent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
+        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
+          <Typography.Text id="conv-ready-to-listen-text">
+            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
+          </Typography.Text>
+          <Button
+            ref={startListeningRef}
+            type="primary"
+            size="large"
+            icon={<AudioOutlined aria-hidden />}
+            onClick={() => {
+              focusListenSwitch.current = true;
+              setReadyToListen(false);
+              setListen(true);
+            }}
+          >
+            {t("conversation.startListening", "Start listening")}
+          </Button>
+        </div>
+      )}
+
+
+      {/* With audio_intent the audio controls live in one bar under the conversation (AudioBar). */}
+      {!isStudent && !audioIntent && (
+      <div className="conv-tray-row">
+        {serverAsr || (asr.supported && !isPrivate) ? (
+          <Space align="center">
+            <Switch
+              ref={listenSwitchRef}
+              checked={listen}
+              onChange={setListen}
+              checkedChildren={<AudioOutlined />}
+              unCheckedChildren={<AudioMutedOutlined />}
+              aria-label={t("conversation.listen", "Listen to speech")}
+            />
+            <Typography.Text strong role="status">
+              {!listen
+                ? t("conversation.listen", "Listen to speech")
+                : selfMuted
+                  ? t("conversation.listeningPausedSelf", "Listening paused while this device speaks")
+                  : t("conversation.listeningOn", "Listening to speech on this device")}
+            </Typography.Text>
+            {serverAsr && mic.active && (
+              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
+                <span />
+              </span>
+            )}
+          </Space>
+        ) : isPrivate ? (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.privateNoASR",
+              "Live captions are unavailable right now. In private mode, speech is never sent to an outside service, so type instead or try again in a few minutes."
+            )}
+          </Typography.Text>
+        ) : (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.noASR",
+              "This browser can't turn speech into text. Use Chrome, Edge or Safari, or type instead."
+            )}
+          </Typography.Text>
+        )}
+        {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.asrFallback",
+              "Server speech recognition is unavailable, so this device is recognising speech instead."
+            )}
+          </Typography.Text>
+        )}
+        {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
+          <Typography.Text type="danger">
+            {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
+          </Typography.Text>
+        )}
+        {serverAsr && mic.error === "mic_failed" && (
+          <Typography.Text type="danger">
+            {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
+          </Typography.Text>
+        )}
+      </div>
+      )}
+    </>
+  );
+
+  const interpreterNotice = (
+    <InterpreterNotice
+      onAsk={() =>
+        setPrefill({
+          text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
+          nonce: Date.now(),
+        })
+      }
+    />
   );
 
   return (
@@ -839,87 +1036,7 @@ export default function ConversationView({
         listening={!audioIntent && !selfMuted && (serverAsr ? mic.active : asr.listening)}
       />
 
-      {!isStudent && !audioIntent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
-        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
-          <Typography.Text id="conv-ready-to-listen-text">
-            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
-          </Typography.Text>
-          <Button
-            ref={startListeningRef}
-            type="primary"
-            size="large"
-            icon={<AudioOutlined aria-hidden />}
-            onClick={() => {
-              setReadyToListen(false);
-              setListen(true);
-            }}
-          >
-            {t("conversation.startListening", "Start listening")}
-          </Button>
-        </div>
-      )}
-
-
-      {/* With audio_intent the audio controls live in one bar under the conversation (AudioBar). */}
-      {!isStudent && !audioIntent && (
-      <div className="conv-tray-row">
-        {serverAsr || (asr.supported && !isPrivate) ? (
-          <Space align="center">
-            <Switch
-              checked={listen}
-              onChange={setListen}
-              checkedChildren={<AudioOutlined />}
-              unCheckedChildren={<AudioMutedOutlined />}
-              aria-label={t("conversation.listen", "Listen to speech")}
-            />
-            <Typography.Text strong role="status">
-              {!listen
-                ? t("conversation.listen", "Listen to speech")
-                : selfMuted
-                  ? t("conversation.listeningPausedSelf", "Listening paused while this device speaks")
-                  : t("conversation.listeningOn", "Listening to speech on this device")}
-            </Typography.Text>
-            {serverAsr && mic.active && (
-              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
-                <span />
-              </span>
-            )}
-          </Space>
-        ) : isPrivate ? (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.privateNoASR",
-              "Live captions are unavailable right now. In private mode, speech is never sent to an outside service, so type instead or try again in a few minutes."
-            )}
-          </Typography.Text>
-        ) : (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.noASR",
-              "This browser can't turn speech into text. Use Chrome, Edge or Safari, or type instead."
-            )}
-          </Typography.Text>
-        )}
-        {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.asrFallback",
-              "Server speech recognition is unavailable, so this device is recognising speech instead."
-            )}
-          </Typography.Text>
-        )}
-        {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
-          <Typography.Text type="danger">
-            {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
-          </Typography.Text>
-        )}
-        {serverAsr && mic.error === "mic_failed" && (
-          <Typography.Text type="danger">
-            {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
-          </Typography.Text>
-        )}
-      </div>
-      )}
+      {!listenInDock && listenControls}
       </div>
 
       {signAvailable && signOpen && (
@@ -940,81 +1057,20 @@ export default function ConversationView({
       )}
       </div>
 
-      {audioIntent && !isStudent && (
-        <AudioBar
-          mic={shownMic}
-          hardware={{ hardwareOn: serverAsr ? Boolean(mic.active) : Boolean(asr.listening), recogniser: serverAsr ? "server" : "browser" }}
-          cameraOn={cameraLive}
-          canListen={serverAsr || (asr.supported && !isPrivate)}
-          cannotListenText={
-            isPrivate
-              ? t("audio.privateNoMic", "Not available in private mode right now. Type instead.")
-              : t("audio.noBrowserMic", "This browser can't turn speech into text. Type instead.")
-          }
-          mode={listenMode}
-          onMode={setListenMode}
-          signAvailable={signAvailable}
-          onListen={() => setListen(true)}
-          onPause={() => setListen(false)}
-          onListenAnyway={() => {
-            setListenAnyway(true);
-            setListen(true);
-          }}
-          level={serverAsr && mic.active && captureMic.state === "listening" ? mic.level : null}
-          others={others.map((p) => ({ participantId: p.participantId, name: p.displayName, entry: conv.listeningStates[p.participantId] }))}
-          settings={<div className="conv-audio-bar__settings">{displaySettings}</div>}
-          channels={{
-            signAvailable,
-            signing: signAvailable && signOpen,
-            speaking: conv.speaking,
-            theirWords: isTeacher ? "captions" : theirWords,
-          }}
-          notice={
-            <SoundNotice
-              event={conv.soundEvent}
-              name={
-                conv.soundEvent && conv.soundEvent.participantId !== meId
-                  ? conv.participants[conv.soundEvent.participantId]?.displayName
-                  : undefined
-              }
-            />
-          }
-          problems={
-            <>
-              {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
-                <p className="conv-audio-bar__problem">
-                  {t("conversation.asrFallback", "Server speech recognition is unavailable, so this device is recognising speech instead.")}
-                </p>
-              )}
-              {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
-                <p className="conv-audio-bar__problem" role="alert">
-                  {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
-                </p>
-              )}
-              {serverAsr && mic.error === "mic_failed" && (
-                <p className="conv-audio-bar__problem" role="alert">
-                  {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
-                </p>
-              )}
-            </>
-          }
-        />
-      )}
+      {!listenInDock && audioBar}
 
-      {/* Below the captions, so on a small phone the newest caption comes first; right above the
-          typing box that "Ask for an interpreter" fills. */}
+      {/* Everything under the captions in one dock: on phones it takes at most about half the
+          screen and scrolls by itself, so the newest caption stays right above the typing box
+          (W-4). On wider screens it changes nothing (display: contents). */}
       {!isLesson && (
-        <InterpreterNotice
-          onAsk={() =>
-            setPrefill({
-              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
-              nonce: Date.now(),
-            })
-          }
-        />
-      )}
+      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
+      {/* Below the captions, so on a small phone the newest caption comes first. On an upright
+          phone it comes after the typing box and its buttons (in the page too, so the keyboard
+          order is the order on the screen). */}
+      {listenInDock && listenControls}
+      {listenInDock && audioBar}
+      {layout !== "portrait" && interpreterNotice}
 
-      {!isLesson && (
       <ComposeTray
         onSpeak={onSpeak}
         onReject={onReject}
@@ -1050,6 +1106,8 @@ export default function ConversationView({
         onPrefChange={setPref}
         settingsLink={!guest}
       />
+      {layout === "portrait" && interpreterNotice}
+      </div>
       )}
 
       <ShareCodeModal

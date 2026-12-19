@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Input, Space } from "antd";
-import { AudioOutlined, EditOutlined, QuestionCircleOutlined } from "@ant-design/icons";
+import { AudioOutlined, DownOutlined, EditOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import SignWord from "./SignWord";
 import { normaliseWord } from "../dictionaryApi";
@@ -197,6 +197,24 @@ function UncertainNote({ u, theirs, review, latest }) {
 }
 
 /**
+ * The part of the caption box a person can see: the box, less what an on-screen keyboard covers
+ * (window.visualViewport is the part of the page on the screen). hiddenBelow is how much of the
+ * box's bottom is under the keyboard.
+ */
+function shownPart(box) {
+  const r = box.getBoundingClientRect();
+  let top = r.top;
+  let bottom = r.bottom;
+  const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+  if (viewport && viewport.height > 0) {
+    top = Math.max(top, viewport.offsetTop);
+    bottom = Math.min(bottom, viewport.offsetTop + viewport.height);
+  }
+  if (!(bottom > top)) return { top: r.top, bottom: r.bottom, hiddenBelow: 0, cut: false };
+  return { top, bottom, hiddenBelow: Math.max(0, r.bottom - bottom), cut: top > r.top + 1 || bottom < r.bottom - 1 };
+}
+
+/**
  * The shared transcript: final captions with speaker labels, plus text still being
  * recognised for each speaker. Speech shows a microphone icon, typed text a pencil, so the
  * source never depends on colour.
@@ -221,27 +239,55 @@ export default function CaptionStream({
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
 
   const pinnedRef = useRef(true); // following the newest caption (not scrolled up to read)
+  const countRef = useRef(utterances.length);
+  // Captions that arrived while the person was reading further up (W-7).
+  const [unseen, setUnseen] = useState(0);
   const hasPartialsRef = useRef(false);
   hasPartialsRef.current = partialEntries.length > 0;
 
   // Keep the newest caption in view by scrolling the caption box only: scrolling the page too
   // (scrollIntoView) moved the typing box away while someone was writing. A newest caption
   // taller than the box is shown from its first line, so it can be read from the start.
+  // With an on-screen keyboard open, only part of the box may be on the screen (the browser
+  // reports what is shown as window.visualViewport). The newest caption then goes in that part:
+  // a spacer after the last caption, as tall as the hidden bottom of the box, lets it sit right
+  // above the keyboard; one taller than that part starts at its top (W-4, while typing).
+  const fitSpacer = () => {
+    const shown = shownPart(boxRef.current);
+    const end = endRef.current;
+    const height = `${Math.round(shown.hiddenBelow)}px`;
+    if (end && end.style.height !== height) end.style.height = height;
+    return shown;
+  };
   const showLatest = () => {
     const box = boxRef.current;
     if (!box) return;
     const finals = box.querySelectorAll('[role="log"] > .conv-caption');
     const latest = finals[finals.length - 1];
-    if (latest && !hasPartialsRef.current && latest.offsetHeight > box.clientHeight) {
-      box.scrollTop += latest.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    const shown = fitSpacer();
+    const room = shown.cut ? shown.bottom - shown.top - 8 : box.clientHeight;
+    if (latest && !hasPartialsRef.current && latest.offsetHeight > room) {
+      box.scrollTop += latest.getBoundingClientRect().top - shown.top - 8;
     } else {
       box.scrollTop = box.scrollHeight;
     }
   };
 
+  // A new caption is followed only when the person is following the newest one, or when it is
+  // their own words. Someone who scrolled up to read is left where they are, and a button
+  // says new captions are below (W-7: the box used to jump to the newest line every time).
   useEffect(() => {
-    pinnedRef.current = true;
-    showLatest();
+    const added = utterances.length - countRef.current;
+    countRef.current = utterances.length;
+    const newest = utterances[utterances.length - 1];
+    const ownWords = Boolean(newest) && added > 0 && newest.participant_id === meId && !fromOtherPerson(device, newest.source === "speech");
+    if (pinnedRef.current || ownWords) {
+      pinnedRef.current = true;
+      showLatest();
+      setUnseen(0);
+    } else if (added > 0) {
+      setUnseen((n) => n + added);
+    }
   }, [utterances.length, partials]); // showLatest reads refs, so these are the only triggers
 
   // With audio_intent, speech without an outcome counts as unclear (fail closed).
@@ -258,22 +304,38 @@ export default function CaptionStream({
       const finals = box.querySelectorAll('[role="log"] > .conv-caption');
       const latest = finals[finals.length - 1];
       const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
-      const latestTopShown = latest && latest.getBoundingClientRect().top >= box.getBoundingClientRect().top - 2;
-      pinnedRef.current = atEnd || Boolean(latestTopShown);
+      // Following the newest caption means its first line is in the shown part of the box: not
+      // scrolled off the top, and not still below (W-7: a caption below the box counted too, so
+      // scrolling up to read still followed every new caption).
+      const shown = shownPart(box);
+      const top = latest ? latest.getBoundingClientRect().top : NaN;
+      const latestTopShown = top >= shown.top - 2 && top < shown.bottom - 8;
+      pinnedRef.current = atEnd || latestTopShown;
+      if (pinnedRef.current) setUnseen(0);
     };
     const observer = new ResizeObserver(() => {
       if (pinnedRef.current) showLatest();
     });
     observer.observe(box);
     box.addEventListener("scroll", onScroll, { passive: true });
+    // The on-screen keyboard opening or closing changes the shown part, not the box.
+    const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+    const onViewport = () => {
+      if (pinnedRef.current) showLatest();
+      else fitSpacer();
+    };
+    viewport?.addEventListener("resize", onViewport);
+    viewport?.addEventListener("scroll", onViewport);
     return () => {
       observer.disconnect();
       box.removeEventListener("scroll", onScroll);
+      viewport?.removeEventListener("resize", onViewport);
+      viewport?.removeEventListener("scroll", onViewport);
     };
   }, []); // once: the observer reads the refs
 
   return (
-    <div className="conv-captions" ref={boxRef}>
+    <div className="conv-captions" ref={boxRef} tabIndex={-1}>
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t("conversation.captions", "Captions")}>
         {utterances.length === 0 && partialEntries.length === 0 && (
           <p className="conv-empty">
@@ -295,8 +357,9 @@ export default function CaptionStream({
                 <span className="sr-only">
                   {spoken ? t("conversation.said", "said") : t("conversation.wrote", "wrote")}
                 </span>
+                {/* On the speaker's line, not a line of its own, so the words start higher (W-4). */}
+                {unclear && <span className="tm-heard-tag conv-unclear__heard">{t("audio.heard", "Heard")}</span>}
               </div>
-              {unclear && <span className="tm-heard-tag conv-unclear__heard">{t("audio.heard", "Heard")}</span>}
               <div className="conv-text">{tapWords ? <TappableText text={u.text} /> : u.text}</div>
               {unclear && <UncertainNote u={u} theirs={!mine} review={review} latest={u.id === latestUnclearId} />}
               {showPlain && u.plain_text && (
@@ -325,7 +388,25 @@ export default function CaptionStream({
           </div>
         ))}
       </div>
-      <div ref={endRef} />
+      <div ref={endRef} className="conv-captions-end" aria-hidden="true" />
+      {unseen > 0 && (
+        <button
+          type="button"
+          className="conv-new-captions"
+          onClick={() => {
+            pinnedRef.current = true;
+            setUnseen(0);
+            showLatest();
+            // The button goes away: focus stays in the captions, not on the page (W-5).
+            boxRef.current?.focus({ preventScroll: true });
+          }}
+        >
+          <DownOutlined aria-hidden />{" "}
+          {unseen === 1
+            ? t("conversation.newCaptionBelow", "New caption below")
+            : `${t("conversation.newCaptionsBelow", "New captions below")} (${unseen})`}
+        </button>
+      )}
     </div>
   );
 }
