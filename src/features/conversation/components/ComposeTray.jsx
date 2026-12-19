@@ -4,6 +4,7 @@ import { AppstoreOutlined, BulbOutlined, CloseOutlined, EyeInvisibleOutlined, Se
 import { FaSignLanguage } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import useCompactLayout from "../useCompactLayout";
 
 const TYPING_IDLE_MS = 2000;
 
@@ -55,6 +56,9 @@ export default function ComposeTray({
   const idleTimer = useRef(null);
   const inputRef = useRef(null);
   const [chipsHidden, setChipsHiddenState] = useState(readSuggestionsHidden);
+  // Phones: the typing box starts one line high and is placed next to the captions (W-4).
+  const layout = useCompactLayout();
+  const compact = layout !== null;
 
   // Hiding only folds the row away: the suggestions, the typed text and the conversation stay.
   const setChipsHidden = (value) => {
@@ -178,127 +182,151 @@ export default function ComposeTray({
     </div>
   );
 
-  return (
-    <div className="conv-tray">
-      {items.length > 0 && !chipsHidden && (
-        <div id="conv-chips" className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
-          <Button
-            className="conv-chips-hide"
-            icon={<EyeInvisibleOutlined aria-hidden />}
-            aria-expanded
-            aria-controls="conv-chips"
-            aria-label={t("conversation.hideSuggestions", "Hide suggestions")}
-            onClick={() => setChipsHidden(true)}
-          >
-            {t("conversation.hide", "Hide")}
-          </Button>
-          {tapToSpeak && (
-            <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
-          )}
-          {items.map((item) => (
-            <Button
-              key={item.text}
-              className="conv-chip"
-              icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
-              onClick={() => pickSuggestion(item)}
-            >
-              {item.text}
-            </Button>
-          ))}
-          <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>
-            {t("conversation.notThese", "Not these")}
-          </Button>
-        </div>
-      )}
-      {phrasesOpen && phraseBoard}
-      <Input.TextArea
-        ref={inputRef}
-        value={text}
-        onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        autoSize={{ minRows: 2, maxRows: 5 }}
-        maxLength={1000}
-        placeholder={t("conversation.typeHere", "Type what you want to say")}
-        aria-label={t("conversation.typeHere", "Type what you want to say")}
-        disabled={disabled}
-      />
-      <div className="conv-tray-row">
+  const chipsRow =
+    items.length > 0 &&
+    !chipsHidden && (
+      <div id="conv-chips" className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
         <Button
-          type="primary"
-          size="large"
-          className="conv-speak-btn"
-          icon={<SoundOutlined />}
-          onClick={speak}
-          disabled={disabled || !text.trim()}
+          className="conv-chips-hide"
+          icon={<EyeInvisibleOutlined aria-hidden />}
+          aria-expanded
+          aria-controls="conv-chips"
+          aria-label={t("conversation.hideSuggestions", "Hide suggestions")}
+          onClick={() => setChipsHidden(true)}
         >
-          {t("conversation.speak", "Speak")}
+          {t("conversation.hide", "Hide")}
         </Button>
-        {items.length > 0 && chipsHidden && (
-          <Button size="large" className="conv-chips-show" aria-expanded={false} onClick={() => setChipsHidden(false)}>
-            {`${t("conversation.showSuggestions", "Suggestions")} (${items.length})`}
-          </Button>
+        {tapToSpeak && (
+          <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
         )}
-        {signAvailable && onToggleSign && (
+        {items.map((item) => (
           <Button
-            size="large"
-            icon={<FaSignLanguage aria-hidden />}
-            onClick={onToggleSign}
-            aria-pressed={signOpen}
-            type={signOpen ? "primary" : "default"}
-            ghost={signOpen}
+            key={item.text}
+            className="conv-chip"
+            icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
+            onClick={() => pickSuggestion(item)}
           >
-            {t("conversation.sign", "Sign")}
+            {item.text}
           </Button>
-        )}
-        {onTogglePhrases && (
-          <Button
-            size="large"
-            icon={<AppstoreOutlined />}
-            onClick={onTogglePhrases}
-            aria-pressed={phrasesOpen}
-            type={phrasesOpen ? "primary" : "default"}
-            ghost={phrasesOpen}
-          >
-            {t("speaking.phrases", "Phrases")}
-          </Button>
-        )}
-        {llmAvailable && (
-          <Tooltip
-            title={
-              tapToSpeak
-                ? t("speaking.suggestHintTap", "A suggestion is said when you tap it")
-                : t("conversation.suggestHint", "Suggestions are never spoken until you press Speak")
-            }
-          >
-            <Button size="large" icon={<BulbOutlined />} onClick={requestSuggestions} disabled={disabled}>
-              {t("conversation.suggest", "Suggest replies")}
-            </Button>
-          </Tooltip>
-        )}
-        {voicePicker && !settingsPanel && (
-          // Without the settings panel (no preferences), the voice stays on the row.
-          <span className="conv-voice">
-            <span aria-hidden="true">{t("conversation.voice", "Voice")}</span>
-            {voicePicker}
-          </span>
-        )}
-        {settingsPanel && (
-          <Popover content={settingsPanel} trigger="click" placement="topRight">
-            <Button
-              size="large"
-              icon={<SettingOutlined />}
-              aria-label={t("speaking.replySettings", "Reply settings")}
-            />
-          </Popover>
-        )}
-        {draft && (
-          <span className="conv-draft-note">
-            {draft.modality === "sign"
-              ? t("conversation.fromSigning", "From your signing")
-              : t("conversation.fromSuggestion", "Edited from a suggestion")}
-          </span>
-        )}
+        ))}
+        <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>
+          {t("conversation.notThese", "Not these")}
+        </Button>
       </div>
+    );
+  const typingBox = (
+    <Input.TextArea
+      ref={inputRef}
+      value={text}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      autoSize={compact ? { minRows: 1, maxRows: 4 } : { minRows: 2, maxRows: 5 }}
+      maxLength={1000}
+      placeholder={t("conversation.typeHere", "Type what you want to say")}
+      aria-label={t("conversation.typeHere", "Type what you want to say")}
+      disabled={disabled}
+    />
+  );
+  const buttonsRow = (
+    <div className="conv-tray-row">
+      <Button
+        type="primary"
+        size="large"
+        className="conv-speak-btn"
+        icon={<SoundOutlined />}
+        onClick={speak}
+        disabled={disabled || !text.trim()}
+      >
+        {t("conversation.speak", "Speak")}
+      </Button>
+      {items.length > 0 && chipsHidden && (
+        <Button size="large" className="conv-chips-show" aria-expanded={false} onClick={() => setChipsHidden(false)}>
+          {`${t("conversation.showSuggestions", "Suggestions")} (${items.length})`}
+        </Button>
+      )}
+      {signAvailable && onToggleSign && (
+        <Button
+          size="large"
+          icon={<FaSignLanguage aria-hidden />}
+          onClick={onToggleSign}
+          aria-pressed={signOpen}
+          type={signOpen ? "primary" : "default"}
+          ghost={signOpen}
+        >
+          {t("conversation.sign", "Sign")}
+        </Button>
+      )}
+      {onTogglePhrases && (
+        <Button
+          size="large"
+          icon={<AppstoreOutlined />}
+          onClick={onTogglePhrases}
+          aria-pressed={phrasesOpen}
+          type={phrasesOpen ? "primary" : "default"}
+          ghost={phrasesOpen}
+        >
+          {t("speaking.phrases", "Phrases")}
+        </Button>
+      )}
+      {llmAvailable && (
+        <Tooltip
+          title={
+            tapToSpeak
+              ? t("speaking.suggestHintTap", "A suggestion is said when you tap it")
+              : t("conversation.suggestHint", "Suggestions are never spoken until you press Speak")
+          }
+        >
+          <Button size="large" icon={<BulbOutlined />} onClick={requestSuggestions} disabled={disabled}>
+            {t("conversation.suggest", "Suggest replies")}
+          </Button>
+        </Tooltip>
+      )}
+      {voicePicker && !settingsPanel && (
+        // Without the settings panel (no preferences), the voice stays on the row.
+        <span className="conv-voice">
+          <span aria-hidden="true">{t("conversation.voice", "Voice")}</span>
+          {voicePicker}
+        </span>
+      )}
+      {settingsPanel && (
+        <Popover content={settingsPanel} trigger="click" placement="topRight">
+          <Button
+            size="large"
+            icon={<SettingOutlined />}
+            aria-label={t("speaking.replySettings", "Reply settings")}
+          />
+        </Popover>
+      )}
+      {draft && (
+        <span className="conv-draft-note">
+          {draft.modality === "sign"
+            ? t("conversation.fromSigning", "From your signing")
+            : t("conversation.fromSuggestion", "Edited from a suggestion")}
+        </span>
+      )}
+    </div>
+  );
+
+  // What is on the screen from top to bottom is also the order in the page, so a keyboard and a
+  // screen reader go through it in the order it is seen:
+  //  - wider screens (unchanged): suggestions, phrases, typing box, buttons;
+  //  - phones upright: the typing box right under the captions, then the buttons, suggestions and
+  //    phrases, so with the on-screen keyboard open the newest caption is just above it (W-4);
+  //  - phones on their side: suggestions, phrases, buttons, and the typing box at the bottom of
+  //    the right-hand column, level with the newest caption on the left.
+  // Keyed, so turning the phone moves the typing box without losing focus or the text.
+  const parts = { chips: chipsRow, phrases: phrasesOpen && phraseBoard, typing: typingBox, buttons: buttonsRow };
+  const order =
+    layout === "portrait"
+      ? ["typing", "buttons", "chips", "phrases"]
+      : layout === "landscape"
+        ? ["chips", "phrases", "buttons", "typing"]
+        : ["chips", "phrases", "typing", "buttons"];
+  return (
+    <div className={`conv-tray${layout ? ` conv-tray--${layout}` : ""}`}>
+      {order.map((key) => (
+        <React.Fragment key={key}>{parts[key]}</React.Fragment>
+      ))}
     </div>
   );
 }
