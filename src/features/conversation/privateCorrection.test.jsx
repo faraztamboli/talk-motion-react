@@ -15,7 +15,8 @@ import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 // privateAvatar.test.jsx does by importing from it.
 import "./components/TheirWordsInSign";
 
-const classic = vi.hoisted(() => ({ calls: [] }));
+const classic = vi.hoisted(() => ({ calls: [], book: null }));
+const queued = vi.hoisted(() => ({ items: [] }));
 
 vi.mock("../../api/rpc", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -25,16 +26,18 @@ vi.mock("../../api/rpc", async (importOriginal) => ({
     classic.calls.push({ name, args });
     if (name === "englishToGloss") return { gloss: String(args[1]).toUpperCase().split(/\s+/) };
     if (name === "getAvatarPoses") return { items: [], missing: [] };
+    // The server has signs the file on the device lacks: outside private mode they would be asked for.
+    if (name === "getAvatarPoseIndex") return { concepts: ["medicine", "pharmacy"] };
     return {};
   }),
 }));
 vi.mock("../videoSubtitles/viewer/avatarPoseBook", async (importOriginal) => ({
   ...(await importOriginal()),
-  loadPoseBook: vi.fn(async () => null),
+  loadPoseBook: vi.fn(async () => classic.book),
 }));
 vi.mock("../translator/AvatarPlayer", () => ({ default: ({ placeholder }) => <div>{placeholder}</div> }));
 vi.mock("../translator/useAvatarQueue", () => ({
-  default: () => ({ enqueue: vi.fn(), stop: vi.fn(), frame: null, sample: () => null, playing: false }),
+  default: () => ({ enqueue: (items) => queued.items.push(...items), stop: vi.fn(), frame: null, sample: () => null, playing: false }),
 }));
 vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
 vi.mock("./hooks/useMicStream", () => ({
@@ -106,6 +109,16 @@ const captionOf = (text) =>
   [...document.querySelectorAll(".conv-caption")].find((c) => c.querySelector(".conv-text")?.textContent === text);
 const glossCalls = () => classic.calls.filter((c) => c.name === "englishToGloss").map((c) => c.args[1]);
 const lookups = () => classic.calls.filter((c) => c.name === "getAvatarPoses").map((c) => c.args[1]);
+const signedWords = () => [...new Set(queued.items.map((i) => i.word))];
+const signedOrLookedUp = () => queued.items.length + lookups().length > 0;
+
+/** A pose file on the device: every letter and one whole sign ("heart"). */
+function bookOnDevice() {
+  const pose = () => ({ fps: 25, mirrored: false, frames: [{ lh: [[0.1, 0, 0]], rh: [], pose: [] }, { lh: [[0.2, 0, 0]], rh: [], pose: [] }] });
+  const poses = { heart: pose() };
+  for (const letter of "abcdefghijklmnopqrstuvwxyz") poses[letter] = pose();
+  return { poses, extras: {} };
+}
 
 async function correct(ws, heard, said) {
   act(() => ws.serverSend(unclear(heard)));
@@ -115,7 +128,7 @@ async function correct(ws, heard, said) {
   const note = document.getElementById(box.getAttribute("aria-describedby")).textContent;
   fireEvent.change(box, { target: { value: said } });
   fireEvent.click(within(caption).getByRole("button", { name: "Save and sign" }));
-  await waitFor(() => expect(lookups().length).toBeGreaterThan(0));
+  await waitFor(() => expect(signedOrLookedUp()).toBe(true));
   return { caption, note };
 }
 
@@ -124,6 +137,8 @@ describe("corrections and Sign it in a private conversation (PRIV-1)", () => {
   beforeEach(() => {
     restore = installFakeWebSocket();
     classic.calls = [];
+    classic.book = bookOnDevice();
+    queued.items = [];
     localStorage.clear();
   });
   afterEach(() => restore());
@@ -135,7 +150,9 @@ describe("corrections and Sign it in a private conversation (PRIV-1)", () => {
     expect(note).toMatch(/one word at a time in English word order \(not sign language grammar\), from TalkMotion's own signs/);
     expect(note).toMatch(/not sent to an outside AI service or to the other person/);
     expect(glossCalls()).toEqual([]);
-    expect(lookups()).toEqual([["my", "heart", "medicine"]]);
+    // R4-1: signed from the pose file on the device; the classic server is not asked at all.
+    expect(lookups()).toEqual([]);
+    expect(signedWords()).toEqual(["my", "heart", "medicine"]);
     expect(within(caption).getByText(/one word at a time in English word order \(not sign language grammar\)/)).toBeTruthy();
     expect(within(caption).queryByText(/OpenAI/)).toBeNull();
   });
@@ -144,9 +161,10 @@ describe("corrections and Sign it in a private conversation (PRIV-1)", () => {
     const ws = await open(true);
     act(() => ws.serverSend(unclear("pharmacy closes at six")));
     fireEvent.click(within(captionOf("pharmacy closes at six")).getByRole("button", { name: "Sign it" }));
-    await waitFor(() => expect(lookups().length).toBeGreaterThan(0));
+    await waitFor(() => expect(signedOrLookedUp()).toBe(true));
     expect(glossCalls()).toEqual([]);
-    expect(lookups()).toEqual([["pharmacy", "closes", "at", "six"]]);
+    expect(lookups()).toEqual([]);
+    expect(signedWords()).toEqual(["pharmacy", "closes", "at", "six"]);
   });
 
   it("an ordinary conversation still says OpenAI and still uses it (the test sees the call)", async () => {
