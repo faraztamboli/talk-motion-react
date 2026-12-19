@@ -434,3 +434,38 @@ describe("server times", () => {
     expect(stamp(null)).toBe(-1);
   });
 });
+
+describe("an API that refuses the document (R-3: this web on the older API)", () => {
+  it("first save refused (422): not called saved, and the choice stays on this device", async () => {
+    setAccountUser(null);
+    setPreference("accessibility.text_size", "xl");
+    http.apiFetch.mockImplementation((path, opts = {}) =>
+      (opts.method || "GET") === "GET"
+        ? Promise.resolve({ preferences: defaultPrefs(), updated_at: null, saved: false })
+        : Promise.reject(err(422))
+    );
+    http.token = "token-ana";
+    storeSession("ana");
+    setAccountUser("ana");
+    await vi.waitFor(() => expect(getPreferencesStatus().state).toBe("rejected"));
+    expect(getPreferencesStatus().state).not.toBe("saved");
+    expect(getPreferences().accessibility.text_size).toBe("xl");
+  });
+
+  it("a change refused (422): not called saved, kept on this device and not dropped", async () => {
+    signIn(server, "ana");
+    await vi.waitFor(() => expect(getPreferencesStatus().state).toBe("saved"));
+    server.down = err(422);
+    setPreference("accessibility.text_size", "l");
+    await flush();
+    expect(getPreferencesStatus().state).toBe("rejected");
+    expect(getPreferencesStatus().pending).toBe(1);
+    expect(getPreferences().accessibility.text_size).toBe("l");
+    // A later server that takes it gets it, with the next change.
+    server.down = null;
+    setPreference("accessibility.caption_size", "xl");
+    await flush();
+    expect(getPreferencesStatus().state).toBe("saved");
+    expect(server.doc("ana").accessibility.text_size).toBe("l");
+  });
+});
