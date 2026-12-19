@@ -9,6 +9,9 @@
  *   Not these       -> focus on the typing box
  *   Start listening -> focus on the "Listen to speech" switch
  *
+ * AUDIO_INTENT=1: the flag on and the server saying audio_intent, so listening is the audio bar's
+ * one button: "Start listening" must keep focus as it turns into "Pause listening".
+ *
  * Usage: node focus-checks.mjs <webUrl> <outFile.log>
  * Simulation: headless Chromium, no screen reader; what a screen reader announces is not checked.
  */
@@ -32,11 +35,12 @@ function findChrome() {
   return found;
 }
 
+const AUDIO = process.env.AUDIO_INTENT === "1";
 const env = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
 const HELLO = env("hello.ack", {
   participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
   conversation: { mode: "two_device", settings: {}, spoken_language: "en" },
-  asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true,
+  asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true, audio_intent: AUDIO,
   participants: [
     { participant_id: "me", role: "primary", display_name: "Me", online: true },
     { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
@@ -44,7 +48,7 @@ const HELLO = env("hello.ack", {
 });
 const SUGGESTIONS = ["Thank you, that helps.", "Could you show me on the map?", "Can you write that down for me?"];
 const SIZES = [[320, 568], [667, 375], [1280, 800]];
-const FLAGS = { conversation_v2: true };
+const FLAGS = { conversation_v2: true, ...(AUDIO ? { audio_intent: true } : {}) };
 
 function apiStub(route) {
   const p = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
@@ -127,8 +131,11 @@ try {
       lines.push(`${ok ? "ok  " : "FAIL"} ${size.padEnd(9)} ${step.padEnd(16)} focus -> ${got}`);
     };
 
-    // Start listening (opened ready to listen).
-    if (await page.getByRole("button", { name: "Start listening" }).count()) {
+    // Start listening (opened ready to listen; with audio_intent, the audio bar's button).
+    if (AUDIO) {
+      await tabToAndEnter(page, "Start listening (audio bar)", byName("Start listening"));
+      row("Start listening", await focused(page), /^button: (Pause listening|Stop trying to listen|Resume listening)/);
+    } else if (await page.getByRole("button", { name: "Start listening" }).count()) {
       await tabToAndEnter(page, "Start listening", byName("Start listening"));
       row("Start listening", await focused(page), /^switch: Listen to speech/);
     } else {
