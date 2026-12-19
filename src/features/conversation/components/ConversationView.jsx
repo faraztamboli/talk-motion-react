@@ -18,6 +18,7 @@ import useTTSPlayer from "../hooks/useTTSPlayer";
 import { hasWords, useSelfSpeechGuard } from "../audioGuard";
 import { micState, readListenMode, saveListenMode, serverListeningState } from "../channels";
 import { AudioBar } from "./ListeningControls";
+import { useCameraLive } from "../../landmarks/cameraActivity";
 import SoundNotice from "../../audio/SoundNotice";
 import { isAccepted } from "../../audio/acceptance";
 import useVoices from "../hooks/useVoices";
@@ -608,6 +609,9 @@ export default function ConversationView({
     required: audioIntent, // with audio_intent, speech without an outcome is never answered
   };
 
+  // R-4: a camera track that is live on this page, wherever it was started.
+  const cameraLive = useCameraLive();
+
   // What the screen says about this microphone: as captured, plus a browser refusal.
   const shownMic = audioIntent
     ? micState({
@@ -939,6 +943,8 @@ export default function ConversationView({
       {audioIntent && !isStudent && (
         <AudioBar
           mic={shownMic}
+          hardware={{ hardwareOn: serverAsr ? Boolean(mic.active) : Boolean(asr.listening), recogniser: serverAsr ? "server" : "browser" }}
+          cameraOn={cameraLive}
           canListen={serverAsr || (asr.supported && !isPrivate)}
           cannotListenText={
             isPrivate

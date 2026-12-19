@@ -12,7 +12,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { LISTEN_MODES, micText, otherMicText } from "../channels";
+import { LISTEN_MODES, micHardwareNote, micText, otherMicText } from "../channels";
 
 /**
  * What this device is doing right now, always on screen (AUD-3): microphone, camera, speaking
@@ -20,26 +20,31 @@ import { LISTEN_MODES, micText, otherMicText } from "../channels";
  * Each line is an icon plus words, never colour alone. Not a live region: the microphone's
  * changes are announced once by the status line under the Listen switch.
  */
-export function ChannelStrip({ mic, signAvailable, signing, speaking, theirWords, others = [] }) {
+export function ChannelStrip({ mic, hardware, cameraOn = false, signAvailable, signing, speaking, theirWords, others = [] }) {
   const { t } = useTranslation();
+  const stillOn = hardware ? micHardwareNote(mic, hardware, t, { long: true }) : null;
   const items = [
     {
       id: "mic",
       icon: mic.state === "listening" ? <AudioOutlined aria-hidden /> : <AudioMutedOutlined aria-hidden />,
       label: t("audio.channelMic", "Microphone"),
-      value: micText(mic, t),
+      value: stillOn && mic.state !== "listening" ? `${micText(mic, t)}. ${stillOn}` : micText(mic, t),
       on: mic.state === "listening",
     },
   ];
-  if (signAvailable) {
+  if (signAvailable || cameraOn) {
     items.push({
       id: "camera",
       icon: <CameraOutlined aria-hidden />,
       label: t("audio.channelCamera", "Camera"),
-      // The sign panel turns the camera on only after its own tap, so this says what is open,
-      // not that signs are being read.
-      value: signing ? t("audio.cameraPanel", "Sign panel open") : t("audio.cameraOff", "Off"),
-      on: signing,
+      // R-4: from the camera's own track. The sign panel starts the camera only after its own
+      // tap, so an open panel is not a camera that is on.
+      value: cameraOn
+        ? t("audio.cameraOn", "On")
+        : signing
+          ? t("audio.cameraPanelOff", "Sign panel open, camera off")
+          : t("audio.cameraOff", "Off"),
+      on: cameraOn,
     });
   }
   items.push({
@@ -81,6 +86,8 @@ export function ChannelStrip({ mic, signAvailable, signing, speaking, theirWords
 
 ChannelStrip.propTypes = {
   mic: PropTypes.shape({ state: PropTypes.string, reason: PropTypes.string }).isRequired,
+  hardware: PropTypes.shape({ hardwareOn: PropTypes.bool, recogniser: PropTypes.oneOf(["server", "browser"]) }),
+  cameraOn: PropTypes.bool,
   signAvailable: PropTypes.bool,
   signing: PropTypes.bool,
   speaking: PropTypes.object,
@@ -145,6 +152,8 @@ ListenAnyway.propTypes = { onListen: PropTypes.func.isRequired };
  */
 export function AudioBar({
   mic,
+  hardware,
+  cameraOn = false,
   canListen,
   cannotListenText,
   mode,
@@ -185,6 +194,7 @@ export function AudioBar({
     .map((o) => ({ ...o, text: otherMicText(o.entry, t) }))
     .filter((o) => o.text && o.entry.state !== "listening");
   const help = modeHelp(t);
+  const stillOn = canListen && hardware ? micHardwareNote(mic, hardware, t) : null;
 
   return (
     <section className="conv-audio-bar" aria-label={t("audio.barLabel", "Microphone and listening")}>
@@ -193,10 +203,19 @@ export function AudioBar({
           {mic.state === "listening" ? <AudioOutlined aria-hidden /> : <AudioMutedOutlined aria-hidden />}
           <span>
             {t("audio.channelMic", "Microphone")}: {canListen ? micText(mic, t) : cannotListenText || micText(mic, t)}
+            {stillOn && <span className="conv-audio-bar__hw"> · {stillOn}</span>}
           </span>
           {level != null && (
             <span className="conv-mic-level" style={{ "--level": level }} aria-hidden="true">
               <span />
+            </span>
+          )}
+        </span>
+        {/* R-4: always in the bar, not only in More, whenever a camera track is live. */}
+        <span className="conv-audio-bar__camera-status" role="status">
+          {cameraOn && (
+            <span className="conv-audio-bar__camera">
+              <CameraOutlined aria-hidden /> {t("audio.cameraOnNow", "Camera on")}
             </span>
           )}
         </span>
@@ -254,7 +273,7 @@ export function AudioBar({
         {open && (
           <>
             {settings}
-            <ChannelStrip mic={mic} others={others} {...channels} />
+            <ChannelStrip mic={mic} hardware={hardware} cameraOn={cameraOn} others={others} {...channels} />
             {canListen && <p className="conv-audio-bar__help">{help[mode]}</p>}
             {!signAvailable && canListen && mode === "turns" && (
               <p className="conv-audio-bar__help">{t("audio.turnsNoSign", "Signing to the camera is not on here, so turn by turn pauses only while this device speaks.")}</p>
@@ -262,7 +281,7 @@ export function AudioBar({
             <p className="conv-audio-bar__help">
               {t(
                 "audio.noRecording",
-                "TalkMotion does not record or keep the sound. Captions are the speech recognition's words; words marked unclear are not saved, and your corrections stay on this device."
+                "TalkMotion does not record or keep the sound. Captions are the speech recognition's words; words marked unclear are not saved. Your corrections are not sent to the other person; signing one sends its words to TalkMotion's sign service and OpenAI."
               )}
             </p>
           </>
@@ -274,6 +293,8 @@ export function AudioBar({
 
 AudioBar.propTypes = {
   mic: PropTypes.shape({ state: PropTypes.string, reason: PropTypes.string }).isRequired,
+  hardware: PropTypes.shape({ hardwareOn: PropTypes.bool, recogniser: PropTypes.oneOf(["server", "browser"]) }),
+  cameraOn: PropTypes.bool,
   canListen: PropTypes.bool,
   cannotListenText: PropTypes.string,
   mode: PropTypes.string.isRequired,

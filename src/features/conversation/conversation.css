@@ -621,6 +621,24 @@
 .conv-audio-bar__mic.is-on {
   color: var(--tm-text-primary);
 }
+/* R-3: the microphone is on although nothing is recognised or sent. */
+.conv-audio-bar__hw {
+  font-weight: 400;
+}
+/* R-4: a live camera, icon plus words, in the bar itself. */
+.conv-audio-bar__camera-status:empty {
+  display: none;
+}
+.conv-audio-bar__camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--tm-border-subtle);
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--tm-text-primary);
+}
 .conv-audio-bar__mode {
   display: inline-flex;
   flex-wrap: wrap;
