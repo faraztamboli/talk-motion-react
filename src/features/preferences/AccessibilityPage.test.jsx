@@ -8,7 +8,11 @@ import { configureStore } from "@reduxjs/toolkit";
 
 const shown = vi.hoisted(() => []);
 vi.mock("../../components/accessibility/notices", () => ({
-  notices: { success: (text) => shown.push(text), error: (text) => shown.push(text) },
+  notices: {
+    success: (text) => shown.push(text),
+    warning: (text) => shown.push(text),
+    error: (text) => shown.push(text),
+  },
 }));
 
 import ThemeProvider from "../../theme/ThemeProvider";
@@ -65,7 +69,8 @@ describe("Accessibility settings page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(getSavedPreferences().accessibility.text_size).toBe("l");
     expect(screen.getByText(/no unsaved changes/i)).toBeInTheDocument();
-    expect(shown).toEqual(["Accessibility settings saved."]);
+    // No account here: the notice says where it was kept (W-6).
+    expect(shown).toEqual(["Accessibility settings saved on this device."]);
   });
 
   it("puts everything back on Discard, and when the person leaves without saving", () => {
