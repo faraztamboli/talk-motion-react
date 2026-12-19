@@ -21,10 +21,17 @@ export default function HomeOnboarding() {
   const [open, setOpen] = useState(false);
   const [finished, setFinished] = useState(null); // "done" | "skipped", this visit only
   const doneRef = useRef(null);
+  const formRef = useRef(null);
 
   useEffect(() => {
     if (finished) doneRef.current?.focus();
   }, [finished]);
+
+  // The button that opened the questions is gone: focus goes to the first question's first
+  // choice, so keyboard and screen-reader users are taken to it (R-5).
+  useEffect(() => {
+    if (open) formRef.current?.querySelector("input")?.focus();
+  }, [open]);
 
   if (finished) {
     return (
@@ -54,7 +61,9 @@ export default function HomeOnboarding() {
         starts.
       </p>
       {open ? (
-        <OnboardingForm initial={answersFrom(prefs)} onSave={save} onCancel={skip} saveLabel="Save my answers" cancelLabel="Skip" />
+        <div ref={formRef}>
+          <OnboardingForm initial={answersFrom(prefs)} onSave={save} onCancel={skip} saveLabel="Save my answers" cancelLabel="Skip" />
+        </div>
       ) : (
         <Space wrap>
           <Button type="primary" size="large" onClick={() => setOpen(true)}>

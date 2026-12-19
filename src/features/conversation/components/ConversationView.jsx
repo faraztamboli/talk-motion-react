@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
-import { AudioMutedOutlined, AudioOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, ControlOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -120,8 +120,9 @@ function speechLang(spoken) {
  * @param {boolean} guest
  * @param {{joinCode?: string, expiresAt?: string}} initialShare  show the code right away
  * @param {"captions"|"type"|"phrases"|"signs"|null} startWith  what to open with, from Home's
- *   one-tap start (WP5-5): captions start listening, phrases open the phrase board, signs open
- *   the sign tray where signing is available. Each can be turned off as usual.
+ *   one-tap start (WP5-5): captions open ready to listen, with a large "Start listening" button
+ *   that has focus (the microphone starts only from the person's own tap: R-2, D-27), phrases
+ *   open the phrase board, signs open the sign tray where signing is available.
  */
 export default function ConversationView({
   conversationId,
@@ -133,7 +134,10 @@ export default function ConversationView({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const conv = useSelector((state) => state.conversationV2);
-  const [listen, setListen] = useState(startWith === "captions");
+  // Never on by itself (R-2, D-27): not even when the person chose to start with captions.
+  const [listen, setListen] = useState(false);
+  const [readyToListen, setReadyToListen] = useState(startWith === "captions");
+  const startListeningRef = useRef(null);
   // Caption size and how their words show: the preferences document with the preferences flag
   // (kept in the account, the same on every device), otherwise this device's older keys.
   const prefsOn = useFlag("preferences");
@@ -151,6 +155,8 @@ export default function ConversationView({
   const [listenMode, setListenModeState] = useState(readListenMode);
   const [listenAnyway, setListenAnyway] = useState(false);
   const [decisions, setDecisions] = useState({});
+  // Phones: the display options fold away so the captions keep the screen (always open on wider screens).
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
   const theirWords = prefsOn ? userPrefs.communication.their_words : legacyTheirWords;
   const setTheirWords = (value) => {
@@ -374,6 +380,19 @@ export default function ConversationView({
       partialIdRef.current = newId();
     },
   });
+
+  // Opened ready to listen: the one button that starts the microphone has focus (R-2). Once,
+  // when the conversation opens.
+  useEffect(() => {
+    if (readyToListen) startListeningRef.current?.focus();
+  }, []);
+
+  // A refused microphone is not "listening": the switch goes off and the reason stays on screen
+  // (R-2). Turning it on again asks the browser again.
+  const micDenied = (serverAsr ? mic.error : asr.error) === "mic_denied";
+  useEffect(() => {
+    if (micDenied) setListen(false);
+  }, [micDenied]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
   const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
@@ -708,6 +727,20 @@ export default function ConversationView({
       <div className="conv-header">
         <ParticipantsBar participants={conv.participants} meId={meId} />
         <Space wrap>
+          {!compactHeader && (
+            <Button
+              className="conv-options-toggle"
+              icon={<ControlOutlined aria-hidden />}
+              aria-expanded={optionsOpen}
+              aria-controls="conv-options"
+              onClick={() => setOptionsOpen((open) => !open)}
+            >
+              {t("conversation.options", "Options")}
+            </Button>
+          )}
+          {/* With audio_intent the display settings are in the audio bar's "More" panel, and what
+              stays here (Add a phone) is always shown. */}
+          <div id="conv-options" className="conv-options" data-open={optionsOpen || compactHeader ? "true" : "false"}>
           {!compactHeader && displaySettings}
           {isStudent && (
             <Space>
@@ -715,17 +748,16 @@ export default function ConversationView({
               <Typography.Text>{t("lesson.plain", "Plain language")}</Typography.Text>
             </Space>
           )}
+          {conv.me?.isOwner && !isLesson && (
+            <Button icon={<ShareAltOutlined />} onClick={onShare}>
+              {t("conversation.share", "Add a phone")}
+            </Button>
+          )}
+          </div>
           {conv.me?.isOwner && (
-            <>
-              {!isLesson && (
-                <Button icon={<ShareAltOutlined />} onClick={onShare}>
-                  {t("conversation.share", "Add a phone")}
-                </Button>
-              )}
-              <Button danger icon={<StopOutlined />} onClick={onEnd}>
-                {isLesson ? t("lesson.end", "End lesson") : t("conversation.end", "End")}
-              </Button>
-            </>
+            <Button danger icon={<StopOutlined />} onClick={onEnd}>
+              {isLesson ? t("lesson.end", "End lesson") : t("conversation.end", "End")}
+            </Button>
           )}
         </Space>
       </div>
@@ -739,16 +771,6 @@ export default function ConversationView({
             n: graceMinutes ?? 15,
           })}
         </div>
-      )}
-      {!isLesson && (
-        <InterpreterNotice
-          onAsk={() =>
-            setPrefill({
-              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
-              nonce: Date.now(),
-            })
-          }
-        />
       )}
       {conv.error && (
         <Alert
@@ -812,6 +834,28 @@ export default function ConversationView({
         // With audio_intent the bar says what the microphone is doing; this line would repeat it.
         listening={!audioIntent && !selfMuted && (serverAsr ? mic.active : asr.listening)}
       />
+
+      {!isStudent && !audioIntent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
+        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
+          <Typography.Text id="conv-ready-to-listen-text">
+            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
+          </Typography.Text>
+          <Button
+            ref={startListeningRef}
+            type="primary"
+            size="large"
+            icon={<AudioOutlined aria-hidden />}
+            onClick={() => {
+              setReadyToListen(false);
+              setListen(true);
+            }}
+          >
+            {t("conversation.startListening", "Start listening")}
+          </Button>
+        </div>
+      )}
+
+
       {/* With audio_intent the audio controls live in one bar under the conversation (AudioBar). */}
       {!isStudent && !audioIntent && (
       <div className="conv-tray-row">
@@ -947,6 +991,19 @@ export default function ConversationView({
                 </p>
               )}
             </>
+          }
+        />
+      )}
+
+      {/* Below the captions, so on a small phone the newest caption comes first; right above the
+          typing box that "Ask for an interpreter" fills. */}
+      {!isLesson && (
+        <InterpreterNotice
+          onAsk={() =>
+            setPrefill({
+              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
+              nonce: Date.now(),
+            })
           }
         />
       )}

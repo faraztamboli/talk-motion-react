@@ -17,7 +17,7 @@ import "./home.css";
  * translator does. `start`: begins a conversation with the saved setup instead of opening a page.
  */
 export const QUICK_WAYS = [
-  { key: "live-captions", feature: "conversation", start: "captions", label: "Live captions", hint: "See what the other person says as text, right away.", icon: "message", color: "#1677ff" },
+  { key: "live-captions", feature: "conversation", start: "captions", label: "Live captions", hint: "See what the other person says as text. You start the microphone.", icon: "message", color: "#1677ff" },
   { key: "type-to-speak", feature: "speaking-for-me", label: "Type to speak", hint: "Type or tap a saved phrase, and the phone says it out loud.", icon: "sound", color: "#08979c" },
   { key: "sign-recognition", feature: "translate", label: "Sign recognition", hint: "Sign to the camera; the signs it knows become text and speech.", icon: "translate", color: "#531dab" },
   { key: "understand-document", feature: "explain", label: "Understand a document", hint: "Take a photo of a letter or form and read it in plain English.", icon: "document", color: "#d46b08" },
@@ -46,6 +46,9 @@ export default function FirstScreen() {
   const flags = useNavFlags();
   const [prefs] = usePreferences();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
+  // Conversations are created by the API. Without an API sign-in (classic-only session) one tap
+  // opens the setup page, which asks the person to sign in, instead of failing (R-4).
+  const apiSignedIn = useSelector((state) => state.apiAuth?.status === "authenticated");
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -57,10 +60,14 @@ export default function FirstScreen() {
   const startWith = prefs?.communication?.start_mode || "captions";
 
   const start = async (key, mode) => {
+    if (!apiSignedIn) {
+      navigate("/conversation");
+      return;
+    }
     setBusy(key);
     setError(null);
     try {
-      const next = await startConversation(setup, { locations, startWith: mode });
+      const next = await startConversation(setup, { locations, startWith: mode, remember: true });
       navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err?.message || "The conversation could not be started.");
@@ -88,7 +95,7 @@ export default function FirstScreen() {
             Start a conversation
           </Button>
           <p id="tm-first-setup" className="tm-first__setup">
-            {describeSetup(setup, startWith)}
+            {apiSignedIn ? describeSetup(setup, startWith) : "You will be asked to sign in first."}
           </p>
           <Link to="/conversation" className="tm-first__other">
             Set up differently

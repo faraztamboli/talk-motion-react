@@ -5,7 +5,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
-import { renderWithProviders } from "../../test/renderWithProviders";
+import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import {
   LAST_SETUP_KEY,
   PERSONAL,
@@ -74,26 +74,26 @@ describe("the request", () => {
     expect(conversationRequest({ role: "primary", mode: "same_device", location: PERSONAL }, [PHARMACY])).not.toHaveProperty("location_id");
   });
 
-  it("starting saves the setup and says where to go, with the join code and what to start with", async () => {
+  it("starting says where to go, with the join code and what to start with, and saves only when asked (R-7)", async () => {
     api.createConversation.mockResolvedValue({ id: "c9", join_code: "ABC123", join_code_expires_at: "later" });
-    const next = await startConversation(
-      { role: "primary", mode: "two_device", plainLanguage: false, location: null },
-      { locations: [PHARMACY], startWith: "captions" }
-    );
+    const setup = { role: "primary", mode: "two_device", plainLanguage: false, location: null };
+    await startConversation(setup, { locations: [PHARMACY] });
+    expect(readLastSetup()).toBeNull();
+    const next = await startConversation(setup, { locations: [PHARMACY], startWith: "captions", remember: true });
     expect(next).toEqual({ path: "/conversation/c9", state: { joinCode: "ABC123", expiresAt: "later", startWith: "captions" } });
     expect(readLastSetup()).toEqual({ role: "primary", mode: "two_device", plainLanguage: false, location: "loc-1" });
   });
 });
 
 describe("the setup page", () => {
-  it("starts what was chosen, and remembers it for Home's start button", async () => {
+  it("starts what was chosen, and with destinations on remembers it for Home's start button", async () => {
     api.createConversation.mockResolvedValue({ id: "c1", join_code: "XYZ789", join_code_expires_at: "soon" });
     renderWithProviders(
       <Routes>
         <Route path="/conversation" element={<ConversationStart />} />
         <Route path="/conversation/:id" element={<p>conversation page</p>} />
       </Routes>,
-      { route: "/conversation" }
+      { route: "/conversation", preloadedState: { flags: flagsState({ destinations: true }) } }
     );
     fireEvent.click(screen.getByRole("radio", { name: /Two phones/ }));
     await act(async () => {

@@ -26,7 +26,8 @@ export const THEIR_WORDS = [
 
 /** Question 3: communication.start_mode. "signs" only where sign input is on. */
 export const START_WITH = [
-  { value: "captions", label: "Listening", help: "What they say appears as captions straight away." },
+  // Never "listening": the microphone starts only from the person's own tap (R-2, D-27).
+  { value: "captions", label: "Captions", help: "Opens ready for captions. The microphone starts when you tap Start listening." },
   { value: "type", label: "Typing my reply", help: "The phone can say what you type." },
   { value: "phrases", label: "My saved phrases", help: "Tap a phrase instead of typing it." },
   { value: "signs", label: "Signing to the camera", help: "Your signs become text you check before sending.", needs: "sign_input" },

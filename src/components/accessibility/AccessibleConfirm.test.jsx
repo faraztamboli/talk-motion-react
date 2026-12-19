@@ -62,7 +62,10 @@ describe("AccessibleConfirm", () => {
   it("Escape closes only the question and returns focus to its button", async () => {
     const onClose = vi.fn();
     render(<InDialog onConfirm={vi.fn()} onClose={onClose} />);
-    const { trigger } = await openQuestion();
+    const { trigger, question } = await openQuestion();
+    // E-1: Escape only once focus is settled inside the question (the dialog's opening motion
+    // no longer moves it, see the test below).
+    await waitFor(() => expect(question.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(document.activeElement, { key: "Escape" });
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
@@ -118,5 +121,25 @@ describe("AccessibleConfirm", () => {
     expect(button).not.toHaveAttribute("aria-haspopup");
     fireEvent.click(button);
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("asked while its dialog is still opening (E-1)", () => {
+  const sleep = (ms) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  it("keeps focus on the question, and a real Escape closes only the question", async () => {
+    const onClose = vi.fn();
+    render(<InDialog onConfirm={vi.fn()} onClose={onClose} />);
+    // No wait for the dialog to settle: the question opens during its opening motion, which is
+    // when the dialog used to pull focus back to itself (reviewer's diagnostic, escape-diag.log).
+    const { trigger, question } = await openQuestion();
+    await sleep(250);
+    expect(question.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toHaveTextContent("Cancel");
+    // A keyboard Escape carries keyCode 27, which the dialog itself also listens for.
+    fireEvent.keyDown(document.activeElement, { key: "Escape", keyCode: 27 });
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Share" })).toBeInTheDocument();
   });
 });
