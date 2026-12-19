@@ -562,6 +562,92 @@ export default function ConversationView({
     );
   }
 
+  // The microphone controls. On a phone on its side they head the right-hand column, so the
+  // captions on the left reach down to the typing box (W-4, keyboard open); elsewhere they sit
+  // under the captions as before.
+  const listenInDock = layout === "landscape" && !isLesson;
+  const listenControls = (
+    <>
+      {!isStudent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
+        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
+          <Typography.Text id="conv-ready-to-listen-text">
+            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
+          </Typography.Text>
+          <Button
+            ref={startListeningRef}
+            type="primary"
+            size="large"
+            icon={<AudioOutlined aria-hidden />}
+            onClick={() => {
+              setReadyToListen(false);
+              setListen(true);
+            }}
+          >
+            {t("conversation.startListening", "Start listening")}
+          </Button>
+        </div>
+      )}
+
+      {!isStudent && (
+      <div className="conv-tray-row">
+        {serverAsr || (asr.supported && !isPrivate) ? (
+          <Space align="center">
+            <Switch
+              checked={listen}
+              onChange={setListen}
+              checkedChildren={<AudioOutlined />}
+              unCheckedChildren={<AudioMutedOutlined />}
+              aria-label={t("conversation.listen", "Listen to speech")}
+            />
+            <Typography.Text strong>
+              {listen
+                ? t("conversation.listeningOn", "Listening to speech on this device")
+                : t("conversation.listen", "Listen to speech")}
+            </Typography.Text>
+            {serverAsr && mic.active && (
+              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
+                <span />
+              </span>
+            )}
+          </Space>
+        ) : isPrivate ? (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.privateNoASR",
+              "Live captions are unavailable right now. In private mode, speech is never sent to an outside service, so type instead or try again in a few minutes."
+            )}
+          </Typography.Text>
+        ) : (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.noASR",
+              "This browser can't turn speech into text. Use Chrome, Edge or Safari, or type instead."
+            )}
+          </Typography.Text>
+        )}
+        {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
+          <Typography.Text type="secondary">
+            {t(
+              "conversation.asrFallback",
+              "Server speech recognition is unavailable, so this device is recognising speech instead."
+            )}
+          </Typography.Text>
+        )}
+        {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
+          <Typography.Text type="danger">
+            {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
+          </Typography.Text>
+        )}
+        {serverAsr && mic.error === "mic_failed" && (
+          <Typography.Text type="danger">
+            {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
+          </Typography.Text>
+        )}
+      </div>
+      )}
+    </>
+  );
+
   const interpreterNotice = (
     <InterpreterNotice
       onAsk={() =>
@@ -696,83 +782,7 @@ export default function ConversationView({
         listening={serverAsr ? mic.active : asr.listening}
       />
 
-      {!isStudent && readyToListen && !listen && (serverAsr || (asr.supported && !isPrivate)) && (
-        <div className="conv-ready-to-listen" role="group" aria-labelledby="conv-ready-to-listen-text">
-          <Typography.Text id="conv-ready-to-listen-text">
-            {t("conversation.readyToListen", "Captions are ready. The microphone starts only when you tap.")}
-          </Typography.Text>
-          <Button
-            ref={startListeningRef}
-            type="primary"
-            size="large"
-            icon={<AudioOutlined aria-hidden />}
-            onClick={() => {
-              setReadyToListen(false);
-              setListen(true);
-            }}
-          >
-            {t("conversation.startListening", "Start listening")}
-          </Button>
-        </div>
-      )}
-
-      {!isStudent && (
-      <div className="conv-tray-row">
-        {serverAsr || (asr.supported && !isPrivate) ? (
-          <Space align="center">
-            <Switch
-              checked={listen}
-              onChange={setListen}
-              checkedChildren={<AudioOutlined />}
-              unCheckedChildren={<AudioMutedOutlined />}
-              aria-label={t("conversation.listen", "Listen to speech")}
-            />
-            <Typography.Text strong>
-              {listen
-                ? t("conversation.listeningOn", "Listening to speech on this device")
-                : t("conversation.listen", "Listen to speech")}
-            </Typography.Text>
-            {serverAsr && mic.active && (
-              <span className="conv-mic-level" style={{ "--level": mic.level }} aria-hidden="true">
-                <span />
-              </span>
-            )}
-          </Space>
-        ) : isPrivate ? (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.privateNoASR",
-              "Live captions are unavailable right now. In private mode, speech is never sent to an outside service, so type instead or try again in a few minutes."
-            )}
-          </Typography.Text>
-        ) : (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.noASR",
-              "This browser can't turn speech into text. Use Chrome, Edge or Safari, or type instead."
-            )}
-          </Typography.Text>
-        )}
-        {serverAsrFailed && conv.asrServerSide && asr.supported && !isPrivate && (
-          <Typography.Text type="secondary">
-            {t(
-              "conversation.asrFallback",
-              "Server speech recognition is unavailable, so this device is recognising speech instead."
-            )}
-          </Typography.Text>
-        )}
-        {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
-          <Typography.Text type="danger">
-            {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
-          </Typography.Text>
-        )}
-        {serverAsr && mic.error === "mic_failed" && (
-          <Typography.Text type="danger">
-            {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
-          </Typography.Text>
-        )}
-      </div>
-      )}
+      {!listenInDock && listenControls}
       </div>
 
       {signAvailable && signOpen && (
@@ -801,6 +811,7 @@ export default function ConversationView({
       {/* Below the captions, so on a small phone the newest caption comes first. On an upright
           phone it comes after the typing box and its buttons (in the page too, so the keyboard
           order is the order on the screen). */}
+      {listenInDock && listenControls}
       {layout !== "portrait" && interpreterNotice}
 
       <ComposeTray

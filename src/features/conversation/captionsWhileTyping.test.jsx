@@ -220,6 +220,53 @@ describe("the interpreter notice on an upright phone", () => {
     restoreScreen();
   });
 
+  function open() {
+    const view = renderWithProviders(<ConversationView conversationId="c1" getToken={() => "tok"} />, {
+      preloadedState: { flags: flagsState({ conversation_v2: true }) },
+    });
+    const ws = FakeWebSocket.instances[0];
+    act(() => ws.serverOpen());
+    act(() =>
+      ws.serverSend({
+        id: "x",
+        type: "hello.ack",
+        conversation_id: "c1",
+        payload: {
+          participant_id: "me",
+          role: "primary",
+          display_name: "Me",
+          is_owner: true,
+          conversation: { settings: {}, spoken_language: "en" },
+          asr_provider: "browser",
+          asr_server_side: false,
+          tts_provider: "browser",
+          llm_available: true,
+          participants: [{ participant_id: "me", role: "primary", display_name: "Me", online: true }],
+        },
+      })
+    );
+    return view;
+  }
+
+  it("on a phone on its side, the microphone switch heads the right-hand column, before the typing box", () => {
+    restoreScreen = withScreen("landscape");
+    const { container } = open();
+    const dock = container.querySelector(".conv-dock");
+    const listen = screen.getByRole("switch", { name: "Listen to speech" });
+    const typing = screen.getByRole("textbox", { name: "Type what you want to say" });
+    expect(dock.contains(listen)).toBe(true);
+    expect(container.querySelector(".conv-main").contains(listen)).toBe(false);
+    expect(after(container.querySelector(".conv-captions"), listen)).toBe(true);
+    expect(after(listen, typing)).toBe(true);
+  });
+
+  it("upright, the microphone switch stays under the captions", () => {
+    restoreScreen = withScreen("portrait");
+    const { container } = open();
+    const listen = screen.getByRole("switch", { name: "Listen to speech" });
+    expect(container.querySelector(".conv-main").contains(listen)).toBe(true);
+  });
+
   it("comes after the typing box, so the newest caption is right above the typing box", () => {
     restoreScreen = withScreen("portrait");
     const { container } = renderWithProviders(<ConversationView conversationId="c1" getToken={() => "tok"} />, {

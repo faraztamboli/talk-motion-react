@@ -570,9 +570,10 @@
   }
   /* The page around it is at least a full screen high under the 56 px top bar, so the page
      scrolled 56 px: the conversation's own header went off the top and a blank strip showed at
-     the bottom (seen at 320 x 568 and 667 x 375). The page is now exactly the screen. */
-  html .mh-100vh:has(.conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar))) {
-    min-height: 0;
+     the bottom (seen at 320 x 568 and 667 x 375). The page is now exactly the screen.
+     (:has() cannot be nested, so the conditions sit side by side; .mh-100vh is !important.) */
+  html .mh-100vh:has(.conv-root):not(:has(.conv-body-split)):not(:has(.conv-avatar)) {
+    min-height: 0 !important;
   }
   .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
     flex: 1 1 auto;
@@ -584,6 +585,19 @@
   .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-main .conv-captions {
     flex: 1 1 0;
     min-height: 7rem;
+  }
+  /* Every pixel goes to the words: captions use the box's full width (at 320 px and A+++ an 85%
+     bubble broke "appointment" over three lines) and less padding around them. */
+  .conv-root .conv-captions {
+    padding: 8px 10px;
+  }
+  .conv-root .conv-caption {
+    max-width: 100%;
+    padding: 4px 12px 6px;
+    margin-bottom: 8px;
+  }
+  .conv-root .conv-caption.conv-mine {
+    margin-bottom: 8px;
   }
   .conv-root .conv-dock {
     display: flex;
@@ -597,6 +611,15 @@
   }
   .conv-root .conv-dock .conv-tray {
     gap: 8px;
+  }
+  /* Upright, the typing box stays at the top of the dock when the buttons, suggestions or the
+     notice below it are scrolled to. */
+  .conv-root .conv-dock--portrait .conv-tray--portrait > :first-child {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    /* A band of page colour, so buttons scrolled under it do not show at its edges. */
+    box-shadow: 0 -8px 0 0 var(--tm-bg-app, #f5f5f5), 0 8px 0 0 var(--tm-bg-app, #f5f5f5);
   }
   .conv-root .conv-dock .conv-tray-row {
     gap: 6px;
@@ -652,6 +675,7 @@
     position: sticky;
     bottom: 0;
     z-index: 1;
+    box-shadow: 0 -8px 0 0 var(--tm-bg-app, #f5f5f5), 0 8px 0 0 var(--tm-bg-app, #f5f5f5);
   }
 }
 
