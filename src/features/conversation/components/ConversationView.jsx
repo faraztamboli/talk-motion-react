@@ -139,6 +139,10 @@ export default function ConversationView({
   // Never on by itself (R-2, D-27): not even when the person chose to start with captions.
   const [listen, setListen] = useState(false);
   const [readyToListen, setReadyToListen] = useState(startWith === "captions");
+  // A2-2: with audio_intent, a browser refusal is remembered until the person acts on it, so the
+  // bar says "Blocked by the browser" with "Stop trying to listen", and this device is not
+  // reported as switched off by its user. The microphone is released either way.
+  const [refused, setRefused] = useState(false);
   const startListeningRef = useRef(null);
   // "Start listening" removes itself: focus goes to the switch that now says listening (W-5).
   const listenSwitchRef = useRef(null);
@@ -331,12 +335,12 @@ export default function ConversationView({
   const signAvailableNow = Boolean(signFlag) && !guest && conv.info?.settings?.kind !== "lesson";
   const captureMic = micState({
     available: serverAsr || (browserASRSupported() && !isPrivate),
-    wanted: listen,
+    wanted: listen || refused,
     mode: listenMode,
     listenAnyway,
     signing: signAvailableNow && signOpen,
     selfSpeaking: selfMuted,
-    blocked: false,
+    blocked: refused,
     ended: conv.ended,
   });
   // A pause for this device's own speech keeps the microphone open and holds back what it hears
@@ -408,8 +412,12 @@ export default function ConversationView({
   // (R-2). Turning it on again asks the browser again.
   const micDenied = (serverAsr ? mic.error : asr.error) === "mic_denied";
   useEffect(() => {
-    if (micDenied) setListen(false);
-  }, [micDenied]);
+    if (!micDenied) return;
+    // Only a request the person made can be refused: an old error on a page that is not
+    // listening changes nothing.
+    if (audioIntent && listen) setRefused(true);
+    setListen(false);
+  }, [micDenied, audioIntent]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
   const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
@@ -632,12 +640,12 @@ export default function ConversationView({
   const shownMic = audioIntent
     ? micState({
         available: serverAsr || (asr.supported && !isPrivate),
-        wanted: listen,
+        wanted: listen || refused,
         mode: listenMode,
         listenAnyway,
         signing: signAvailable && signOpen,
         selfSpeaking: selfMuted,
-        blocked: (serverAsr ? mic.error : asr.error) === "mic_denied",
+        blocked: refused || (serverAsr ? mic.error : asr.error) === "mic_denied",
         ended: conv.ended,
         // For the screen only (A-3): recognition erroring and retrying, or the connection down.
         failed: serverAsr ? mic.error === "mic_failed" : Boolean(asr.error) && asr.error !== "mic_denied",
@@ -759,9 +767,16 @@ export default function ConversationView({
         mode={listenMode}
         onMode={setListenMode}
         signAvailable={signAvailable}
-        onListen={() => setListen(true)}
-        onPause={() => setListen(false)}
+        onListen={() => {
+          setRefused(false); // asks the browser again
+          setListen(true);
+        }}
+        onPause={() => {
+          setRefused(false);
+          setListen(false);
+        }}
         onListenAnyway={() => {
+          setRefused(false);
           setListenAnyway(true);
           setListen(true);
         }}

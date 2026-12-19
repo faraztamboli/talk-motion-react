@@ -521,3 +521,72 @@ describe("connection and status (reviewer A-1, A-2, A-3)", () => {
     expect(browserAsr.props.enabled).toBe(false);
   });
 });
+
+describe("a browser refusal that arrives after the tap (REVIEW-AUD2 A2-2)", () => {
+  // The order a real browser uses: the person taps, the browser asks, and the refusal comes
+  // back afterwards. #85 then showed "Microphone: Off" with "Resume listening" and told the
+  // other phones off/user, as if the person had chosen it.
+  let restore;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    resetPreferencesForTests();
+    localStorage.clear();
+    mic.props = browserAsr.props = tts.props = avatar.props = null;
+    mic.error = browserAsr.error = null;
+  });
+  afterEach(() => restore());
+
+  /** The refusal arrives; a caption from the other phone makes the page render again. */
+  function refuse(ws, which = browserAsr) {
+    which.error = "mic_denied";
+    act(() => ws.serverSend(final("Are you ready?", "accepted")));
+  }
+
+  it("browser recognition: shown as blocked with 'Stop trying to listen', not as off by choice", () => {
+    const ws = open();
+    listen();
+    expect(browserAsr.props.enabled).toBe(true);
+    refuse(ws);
+    expect(micLine()).toBe("Microphone: Blocked by the browser");
+    expect(screen.queryByRole("button", { name: /^(Start|Resume) listening$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop trying to listen" })).toBeTruthy();
+    // Released: nothing keeps asking the browser.
+    expect(browserAsr.props.enabled).toBe(false);
+    // The other phones are told off, without "user": the person did not choose it.
+    expect(lastListening(ws)).toEqual({ state: "off" });
+  });
+
+  it("server recognition: the same", () => {
+    const ws = open({ serverAsr: true });
+    listen();
+    expect(mic.props.enabled).toBe(true);
+    refuse(ws, mic);
+    expect(micLine()).toBe("Microphone: Blocked by the browser");
+    expect(mic.props.enabled).toBe(false);
+    expect(lastListening(ws)).toEqual({ state: "off" });
+  });
+
+  it("'Stop trying to listen' turns it off by choice; tapping again asks the browser again", () => {
+    const ws = open();
+    listen();
+    refuse(ws);
+    fireEvent.click(screen.getByRole("button", { name: "Stop trying to listen" }));
+    browserAsr.error = null;
+    act(() => ws.serverSend(final("Take your time.", "accepted")));
+    expect(micLine()).toBe("Microphone: Off");
+    expect(lastListening(ws)).toEqual({ state: "off", reason: "user" });
+    listen();
+    expect(browserAsr.props.enabled).toBe(true);
+  });
+
+  it("with the flag off, R-2 is unchanged: the switch goes off and the reason stays on screen", () => {
+    const ws = open({ audioIntent: false });
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    expect(browserAsr.props.enabled).toBe(true);
+    refuse(ws);
+    expect(screen.getByRole("switch", { name: "Listen to speech" })).not.toBeChecked();
+    expect(browserAsr.props.enabled).toBe(false);
+    expect(screen.getByText(/Microphone access was blocked/)).toBeTruthy();
+    expect(sent(ws, "listening.state")).toHaveLength(0);
+  });
+});
