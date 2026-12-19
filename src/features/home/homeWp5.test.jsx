@@ -301,3 +301,16 @@ describe("signed in to the classic server only (R-4)", () => {
     expect(opened().path).toBe("/conversation");
   });
 });
+
+describe("the optional questions by keyboard (R-5)", () => {
+  it("opening them moves focus to the first question, not to the page body", () => {
+    renderHome();
+    const answer = screen.getByRole("button", { name: "Answer 3 questions" });
+    answer.focus();
+    fireEvent.click(answer);
+    expect(document.activeElement).not.toBe(document.body);
+    const firstQuestion = screen.getByRole("group", { name: /1\. What would you like to use TalkMotion for/ });
+    expect(firstQuestion.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(within(firstQuestion).getAllByRole("checkbox")[0]);
+  });
+});
