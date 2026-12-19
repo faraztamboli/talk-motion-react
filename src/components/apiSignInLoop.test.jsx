@@ -6,13 +6,14 @@
  * what to do, and the login page keeps its form for someone who came to sign in again.
  */
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
 import PrivateRoute from "./PrivateRoute";
 import LoginPage from "../features/account/LoginPage";
+import { rememberApiRefusal } from "./apiRefusal";
 
 vi.mock("../hooks/useLogin", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -160,5 +161,76 @@ describe("Conversation Mode refused the password typed again (REVIEW-R3 W-3a)", 
     renderApp({ apiStatus: "unavailable", isLoggedIn: true });
     await settle();
     expect(screen.getByText("Sign in again to use Conversation Mode")).toBeInTheDocument();
+  });
+});
+
+describe("the refusal after a reload, and a switched-off account (REVIEW-R4 W-3c, W-3d)", () => {
+  // renderAppAs: as renderApp, with the classic sign-in's session id in the store.
+  function renderAppAs({ token, state }) {
+    visits.length = 0;
+    const store = configureStore({
+      reducer: {
+        apiAuth: () => ({ status: "unavailable" }),
+        login: () => ({ checked: true, isLoggedIn: true, ssoInProgress: false, token }),
+        server: () => ({ phase: "connected", everConnected: true }),
+      },
+    });
+    return render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={[state ? { pathname: "/conversation", state } : "/conversation"]}>
+          <Visits />
+          <Routes>
+            <Route path="/conversation" element={<PrivateRoute auth="api" />}>
+              <Route path="/conversation" element={<p>Conversation Mode</p>} />
+            </Route>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/dashboard" element={<p>Home</p>} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>
+    );
+  }
+  const NO_ACCOUNT = /has no account with this username and password/;
+  const SWITCHED_OFF = /your Conversation Mode account is switched off/;
+
+  beforeEach(() => sessionStorage.clear());
+
+  it("W-3c: after a reload (no router state) the same sign-in still gets the refusal, not Sign in again", async () => {
+    rememberApiRefusal("sid-1", "no_account");
+    renderAppAs({ token: "sid-1" });
+    await settle();
+    expect(visits).toEqual(["/conversation"]);
+    expect(screen.getByText("Conversation Mode did not accept this sign-in")).toBeInTheDocument();
+    expect(screen.getByText(NO_ACCOUNT)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+  });
+
+  it("W-3c: another sign-in on this tab (a different account, or after signing out) is asked as before", async () => {
+    rememberApiRefusal("sid-1", "no_account");
+    renderAppAs({ token: "sid-2" });
+    await settle();
+    expect(screen.getByText("Sign in again to use Conversation Mode")).toBeInTheDocument();
+  });
+
+  it("W-3c: what is stored names no account and is not the sign-in itself", () => {
+    rememberApiRefusal("sid-secret-123", "no_account");
+    const raw = sessionStorage.getItem("tm_api_refused");
+    expect(raw).not.toMatch(/sid-secret-123/);
+    expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["reason", "s"]);
+  });
+
+  it("W-3d: a switched-off account (403) is not told it has no account", async () => {
+    renderAppAs({ token: "sid-1", state: { apiRefused: true, apiRefusedReason: "disabled" } });
+    await settle();
+    expect(screen.getByText("Conversation Mode did not accept this sign-in")).toBeInTheDocument();
+    expect(screen.getByText(SWITCHED_OFF)).toBeInTheDocument();
+    expect(screen.queryByText(NO_ACCOUNT)).toBeNull();
+  });
+
+  it("W-3d: remembered across a reload too", async () => {
+    rememberApiRefusal("sid-1", "disabled");
+    renderAppAs({ token: "sid-1" });
+    await settle();
+    expect(screen.getByText(SWITCHED_OFF)).toBeInTheDocument();
   });
 });
