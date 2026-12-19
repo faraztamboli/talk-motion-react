@@ -35,6 +35,7 @@ import {
 } from "../state/conversationV2Slice";
 import "../conversation.css";
 import Suggestion from "../../destinations/Suggestion";
+import useCompactLayout from "../useCompactLayout";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -145,6 +146,12 @@ export default function ConversationView({
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(startWith === "signs");
+  // Phones (W-4): upright, the interpreter notice goes after the typing box; on their side the
+  // dock (right-hand column) opens at its bottom, where the typing box is.
+  const layout = useCompactLayout();
+  const landscapeDock = useCallback((node) => {
+    if (node) node.scrollTop = node.scrollHeight;
+  }, []);
   // Phones: the display options fold away so the captions keep the screen (always open on wider screens).
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
@@ -555,6 +562,17 @@ export default function ConversationView({
     );
   }
 
+  const interpreterNotice = (
+    <InterpreterNotice
+      onAsk={() =>
+        setPrefill({
+          text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
+          nonce: Date.now(),
+        })
+      }
+    />
+  );
+
   return (
     <div
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
@@ -775,20 +793,16 @@ export default function ConversationView({
       )}
       </div>
 
-      {/* Below the captions, so on a small phone the newest caption comes first; right above the
-          typing box that "Ask for an interpreter" fills. */}
+      {/* Everything under the captions in one dock: on phones it takes at most about half the
+          screen and scrolls by itself, so the newest caption stays right above the typing box
+          (W-4). On wider screens it changes nothing (display: contents). */}
       {!isLesson && (
-        <InterpreterNotice
-          onAsk={() =>
-            setPrefill({
-              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
-              nonce: Date.now(),
-            })
-          }
-        />
-      )}
+      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
+      {/* Below the captions, so on a small phone the newest caption comes first. On an upright
+          phone it comes after the typing box and its buttons (in the page too, so the keyboard
+          order is the order on the screen). */}
+      {layout !== "portrait" && interpreterNotice}
 
-      {!isLesson && (
       <ComposeTray
         onSpeak={onSpeak}
         onReject={onReject}
@@ -824,6 +838,8 @@ export default function ConversationView({
         onPrefChange={setPref}
         settingsLink={!guest}
       />
+      {layout === "portrait" && interpreterNotice}
+      </div>
       )}
 
       <ShareCodeModal

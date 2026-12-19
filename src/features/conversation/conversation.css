@@ -44,6 +44,10 @@
 }
 
 .conv-captions {
+  /* The containing block of the screen-reader words ("said", "wrote") in each caption: without
+     it they were placed against the page and made it as tall as the whole conversation, so a
+     long conversation scrolled on into blank screen (reviewer W-4). */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -535,32 +539,67 @@
 }
 
 /* ---------- Small phones and short screens (WP4/WP5 review, small-phone captions) ----------
- * Everything used to share one fixed screen height, so on a 320 x 568 or 375 x 667 phone the
- * header, the interpreter notice and the reply suggestions left the captions 0 to 35 px.
- * Here the captions keep a guaranteed height and the page scrolls instead: scrolled to the
- * bottom, the captions and the whole typing area fit on one screen together. Suggested
- * replies sit in one row that scrolls sideways rather than stacking three or four high. */
+ * Everything used to share one fixed screen height with nothing held back for the captions, so
+ * on a 320 x 568 or 375 x 667 phone the header, the interpreter notice and the reply
+ * suggestions left the captions 0 to 35 px. Then (306b92a) the page scrolled instead, but at
+ * the typing box (scrolled to the bottom) a new caption was off screen at 320 px and in
+ * landscape (reviewer W-4).
+ * Now the conversation fills the screen and does not scroll as a page. Everything below the
+ * captions (the typing box and its buttons, suggestions, the interpreter notice, in that order
+ * on an upright phone: ComposeTray and useCompactLayout) is in one dock that takes at most 40%
+ * of the screen and scrolls by itself; the captions take the rest, never less than 7rem. So the
+ * newest caption is right above the typing box, also when an on-screen keyboard covers the
+ * bottom (CaptionStream follows window.visualViewport). With the sign camera or the avatar open
+ * the page still grows and scrolls (see above). Suggested replies sit in one row that scrolls
+ * sideways. Awaiting real-device verification: measured in desktop Chrome with phone emulation
+ * and a simulated keyboard (e2e/layout/caption-checks.mjs). */
 @media (max-width: 767px), (max-height: 500px) {
-  html .conv-root:not(.conv-guest) {
-    height: auto;
-    min-height: calc(100vh - 56px);
-    min-height: calc(100dvh - 56px);
+  html .conv-root:not(.conv-guest):not(:has(.conv-body-split)):not(:has(.conv-avatar)) {
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    min-height: 0;
+    gap: 8px;
+    padding-top: 8px;
   }
-  html .conv-root.conv-guest {
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
+  html .conv-root.conv-guest:not(:has(.conv-body-split)):not(:has(.conv-avatar)) {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    gap: 8px;
+    padding-top: 8px;
   }
-  .conv-root .conv-body,
-  .conv-root .conv-main {
-    flex: none;
-    overflow: visible;
+  /* The page around it is at least a full screen high under the 56 px top bar, so the page
+     scrolled 56 px: the conversation's own header went off the top and a blank strip showed at
+     the bottom (seen at 320 x 568 and 667 x 375). The page is now exactly the screen. */
+  html .mh-100vh:has(.conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar))) {
+    min-height: 0;
   }
-  .conv-root .conv-main .conv-captions {
-    flex: none;
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
+    flex: 1 1 auto;
     min-height: 9rem;
-    height: clamp(9rem, 42vh, 24rem);
-    height: clamp(9rem, 42dvh, 24rem);
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-main {
+    gap: 8px;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-main .conv-captions {
+    flex: 1 1 0;
+    min-height: 7rem;
+  }
+  .conv-root .conv-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 40%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .conv-root .conv-dock .conv-tray {
+    gap: 8px;
+  }
+  .conv-root .conv-dock .conv-tray-row {
+    gap: 6px;
   }
   .conv-chips {
     flex-wrap: nowrap;
@@ -576,6 +615,77 @@
   .conv-chip.ant-btn {
     max-width: 78vw;
   }
+}
+
+/* A phone on its side: captions on the left, the dock on the right, both the full height. */
+@media (max-height: 500px) and (min-width: 560px) and (orientation: landscape) {
+  html .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 0;
+  }
+  html .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) > * {
+    grid-column: 1 / -1;
+    margin-bottom: 8px;
+  }
+  html .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) > .conv-body {
+    grid-column: 1;
+    grid-row: 4;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  html .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)) > .conv-dock {
+    grid-column: 2;
+    grid-row: 4;
+    max-height: none;
+    margin-bottom: 0;
+  }
+  /* The typing box is at the bottom of the right-hand column, level with the newest caption on
+     the left, so with the on-screen keyboard open both are just above it. When the column is
+     too short for everything, the typing box stays at its bottom and the rest scrolls. */
+  .conv-root .conv-dock--landscape > :first-child {
+    margin-top: auto;
+  }
+  .conv-root .conv-dock--landscape .conv-tray--landscape > :last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+}
+
+/* New captions arrived while the person was reading further up (W-7): a button at the bottom
+   of the caption box, never a jump. */
+.conv-new-captions {
+  position: sticky;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tm-action-secondary-border, #d9d9d9);
+  border-radius: 999px;
+  background: var(--tm-action-secondary-bg, #fff);
+  color: var(--tm-action-secondary-fg, #1f1f1f);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+.conv-captions:focus {
+  outline: none;
+}
+.conv-captions:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
+
+/* The dock under the captions only groups them on phones (see above). */
+.conv-dock {
+  display: contents;
 }
 
 /* Display options in the header: always shown on wide screens; on phones they fold behind
