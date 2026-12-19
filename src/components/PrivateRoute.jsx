@@ -4,6 +4,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Button, Result, Skeleton } from "antd";
 import { useTranslation } from "react-i18next";
 import { RECONNECT_NOW_EVENT } from "../hooks/useServerConnection";
+import { recalledApiRefusal } from "./apiRefusal";
 
 const skeletonStyle = { padding: "24px", height: "90vh" };
 
@@ -104,21 +105,29 @@ export function ApiSignInNeeded({ from }) {
 
 /**
  * The person signed in again and their classic password worked, but Conversation Mode refused it
- * (W-3a): there is no Conversation Mode account with that username and password. Asking them to
- * sign in again would bring them straight back here, so this screen says what is true and offers
- * what can work: Home (their other pages still work) or another account.
+ * (W-3a): there is no Conversation Mode account with that username and password ("no_account",
+ * a 401), or that account is switched off ("disabled", a 403: W-3d). Asking them to sign in again
+ * would bring them straight back here, so this screen says what is true and offers what can work:
+ * Home (their other pages still work) or another account.
  */
-export function ApiSignInRefused({ from }) {
+export function ApiSignInRefused({ from, reason = "no_account" }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <Result
       status="info"
       title={t("auth.apiRefusedTitle", "Conversation Mode did not accept this sign-in")}
-      subTitle={t(
-        "auth.apiRefusedBody",
-        "Your password opened your TalkMotion account, but Conversation Mode has no account with this username and password. Your other TalkMotion pages still work. To use Conversation Mode, sign in with the account you use for it, or ask whoever manages your TalkMotion account to add Conversation Mode."
-      )}
+      subTitle={
+        reason === "disabled"
+          ? t(
+              "auth.apiDisabledBody",
+              "Your password opened your TalkMotion account, but your Conversation Mode account is switched off. Your other TalkMotion pages still work. Ask whoever manages your TalkMotion account to switch it back on, or sign in with a different account."
+            )
+          : t(
+              "auth.apiRefusedBody",
+              "Your password opened your TalkMotion account, but Conversation Mode has no account with this username and password. Your other TalkMotion pages still work. To use Conversation Mode, sign in with the account you use for it, or ask whoever manages your TalkMotion account to add Conversation Mode."
+            )
+      }
       extra={[
         <Button key="home" type="primary" onClick={() => navigate("/dashboard")}>
           {t("auth.goHome", "Go to Home")}
@@ -164,13 +173,20 @@ function ApiGuard() {
   const location = useLocation();
   const status = useSelector((state) => state.apiAuth.status);
   const classicSignedIn = useSelector((state) => state.login.isLoggedIn);
+  const classicSession = useSelector((state) => state.login.token);
   const from = `${location.pathname}${location.search}`;
   if (status === "authenticating") return <Skeleton active style={skeletonStyle} />;
   if (status === "authenticated") return <Outlet />;
   if (status === "failed") return <ApiUnreachable />;
   if (classicSignedIn) {
-    // Came back from signing in again, and Conversation Mode refused that sign-in (W-3a).
-    if (location.state?.apiRefused === true) return <ApiSignInRefused from={from} />;
+    // Came back from signing in again, and Conversation Mode refused that sign-in (W-3a); or
+    // did earlier in this tab with this same sign-in, before a reload (W-3c).
+    if (location.state?.apiRefused === true) {
+      const reason = location.state.apiRefusedReason === "disabled" ? "disabled" : "no_account";
+      return <ApiSignInRefused from={from} reason={reason} />;
+    }
+    const remembered = recalledApiRefusal(classicSession);
+    if (remembered) return <ApiSignInRefused from={from} reason={remembered} />;
     return <ApiSignInNeeded from={from} />;
   }
   return <Navigate to="/login" replace state={{ from }} />;

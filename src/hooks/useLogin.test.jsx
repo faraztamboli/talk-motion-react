@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setTokens } from "../api/http";
+import { recalledApiRefusal, rememberApiRefusal } from "../components/apiRefusal";
 
 const m = vi.hoisted(() => ({
   js2py: { PythonFunctions: {} },
@@ -148,5 +149,43 @@ describe("signing in again for Conversation Mode (REVIEW-R3 W-3a)", () => {
     submit();
     await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
     expect(m.navigate).toHaveBeenCalledWith("/", { replace: true });
+  });
+});
+
+describe("the refusal is kept for this tab and sign-in; 403 is a switched-off account (REVIEW-R4 W-3c, W-3d)", () => {
+  const AGAIN = { from: "/conversation", reauth: true };
+  beforeEach(() => sessionStorage.clear());
+
+  it("401: remembered for this sign-in as no account", async () => {
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: false, status: 401 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(recalledApiRefusal("sid-1")).toBe("no_account");
+    expect(recalledApiRefusal("sid-2")).toBeNull();
+  });
+
+  it("403: back to the page saying the account is switched off, and remembered so", async () => {
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: false, status: 403 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(m.navigate).toHaveBeenCalledWith("/conversation", {
+      replace: true,
+      state: { apiRefused: true, apiRefusedReason: "disabled" },
+    });
+    expect(recalledApiRefusal("sid-1")).toBe("disabled");
+  });
+
+  it("accepted, or unreachable: nothing remembered, and an earlier refusal is forgotten", async () => {
+    rememberApiRefusal("sid-1", "no_account");
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: false, status: 503 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(recalledApiRefusal("sid-1")).toBeNull();
   });
 });

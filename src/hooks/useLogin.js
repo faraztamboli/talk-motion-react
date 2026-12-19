@@ -16,6 +16,7 @@ import {
 } from "../api/remotepyLogin";
 import { readLocalOverrides, resolveFlags } from "../config/flags";
 import { useNotices } from "../components/accessibility/notices";
+import { apiRefusalReason, forgetApiRefusal, rememberApiRefusal } from "../components/apiRefusal";
 
 /** Conversation Mode is on for this API login (server flags, plus dev overrides). */
 const wantsConversation = (api) =>
@@ -79,9 +80,15 @@ function useLogin() {
         // W-3a: signing in again only to reach Conversation Mode. If Conversation Mode refused
         // the password, the page they return to says so instead of asking for it again.
         const pause = new Promise((resolve) => setTimeout(resolve, 1000));
-        Promise.all([apiAnswerRef.current, pause]).then(([answer]) =>
-          go(apiRefusedSignIn(answer) ? { apiRefused: true } : null)
-        );
+        // The answer is also kept for this tab and this sign-in, so a reload still says it (W-3c);
+        // a 403 is a switched-off account, not a missing one (W-3d).
+        Promise.all([apiAnswerRef.current, pause]).then(([answer]) => {
+          const reason = apiRefusedSignIn(answer) ? apiRefusalReason(answer) : null;
+          if (reason) rememberApiRefusal(sessionId, reason);
+          else forgetApiRefusal();
+          if (!reason) go(null);
+          else go(reason === "disabled" ? { apiRefused: true, apiRefusedReason: "disabled" } : { apiRefused: true });
+        });
       } else {
         setTimeout(() => go(null), 1000);
       }
