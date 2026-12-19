@@ -83,7 +83,7 @@ function final(text, acceptance, participant = "pat") {
     source: "speech",
     modality: "speech_browser",
     text,
-    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-3", words_kept: acceptance === "accepted" } : null,
+    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-4", words_kept: acceptance === "accepted" } : null,
   });
 }
 

@@ -1,6 +1,6 @@
 {
   "about": "Synthetic transcripts, written the way speech recognisers print sounds and speech. No recording of any person. Shared between talkmotion server/api/tests/transcript_acceptance_vectors.json and talk-motion-react src/features/audio/acceptanceVectors.json: both copies must stay identical, and both test suites run every case. 'recent' = words TalkMotion said aloud in the last 30 s. Optional 'limits' = measured limits and the scores a recogniser gave (min_confidence, confidence, max_no_speech_prob, no_speech_prob); the numbers here are made up to test the rule, they are not measured limits.",
-  "policy": "aud4-3",
+  "policy": "aud4-4",
   "cases": [
     {"group": "silence", "text": "", "outcome": "rejected", "reasons": ["no_words"]},
     {"group": "silence", "text": "   ", "outcome": "rejected", "reasons": ["no_words"]},
@@ -46,6 +46,8 @@
     {"group": "atypical_speech", "text": "fank you", "outcome": "accepted", "reasons": [], "note": "Misrecognised words are still words: shown and signed as heard, correctable."},
     {"group": "atypical_speech", "text": "Oh", "outcome": "uncertain", "reasons": ["vocal_sound_only"], "note": "KNOWN COST: a meaningful 'oh' alone is held for a tap, not lost."},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5}, "outcome": "uncertain", "reasons": ["confidence_missing"], "note": "A limit is set and the recogniser gave no confidence: withheld, never waved through."},
+    {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": true}, "outcome": "uncertain", "reasons": ["confidence_missing"], "note": "aud4-4 (R-7): true is not a score."},
+    {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": "0.9"}, "outcome": "uncertain", "reasons": ["confidence_missing"], "note": "A string is not a score."},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": null}, "outcome": "uncertain", "reasons": ["confidence_missing"]},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"max_no_speech_prob": 0.6}, "outcome": "uncertain", "reasons": ["no_speech_score_missing"]},
     {"group": "missing_values", "text": "Where is the lift?", "limits": {"min_confidence": 0.5, "confidence": 0.9}, "outcome": "accepted", "reasons": []},
@@ -56,6 +58,11 @@
     {"group": "recogniser_phrase", "text": "Please subscribe.", "outcome": "uncertain", "reasons": ["recogniser_phrase"]},
     {"group": "recogniser_phrase", "text": "Thank you.", "outcome": "accepted", "reasons": [], "note": "KNOWN LIMIT: also printed over silence, but people say it all the time; not withheld."},
     {"group": "recogniser_phrase", "text": "Thanks for waiting", "outcome": "accepted", "reasons": []},
+    {"group": "recogniser_phrase", "text": "you", "outcome": "uncertain", "reasons": ["recogniser_phrase"], "note": "aud4-4 (R-7): a lone 'you' is printed over silence by Whisper-family recognisers. Shown as unclear, never signed on its own."},
+    {"group": "recogniser_phrase", "text": "You.", "outcome": "uncertain", "reasons": ["recogniser_phrase"]},
+    {"group": "recogniser_phrase", "text": "You?", "outcome": "uncertain", "reasons": ["recogniser_phrase"]},
+    {"group": "recogniser_phrase", "text": "You too.", "outcome": "accepted", "reasons": [], "note": "Only the whole transcript 'you' is held; in a sentence it is an ordinary word."},
+    {"group": "recogniser_phrase", "text": "Are you ready?", "outcome": "accepted", "reasons": []},
     {"group": "whispered", "text": "can you hear me", "outcome": "accepted", "reasons": []},
     {"group": "other_language", "text": "¿Dónde está el baño?", "outcome": "accepted", "reasons": []},
     {"group": "other_language", "text": "سلام", "outcome": "accepted", "reasons": []},

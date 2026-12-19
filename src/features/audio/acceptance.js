@@ -19,7 +19,7 @@
  * about the audio or the text, never about who someone is or how they hear (AUDIO-INV-06).
  */
 
-export const POLICY_VERSION = "aud4-3";
+export const POLICY_VERSION = "aud4-4";
 export const ACCEPTED = "accepted";
 export const UNCERTAIN = "uncertain";
 export const REJECTED = "rejected";
@@ -56,6 +56,9 @@ const RECOGNISER_PHRASES = [
   ["captions", "by"], ["transcribed", "by"], ["amara", "org"], ["please", "subscribe"],
   ["like", "and", "subscribe"], ["see", "you", "in", "the", "next", "video"],
 ];
+// Lines that are a recogniser's output over silence only when they are the WHOLE transcript
+// (R-7, aud4-4): Whisper-family recognisers print a lone "you". In a sentence it is an ordinary word.
+const RECOGNISER_WHOLE_LINES = [["you"]];
 
 export function tokens(text) {
   return (String(text || "").toLowerCase().match(TOKEN) || [])
@@ -106,7 +109,13 @@ export function assessTranscript(
   if (labels.length) reasons.push("sound_label");
   const words = tokens(remainder);
   if (words.length && words.every((w) => VOCAL_SOUND.test(w))) reasons.push("vocal_sound_only");
-  if (words.length && RECOGNISER_PHRASES.some((phrase) => containsRun(words, phrase))) reasons.push("recogniser_phrase");
+  if (
+    words.length &&
+    (RECOGNISER_PHRASES.some((phrase) => containsRun(words, phrase)) ||
+      RECOGNISER_WHOLE_LINES.some((line) => line.length === words.length && line.every((w, i) => w === words[i])))
+  ) {
+    reasons.push("recogniser_phrase");
+  }
   if (words.length && recentSpeech.some((said) => containsRun(said, words) || (said.length >= 2 && containsRun(words, said)))) {
     reasons.push("matches_own_speech");
   }
