@@ -48,6 +48,8 @@ function speakerName(participants, pid, meId, t, device, spoken) {
  * reader corrected it to and what is signed are labelled apart. A correction is never sent to the
  * other person or saved in the conversation; to sign one, its words go to the sign service
  * (englishToGloss, which asks OpenAI for sign order), and the reader is told so before saving (R-CORR).
+ * In a private conversation (review.privateSign, PRIV-1) the avatar signs the words one by one from
+ * TalkMotion's own signs and OpenAI is never asked, so the notice says that instead.
  */
 function UncertainNote({ u, theirs, review, latest }) {
   const { t } = useTranslation();
@@ -128,12 +130,17 @@ function UncertainNote({ u, theirs, review, latest }) {
         <p className="conv-unclear__decision">
           <span className="tm-heard-tag">{t("audio.yourCorrection", "Your correction")}</span> “{decision.text}”{" "}
           <span className="conv-unclear__where">
-            {review.canSign
-              ? t(
-                  "audio.correctionSent",
-                  "Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI to put it in sign order. Not sent to the other person or saved in the conversation."
-                )
-              : t("audio.correctionKept", "Kept on this device only.")}
+            {!review.canSign
+              ? t("audio.correctionKept", "Kept on this device only.")
+              : review.privateSign
+                ? t(
+                    "audio.correctionSentPrivate",
+                    "Signed instead of the words heard, word by word from TalkMotion's own signs. Not sent to an outside AI service, to the other person, or saved in the conversation."
+                  )
+                : t(
+                    "audio.correctionSent",
+                    "Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI to put it in sign order. Not sent to the other person or saved in the conversation."
+                  )}
           </span>
         </p>
       )}
@@ -154,12 +161,17 @@ function UncertainNote({ u, theirs, review, latest }) {
             {t("audio.cancel", "Cancel")}
           </Button>
           <p className="conv-unclear__where" id={`conv-correction-note-${u.id}`}>
-            {review.canSign
-              ? t(
-                  "audio.correctionWillSend",
-                  "Save and sign sends your words to TalkMotion's sign service and OpenAI to put them in sign order. They are not sent to the other person."
-                )
-              : t("audio.correctionKept", "Kept on this device only.")}
+            {!review.canSign
+              ? t("audio.correctionKept", "Kept on this device only.")
+              : review.privateSign
+                ? t(
+                    "audio.correctionWillSendPrivate",
+                    "Save and sign: the avatar signs your words one by one from TalkMotion's own signs. They are not sent to an outside AI service or to the other person."
+                  )
+                : t(
+                    "audio.correctionWillSend",
+                    "Save and sign sends your words to TalkMotion's sign service and OpenAI to put them in sign order. They are not sent to the other person."
+                  )}
           </p>
         </form>
       )}

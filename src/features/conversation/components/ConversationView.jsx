@@ -989,7 +989,8 @@ export default function ConversationView({
       <div className="conv-main">
       {theirWords === "avatar" && !isTeacher && (
         <Suspense fallback={null}>
-          <TheirWordsInSign sentences={theirSentences} />
+          {/* PRIV-1: until the conversation's settings are known, treat it as private. */}
+          <TheirWordsInSign sentences={theirSentences} privateMode={isPrivate || !conv.info} />
         </Suspense>
       )}
       <CaptionStream
@@ -1005,6 +1006,8 @@ export default function ConversationView({
             ? {
                 enabled: true,
                 canSign: theirWords === "avatar" && !isTeacher,
+                // PRIV-1: signed without the outside model; the notice says so.
+                privateSign: isPrivate || !conv.info,
                 canReply: !isLesson,
                 decisions,
                 onSign: (u) => setDecisions((d) => ({ ...d, [u.id]: { how: "confirmed", text: u.text } })),
