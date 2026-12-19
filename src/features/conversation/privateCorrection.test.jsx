@@ -132,11 +132,11 @@ describe("corrections and Sign it in a private conversation (PRIV-1)", () => {
     const ws = await open(true);
     const { caption, note } = await correct(ws, "uh my heart", "My heart medicine");
     expect(note).not.toMatch(/OpenAI/);
-    expect(note).toMatch(/one by one from TalkMotion's own signs/);
+    expect(note).toMatch(/one word at a time in English word order \(not sign language grammar\), from TalkMotion's own signs/);
     expect(note).toMatch(/not sent to an outside AI service or to the other person/);
     expect(glossCalls()).toEqual([]);
     expect(lookups()).toEqual([["my", "heart", "medicine"]]);
-    expect(within(caption).getByText(/word by word from TalkMotion's own signs/)).toBeTruthy();
+    expect(within(caption).getByText(/one word at a time in English word order \(not sign language grammar\)/)).toBeTruthy();
     expect(within(caption).queryByText(/OpenAI/)).toBeNull();
   });
 
