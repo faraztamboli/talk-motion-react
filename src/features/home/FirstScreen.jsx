@@ -7,7 +7,15 @@ import useNavFlags from "../registry/useNavFlags";
 import { availableFeatures } from "../registry/features";
 import { featureIcon } from "../launcher/icons";
 import usePreferences from "../preferences/store";
-import { DEFAULT_SETUP, readLastSetup, startConversation, venueLocations } from "../conversation/setup";
+import {
+  DEFAULT_SETUP,
+  PERSONAL,
+  chosenLocationValue,
+  isPrivate,
+  readLastSetup,
+  startConversation,
+  venueLocations,
+} from "../conversation/setup";
 import { START_WITH } from "./onboarding";
 import "./home.css";
 
@@ -37,6 +45,21 @@ export function describeSetup(setup, startWith) {
 }
 
 /**
+ * For staff (people with venue locations): which location one tap starts the conversation for,
+ * and whether that location's private mode is on, so nobody starts one for a venue without seeing
+ * it (W-9). Uses the same rule as the start itself (chosenLocationValue). Null without locations.
+ */
+export function describeWhere(setup, locations) {
+  if (!locations?.length) return null;
+  const value = chosenLocationValue(setup.location, locations);
+  if (value === PERSONAL) return "For you, not for a location.";
+  const name = locations.find((l) => l.id === value)?.name || "your location";
+  return isPrivate(value, locations)
+    ? `For ${name}. Private mode is on: what is said stays on TalkMotion's servers and these phones, and the words are deleted shortly after the conversation ends.`
+    : `For ${name}. Private mode is off at this location.`;
+}
+
+/**
  * Home's first screen with the `destinations` flag (WP5-1, WP5-5): one primary action that starts a
  * conversation with the saved setup (TM-HOME-004), "Set up differently" next to it, then the quick
  * ways in. Without Conversation Mode only the quick ways this person can open are shown.
@@ -58,6 +81,8 @@ export default function FirstScreen() {
   const ways = QUICK_WAYS.filter((w) => open.has(w.feature));
   const setup = savedSetup(prefs);
   const startWith = prefs?.communication?.start_mode || "captions";
+  const where = apiSignedIn ? describeWhere(setup, locations) : null;
+  const startNotes = where ? "tm-first-setup tm-first-where" : "tm-first-setup";
 
   const start = async (key, mode) => {
     if (!apiSignedIn) {
@@ -89,7 +114,7 @@ export default function FirstScreen() {
             icon={<MessageOutlined aria-hidden />}
             loading={busy === "start"}
             disabled={Boolean(busy)}
-            aria-describedby="tm-first-setup"
+            aria-describedby={startNotes}
             onClick={() => start("start", startWith)}
           >
             Start a conversation
@@ -97,6 +122,11 @@ export default function FirstScreen() {
           <p id="tm-first-setup" className="tm-first__setup">
             {apiSignedIn ? describeSetup(setup, startWith) : "You will be asked to sign in first."}
           </p>
+          {where && (
+            <p id="tm-first-where" className="tm-first__where" role="note">
+              {where}
+            </p>
+          )}
           <Link to="/conversation" className="tm-first__other">
             Set up differently
           </Link>
@@ -113,6 +143,7 @@ export default function FirstScreen() {
                 style={{ "--tm-accent": way.color }}
                 disabled={Boolean(busy)}
                 aria-busy={busy === way.key || undefined}
+                aria-describedby={way.start && where ? "tm-first-where" : undefined}
                 onClick={() => {
                   if (way.start) start(way.key, way.start);
                   else navigate(availableFeatures(flags).find((f) => f.id === way.feature).route);
