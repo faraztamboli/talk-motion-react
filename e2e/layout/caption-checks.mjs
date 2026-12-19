@@ -9,11 +9,22 @@
 //   B  the notice closed and suggestions showing,
 //   H  suggestions hidden with "Hide" (they must come back with "Suggestions (3)"),
 //   D  suggestions dismissed with "Not these",
+//   NEW the page scrolled to the bottom (the person at the typing box, no keyboard) and then a
+//       new caption arrives, without any scrolling by the check (reviewer W-4),
 // for caption size A+ and A+++, a short and a long conversation, flags off and on, and the
 // interface's extra-large text (flags on). Also fails on sideways scrolling, when caption size
-// does not change the captions, or when the interface text size changes them.
-// Reported, not failed: K, the typing box focused with an on-screen keyboard modelled as the
-// bottom 260 px of the screen covered (iOS Safari does not resize the page for its keyboard).
+// does not change the captions, when the interface text size changes them, and (UP, reviewer
+// W-7) when a new caption moves a caption box the person scrolled up to read, or arrives there
+// with no visible sign of it.
+// Reported, not failed: BOT, the page at the bottom before the new caption.
+// The on-screen keyboard is modelled as iOS Safari shows it: the page is not resized, the bottom
+// 260 px (210 px on a phone on its side) are covered, and the visible area moves up just enough
+// to show the focused typing box (the page scrolls first if it can). The page is told, as a
+// real browser tells it, through window.visualViewport (height and offsetTop), with "resize" and
+// "scroll" events; the keyboard itself is not drawn.
+//   KNEW the typing box focused, keyboard open, and a new caption arrives while focus stays in
+//        the typing box (user request: incoming captions readable while typing). Fails like NEW.
+// Reported, not failed: K, the same before the new caption.
 // Desktop Chrome with phone emulation; not a real phone and no screen reader.
 // Usage: node caption-checks.mjs <webUrl> <outDir>
 import fs from "node:fs";
@@ -38,7 +49,9 @@ function findChrome() {
   return found;
 }
 
-const KB = 260;
+const KB_PORTRAIT = Number(process.env.KB_PORTRAIT || 260);
+const KB_LANDSCAPE = Number(process.env.KB_LANDSCAPE || 210);
+const WHILE_TYPING = "Please sit anywhere you like, by the window is fine.";
 const SIZES = process.env.CAPTION_SIZES ? JSON.parse(process.env.CAPTION_SIZES) : [[320, 568], [375, 667], [390, 664], [667, 375]];
 const FLAGS_OFF = { conversation_v2: true };
 const FLAGS_ON = { conversation_v2: true, preferences: true, theme_choice: true, launcher: true, destinations: true, sign_input: true };
@@ -48,6 +61,8 @@ const LONG = [
   "The appointment has moved to Thursday at half past three, so please bring your letter, your medication list and the form from the front desk with you.",
 ];
 const SUGGESTIONS = ["Thank you, that helps.", "Could you show me on the map?", "Can you write that down for me?"];
+const ARRIVING = "Your table is ready now, please follow me to the back of the room.";
+const LATER = "Here is the menu.";
 
 const env = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
 const HELLO = env("hello.ack", {
@@ -60,12 +75,14 @@ const HELLO = env("hello.ack", {
   ],
 });
 
-function measure(kb) {
+function measure([kb, pan] = [0, 0]) {
   const vh = window.innerHeight - kb;
   const vw = window.innerWidth;
   let coverTop = 0;
-  let coverBottom = vh;
-  for (const [x, y, atTop] of [[5, 2, true], [vw / 2, 2, true], [vw - 5, 2, true], [vw / 2, vh - 2, false]]) {
+  let coverBottom = kb ? Infinity : vh; // with the keyboard, the bottom bars are under it
+  const probes = [[5, 2, true], [vw / 2, 2, true], [vw - 5, 2, true]];
+  if (!kb) probes.push([vw / 2, vh - 2, false]);
+  for (const [x, y, atTop] of probes) {
     for (let n = document.elementFromPoint(x, y); n && n !== document.body; n = n.parentElement) {
       const pos = getComputedStyle(n).position;
       if (pos === "fixed" || pos === "sticky") {
@@ -88,7 +105,7 @@ function measure(kb) {
     if (/(auto|scroll|hidden|clip)/.test(s.overflowY)) { top = Math.max(top, b.top); bot = Math.min(bot, b.bottom); }
     if (/(auto|scroll|hidden|clip)/.test(s.overflowX)) { left = Math.max(left, b.left); right = Math.min(right, b.right); }
   }
-  top = Math.max(top, 0, coverTop); bot = Math.min(bot, vh, coverBottom); left = Math.max(left, 0); right = Math.min(right, vw);
+  top = Math.max(top, pan, coverTop); bot = Math.min(bot, pan + vh, coverBottom); left = Math.max(left, 0); right = Math.min(right, vw);
   const lines = (el) => {
     const r = document.createRange();
     r.selectNodeContents(el);
@@ -153,6 +170,15 @@ try {
       localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
       localStorage.setItem("tm_flags", f);
       localStorage.setItem("tm_conv_text_size", size);
+      // The simulated on-screen keyboard, reported the way browsers report a real one.
+      window.__tmKeyboard = { kb: 0, pan: 0 };
+      const vvp = window.VisualViewport && window.VisualViewport.prototype;
+      if (vvp) {
+        const height = Object.getOwnPropertyDescriptor(vvp, "height");
+        const offsetTop = Object.getOwnPropertyDescriptor(vvp, "offsetTop");
+        Object.defineProperty(vvp, "height", { configurable: true, get() { return window.__tmKeyboard.kb ? window.innerHeight - window.__tmKeyboard.kb : height.get.call(this); } });
+        Object.defineProperty(vvp, "offsetTop", { configurable: true, get() { return window.__tmKeyboard.kb ? window.__tmKeyboard.pan : offsetTop.get.call(this); } });
+      }
       class FakeRecognition extends EventTarget { start() {} stop() {} abort() {} }
       window.SpeechRecognition = FakeRecognition;
       window.webkitSpeechRecognition = FakeRecognition;
@@ -190,7 +216,7 @@ try {
     const atTop = async () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(150);
-      return page.evaluate(measure, 0);
+      return page.evaluate(measure, [0, 0]);
     };
     const states = {};
     states.A = await atTop();
@@ -199,17 +225,42 @@ try {
     await page.waitForTimeout(300);
     states.B = await atTop();
     states.chips = await page.locator(".conv-chips").count();
+    const KB = s.w > s.h ? KB_LANDSCAPE : KB_PORTRAIT;
+    // The keyboard opens on the typing box: scroll the page if it can, then move the visible
+    // area up just enough to show the box (at most the keyboard's height), as iOS Safari does.
+    const typingView = () =>
+      page.evaluate((kb) => {
+        const ta = document.querySelector(".conv-tray textarea");
+        if (!ta) return [kb, 0];
+        const want = window.innerHeight - kb - 8;
+        let r = ta.getBoundingClientRect();
+        if (r.bottom > want || r.top < 0) window.scrollBy(0, r.bottom - want);
+        r = ta.getBoundingClientRect();
+        const pan = Math.max(0, Math.min(kb, Math.round(r.bottom + 8 - (window.innerHeight - kb))));
+        window.__tmKeyboard = { kb, pan };
+        window.visualViewport?.dispatchEvent(new Event("resize"));
+        window.visualViewport?.dispatchEvent(new Event("scroll"));
+        return [kb, pan];
+      }, KB);
     await page.locator(".conv-tray textarea").focus().catch(() => {});
-    await page.evaluate((kb) => {
-      const ta = document.querySelector(".conv-tray textarea");
-      if (!ta) return;
-      const want = window.innerHeight - kb - 8;
-      const r = ta.getBoundingClientRect();
-      if (r.bottom > want || r.top < 0) window.scrollBy(0, r.bottom - want);
-    }, KB);
     await page.waitForTimeout(150);
-    states.K = await page.evaluate(measure, KB);
-    await page.evaluate(() => document.activeElement?.blur());
+    const kView = await typingView();
+    await page.waitForTimeout(150);
+    states.K = await page.evaluate(measure, kView);
+    sock?.send(env("utterance.final", { id: id++, participant_id: "pat", source: "speech", modality: "speech_browser", text: WHILE_TYPING, spoken_ts: "2026-12-18T10:00:30Z" }));
+    await page.waitForTimeout(600);
+    states.KNEWfocus = await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA");
+    states.KNEWtext = await page.evaluate(() => [...document.querySelectorAll(".conv-caption .conv-text")].at(-1)?.textContent || "");
+    const view = await typingView();
+    await page.waitForTimeout(150);
+    states.KNEW = await page.evaluate(measure, view);
+    // What the person sees: the band above the keyboard.
+    await page.screenshot({ path: path.join(OUT, `captions-${name}-KNEW.png`), clip: { x: 0, y: view[1], width: s.w, height: s.h - view[0] } });
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      window.__tmKeyboard = { kb: 0, pan: 0 };
+      window.visualViewport?.dispatchEvent(new Event("resize"));
+    });
     if (await page.locator(".conv-chips-hide").count()) {
       await page.locator(".conv-chips-hide").click();
       await page.waitForTimeout(300);
@@ -224,25 +275,59 @@ try {
     await page.waitForTimeout(300);
     states.D = await atTop();
     await page.screenshot({ path: path.join(OUT, `captions-${name}-D.png`) });
+    // W-4: at the typing box (page at the bottom, no keyboard), then a new caption arrives.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(200);
+    states.BOT = await page.evaluate(measure, [0, 0]);
+    sock?.send(env("utterance.final", { id: id++, participant_id: "pat", source: "speech", modality: "speech_browser", text: ARRIVING, spoken_ts: "2026-12-18T10:01:00Z" }));
+    await page.waitForTimeout(700);
+    states.NEW = await page.evaluate(measure, [0, 0]);
+    states.NEWtext = await page.evaluate(() => [...document.querySelectorAll(".conv-caption .conv-text")].at(-1)?.textContent || "");
+    await page.screenshot({ path: path.join(OUT, `captions-${name}-NEW.png`) });
+    // W-7: the person scrolls the caption box up to read; a new caption must not move it.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    states.UPscrollable = await page.evaluate(() => {
+      const box = document.querySelector(".conv-captions");
+      box.scrollTop = 0;
+      box.dispatchEvent(new Event("scroll"));
+      return box.scrollHeight > box.clientHeight + 24;
+    });
+    await page.waitForTimeout(250);
+    sock?.send(env("utterance.final", { id: id++, participant_id: "pat", source: "speech", modality: "speech_browser", text: LATER, spoken_ts: "2026-12-18T10:02:00Z" }));
+    await page.waitForTimeout(600);
+    states.UP = await page.evaluate(() => {
+      const box = document.querySelector(".conv-captions");
+      const cue = document.querySelector(".conv-new-captions");
+      const r = cue?.getBoundingClientRect();
+      return { scrollTop: Math.round(box.scrollTop), cue: Boolean(cue && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight), cueText: cue?.textContent || null };
+    });
+    await page.screenshot({ path: path.join(OUT, `captions-${name}-UP.png`) });
     await context.close();
 
     const problems = [];
     if (!states.chips) problems.push("no reply suggestions appeared (the check needs them)");
     if (states.H === null) problems.push("no Hide button on the suggestions");
     else if (!states.Hrestore) problems.push("hidden suggestions cannot be brought back");
-    for (const k of ["A", "B", "H", "D"]) {
+    if (states.NEWtext !== ARRIVING) problems.push(`NEW: the newest caption is "${states.NEWtext}"`);
+    if (states.KNEWtext !== WHILE_TYPING) problems.push(`KNEW: the newest caption is "${states.KNEWtext}"`);
+    if (!states.KNEWfocus) problems.push("KNEW: the typing box lost focus when the caption arrived");
+    if (states.UPscrollable && states.UP.scrollTop > 5) problems.push(`UP: a new caption moved the caption box the person scrolled up (scrollTop ${states.UP.scrollTop})`);
+    if (states.UPscrollable && !states.UP.cue) problems.push("UP: no visible sign of the new caption below");
+    for (const k of ["A", "B", "H", "D", "NEW", "KNEW"]) {
       const m = states[k];
       if (!m) continue;
       const need = Math.min(2, m.lines);
       if (m.linesVisible < need) problems.push(`${k}: newest caption ${m.linesVisible}/${m.lines} lines readable`);
-      if (m.visiblePx < 120) problems.push(`${k}: caption area ${m.visiblePx} px`);
+      // Above a keyboard the whole band is small; what counts there is the lines read.
+      if (k !== "KNEW" && m.visiblePx < 120) problems.push(`${k}: caption area ${m.visiblePx} px`);
       if (m.overflowX) problems.push(`${k}: sideways scrolling`);
     }
     const row = { name, ...s, states, problems };
     results.push(row);
     if (problems.length) failures.push(`${name}: ${problems.join("; ")}`);
     const f = (m) => (m ? `${m.linesVisible}/${m.lines} ${m.visiblePx}px` : "-");
-    console.log(`${problems.length ? "FAIL" : "ok  "} ${name.padEnd(28)} A ${f(states.A)}  B ${f(states.B)}  H ${f(states.H)}  D ${f(states.D)}  | keyboard (reported) ${f(states.K)}  | font ${states.B?.fontPx}`);
+    const up = states.UPscrollable ? `${states.UP.scrollTop > 5 ? "jumped" : "stayed"}${states.UP.cue ? "+cue" : ""}` : "n/a";
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${name.padEnd(28)} A ${f(states.A)}  B ${f(states.B)}  H ${f(states.H)}  D ${f(states.D)}  NEW ${f(states.NEW)}  KNEW ${f(states.KNEW)}  UP ${up}  | reported: BOT ${f(states.BOT)} K ${f(states.K)}  | font ${states.B?.fontPx}`);
   }
   // Caption size is its own setting: A+++ is larger than A+, and the interface text size leaves captions alone.
   const font = (pred) => results.find(pred)?.states.B?.fontPx;
