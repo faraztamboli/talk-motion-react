@@ -165,6 +165,21 @@ describe("the avatar in a private conversation (PRIV-1)", () => {
     expect(signed()).toBe(false);
   });
 
+  it("R4-1: words in the captions are not tappable (a lookup puts the word in a URL)", async () => {
+    classic.book = bookOnDevice();
+    const ws = openWithAvatar(true);
+    await theyType(ws, signed);
+    expect(screen.getByText(SENTENCE)).toBeTruthy();
+    expect(document.querySelectorAll(".conv-word")).toHaveLength(0);
+  });
+
+  it("an ordinary conversation still offers tap-a-word (control)", async () => {
+    classic.book = bookOnDevice();
+    const ws = openWithAvatar(false);
+    await theyType(ws, signed);
+    expect(document.querySelectorAll(".conv-word").length).toBeGreaterThan(0);
+  });
+
   it("R4-1: an experimental sign set (one file per word, named in the address) is not used", async () => {
     classic.book = bookOnDevice();
     localStorage.setItem("tm_avatar_sign_set", "phone");

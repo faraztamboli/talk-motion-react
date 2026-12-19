@@ -586,7 +586,10 @@ export default function ConversationView({ conversationId, getToken, guest = fal
         meId={meId}
         showPlain={showPlain}
         showGloss={Boolean(settings.gloss_track)}
-        tapWords={!guest}
+        // R4-1 (P5): looking a word up puts it in a URL, which the API's access log keeps far longer
+        // than a private conversation's 15 minutes. So no tap-to-look-up there (nor before the
+        // settings are known).
+        tapWords={!guest && !(isPrivate || !conv.info)}
         device={{
           role: conv.me?.role,
           isOwner: Boolean(conv.me?.isOwner),
