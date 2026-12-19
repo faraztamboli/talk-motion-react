@@ -1006,6 +1006,8 @@ export default function ConversationView({
             ? {
                 enabled: true,
                 canSign: theirWords === "avatar" && !isTeacher,
+                // PRIV-1: signed without the outside model; the notice says so.
+                privateSign: isPrivate || !conv.info,
                 canReply: !isLesson,
                 decisions,
                 onSign: (u) => setDecisions((d) => ({ ...d, [u.id]: { how: "confirmed", text: u.text } })),
