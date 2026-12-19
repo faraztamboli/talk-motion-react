@@ -581,7 +581,8 @@ export default function ConversationView({
         if (decision?.how === "dismissed") return null;
         if (decision) return { id: u.id, text: decision.text, how: decision.how, key: `${u.id}:${decision.how}:${decision.text}` };
         if (u.source === "speech" && !isAccepted(u, { required: true })) return null;
-        return { id: u.id, text: u.text, how: "heard" };
+        // Only speech was "heard"; typed, phrase-board and signed messages are their message (A3-1).
+        return { id: u.id, text: u.text, how: u.source === "speech" ? "heard" : "message" };
       })
       .filter(Boolean);
   }, [conv.utterances, conv.info?.mode, meId, audioIntent, decisions]);
