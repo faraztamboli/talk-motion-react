@@ -7,19 +7,30 @@ const MAX_WORDS_PER_CALL = 30;
  * The avatar's own signs, the same ones that sign videos' captions, for everyone: no model needed.
  * Looked up in the pose file the browser downloads once (see avatarPoseBook.js); if that file can't
  * be loaded, the server's getAvatarPoses answers instead. Same onItems(items, missing) as fetchPoses.
+ *
+ * localOnly (private conversations, R4-1): the words never leave the device. Only the downloaded file
+ * is used (no getAvatarPoses for signs added since, no server lookup when the file is missing): the
+ * classic server writes every reply to its log, which is kept far longer than a private
+ * conversation's 15 minutes. Without the file this throws, and nothing is signed.
  */
-export async function fetchSharedPoses(words, onItems, isCancelled = () => false, { loadBook = loadPoseBook } = {}) {
+export async function fetchSharedPoses(
+  words,
+  onItems,
+  isCancelled = () => false,
+  { loadBook = loadPoseBook, localOnly = false } = {}
+) {
   const clean = (words || []).filter((w) => typeof w === "string" && w.trim());
   if (!clean.length) return;
   const book = await loadBook();
   if (isCancelled()) return;
   if (book) {
-    await fetchNewSigns(book, clean);
+    if (!localOnly) await fetchNewSigns(book, clean);
     if (isCancelled()) return;
     const { items, missing } = movesFromBook(book, clean);
     onItems(items, missing);
     return;
   }
+  if (localOnly) throw new Error("The avatar's signs aren't on this device yet, so nothing was signed.");
   if (!hasRpc("getAvatarPoses")) throw new Error("The avatar's signs couldn't be loaded. Try again in a moment.");
   const res = await rpc("getAvatarPoses", [sessionToken(), clean]);
   if (isCancelled()) return;
