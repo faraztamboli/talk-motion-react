@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
@@ -32,6 +32,7 @@ function renderAt({
             <Route path="/subtitles" element={<p>Subtitle Designer</p>} />
           </Route>
           <Route path="/login" element={<LoginProbe />} />
+          <Route path="/conversation" element={<p>Conversation page</p>} />
         </Routes>
       </MemoryRouter>
     </Provider>
@@ -65,7 +66,10 @@ describe("PrivateRoute for classic pages", () => {
   it("explains instead of bouncing to login when only Conversation Mode is signed in", () => {
     renderAt({ apiStatus: "authenticated" });
     expect(screen.queryByText(/Login page/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /conversation/i })).toHaveAttribute("href", "/conversation");
+    // One control per action (REVIEW-R3 W-3b): a button, not a button inside a link.
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /conversation/i }));
+    expect(screen.getByText("Conversation page")).toBeInTheDocument();
   });
 
   it("sends a signed-out visitor to login and remembers the page", () => {

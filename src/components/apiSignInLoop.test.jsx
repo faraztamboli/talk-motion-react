@@ -31,7 +31,7 @@ function Visits() {
   return null;
 }
 
-function renderApp({ apiStatus, isLoggedIn, path = "/conversation" }) {
+function renderApp({ apiStatus, isLoggedIn, path = "/conversation", state }) {
   visits.length = 0;
   const store = configureStore({
     reducer: {
@@ -42,7 +42,7 @@ function renderApp({ apiStatus, isLoggedIn, path = "/conversation" }) {
   });
   return render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
         <Visits />
         <Routes>
           <Route path="/conversation" element={<PrivateRoute auth="api" />}>
@@ -64,15 +64,14 @@ describe("a Conversation Mode page without a Conversation Mode sign-in (W-3)", (
     await settle();
     expect(visits).toEqual(["/conversation"]);
     expect(screen.getByText("Sign in again to use Conversation Mode")).toBeInTheDocument();
-    const again = screen.getByRole("link", { name: "Sign in again" });
-    expect(again).toHaveAttribute("href", "/login");
-    expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("button", { name: "Sign in again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to Home" })).toBeInTheDocument();
   });
 
   it("Sign in again opens the login form, which stays although classic is signed in", async () => {
     renderApp({ apiStatus: "unavailable", isLoggedIn: true });
     await settle();
-    act(() => screen.getByRole("link", { name: "Sign in again" }).click());
+    act(() => screen.getByRole("button", { name: "Sign in again" }).click());
     await settle();
     expect(visits).toEqual(["/conversation", "/login"]);
     expect(screen.getByText("Type your password again to use Conversation Mode on this device.")).toBeInTheDocument();
@@ -104,5 +103,62 @@ describe("a Conversation Mode page without a Conversation Mode sign-in (W-3)", (
     renderApp({ apiStatus: "authenticated", isLoggedIn: true, path: "/login" });
     await settle();
     expect(visits).toEqual(["/login", "/dashboard"]);
+  });
+});
+
+/** Every element a keyboard user can Tab to, in the order the browser would use (no tabindex here). */
+const tabStops = (root) =>
+  [...root.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter(
+    (el) => el.getAttribute("tabindex") !== "-1" && !el.disabled
+  );
+
+describe("each action on these screens is one control (REVIEW-R3 W-3b)", () => {
+  const screens = [
+    ["Sign in again", { apiStatus: "unavailable", isLoggedIn: true }, ["Sign in again", "Go to Home"]],
+    ["Can't reach", { apiStatus: "failed", isLoggedIn: true }, ["Try again", "Go to Home"]],
+    ["Refused", { apiStatus: "unavailable", isLoggedIn: true, state: { apiRefused: true } }, ["Go to Home", "Use a different account"]],
+  ];
+  for (const [label, setup, actions] of screens) {
+    it(`${label}: no button inside a link, one Tab stop per action`, async () => {
+      const { container } = renderApp(setup);
+      await settle();
+      expect(container.querySelectorAll("a button, button a, a a, button button")).toHaveLength(0);
+      const stops = tabStops(container).map((el) => el.textContent.trim());
+      expect(stops).toEqual(actions);
+    });
+  }
+
+  it("Go to Home still goes Home", async () => {
+    renderApp({ apiStatus: "unavailable", isLoggedIn: true });
+    await settle();
+    act(() => screen.getByRole("button", { name: "Go to Home" }).click());
+    await settle();
+    expect(screen.getByText("Home")).toBeInTheDocument();
+  });
+});
+
+describe("Conversation Mode refused the password typed again (REVIEW-R3 W-3a)", () => {
+  it("says so, and does not ask for the password again", async () => {
+    renderApp({ apiStatus: "unavailable", isLoggedIn: true, state: { apiRefused: true } });
+    await settle();
+    expect(visits).toEqual(["/conversation"]);
+    expect(screen.getByText("Conversation Mode did not accept this sign-in")).toBeInTheDocument();
+    expect(screen.queryByText("Sign in again to use Conversation Mode")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+  });
+
+  it("Use a different account opens the login form, which stays", async () => {
+    renderApp({ apiStatus: "unavailable", isLoggedIn: true, state: { apiRefused: true } });
+    await settle();
+    act(() => screen.getByRole("button", { name: "Use a different account" }).click());
+    await settle();
+    expect(visits).toEqual(["/conversation", "/login"]);
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+  });
+
+  it("a later visit without that answer asks to sign in again as before", async () => {
+    renderApp({ apiStatus: "unavailable", isLoggedIn: true });
+    await settle();
+    expect(screen.getByText("Sign in again to use Conversation Mode")).toBeInTheDocument();
   });
 });
