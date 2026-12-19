@@ -348,6 +348,24 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     expect(within(caption).getByText("You chose to sign the words as heard.")).toBeTruthy();
   });
 
+  it("A3-1: a typed message is signed as their message, not as something heard", async () => {
+    localStorage.setItem("tm_conv_their_words", "avatar");
+    const ws = open();
+    await screen.findByText("avatar");
+    const id = nextId++;
+    act(() =>
+      ws.serverSend(
+        env("utterance.final", { id, participant_id: "pat", source: "typed", modality: "typed", text: "Room 4, please.", acceptance: null })
+      )
+    );
+    expect(avatar.props.sentences).toEqual([{ id, text: "Room 4, please.", how: "message" }]);
+    act(() => ws.serverSend(final("Where is the lift?", "accepted")));
+    expect(avatar.props.sentences.map((s) => [s.text, s.how])).toEqual([
+      ["Room 4, please.", "message"],
+      ["Where is the lift?", "heard"],
+    ]);
+  });
+
   it("fail closed: speech that arrives without an outcome is never signed or answered", async () => {
     localStorage.setItem("tm_conv_their_words", "avatar");
     const ws = open({ llm: true });

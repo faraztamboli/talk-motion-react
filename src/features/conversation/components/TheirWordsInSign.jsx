@@ -56,8 +56,9 @@ export async function sentenceMoves(
  *
  * sentences: [{ id, text }] the other person's finished sentences, oldest first.
  *   With the audio_intent flag (AUD-4) each also has `how`: "heard" (speech accepted as words),
- *   "confirmed" (marked unclear, the reader chose to sign it) or "corrected" (signed as the reader
- *   corrected it), and `key`, so a corrected sentence is signed again. The avatar then says which
+ *   "message" (typed, chosen from phrases or signed: not heard), "confirmed" (marked unclear, the
+ *   reader chose to sign it) or "corrected" (signed as the reader corrected it), and `key`, so a
+ *   corrected sentence is signed again. The avatar then says which
  *   words it is signing and where they came from (AUDIO-INV-08).
  */
 export default function TheirWordsInSign({ sentences, moves = sentenceMoves, privateMode = false }) {
@@ -139,7 +140,9 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves, pri
             ? t("audio.signingConfirmed", "Signing words marked unclear, because you chose to:")
             : nowSigning.how === "corrected"
               ? t("audio.signingCorrected", "Signing your correction:")
-              : t("audio.signingHeard", "Signing what was heard:")}{" "}
+              : nowSigning.how === "message"
+                ? t("audio.signingMessage", "Signing their message:")
+                : t("audio.signingHeard", "Signing what was heard:")}{" "}
           “{nowSigning.text}”
         </p>
       )}
@@ -164,7 +167,7 @@ TheirWordsInSign.propTypes = {
     PropTypes.shape({
       id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       text: PropTypes.string,
-      how: PropTypes.oneOf(["heard", "confirmed", "corrected"]),
+      how: PropTypes.oneOf(["heard", "message", "confirmed", "corrected"]),
       key: PropTypes.string,
     })
   ).isRequired,
