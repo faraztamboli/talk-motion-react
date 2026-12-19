@@ -135,7 +135,7 @@ function UncertainNote({ u, theirs, review, latest }) {
               : review.privateSign
                 ? t(
                     "audio.correctionSentPrivate",
-                    "Signed instead of the words heard, word by word from TalkMotion's own signs. Not sent to an outside AI service, to the other person, or saved in the conversation."
+                    "Signed instead of the words heard, one word at a time in English word order (not sign language grammar), from TalkMotion's own signs. Not sent to an outside AI service, to the other person, or saved in the conversation."
                   )
                 : t(
                     "audio.correctionSent",
@@ -166,7 +166,7 @@ function UncertainNote({ u, theirs, review, latest }) {
               : review.privateSign
                 ? t(
                     "audio.correctionWillSendPrivate",
-                    "Save and sign: the avatar signs your words one by one from TalkMotion's own signs. They are not sent to an outside AI service or to the other person."
+                    "Save and sign: the avatar signs your words one word at a time in English word order (not sign language grammar), from TalkMotion's own signs. They are not sent to an outside AI service or to the other person."
                   )
                 : t(
                     "audio.correctionWillSend",

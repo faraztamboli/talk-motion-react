@@ -34,6 +34,7 @@ export function wordsAsSaid(text) {
  * private conversation promises not to use (the API removes its own outside-AI features there for
  * the same reason). So the sentence is never sent to it: the avatar signs the words as they were
  * said, looked up in TalkMotion's own signs (the pose file, or the classic server's getAvatarPoses).
+ * There is no fallback: if that lookup fails, nothing is signed (D-28, option B, owner 2026-12-19).
  */
 export async function sentenceMoves(
   text,
@@ -130,7 +131,7 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves, pri
         <p className="conv-avatar-label" role="note">
           {t(
             "conversation.avatarPrivate",
-            "Private mode: the avatar signs the words one by one, in the order they were said. They are not sent to an outside AI service to be put in sign order."
+            "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service."
           )}
         </p>
       )}

@@ -18,7 +18,7 @@ import ConversationView from "./components/ConversationView";
 import { sentenceMoves, wordsAsSaid } from "./components/TheirWordsInSign";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 
-const classic = vi.hoisted(() => ({ calls: [] }));
+const classic = vi.hoisted(() => ({ calls: [], posesFail: false }));
 
 vi.mock("../../api/rpc", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -27,7 +27,10 @@ vi.mock("../../api/rpc", async (importOriginal) => ({
   rpc: vi.fn(async (name, args) => {
     classic.calls.push({ name, args });
     if (name === "englishToGloss") return { gloss: ["MY", "PRESCRIPTION", "HEART", "CONDITION"] };
-    if (name === "getAvatarPoses") return { items: [], missing: [] };
+    if (name === "getAvatarPoses") {
+      if (classic.posesFail) throw new Error("sign lookup unavailable");
+      return { items: [], missing: [] };
+    }
     return {};
   }),
 }));
@@ -108,6 +111,7 @@ describe("the avatar in a private conversation (PRIV-1)", () => {
   beforeEach(() => {
     restore = installFakeWebSocket();
     classic.calls = [];
+    classic.posesFail = false;
     localStorage.clear();
   });
   afterEach(() => restore());
@@ -126,20 +130,29 @@ describe("the avatar in a private conversation (PRIV-1)", () => {
     expect(lookup.args[1]).toEqual(["my", "prescription", "is", "for", "my", "heart", "condition"]);
   });
 
-  it("says how the avatar signs in private mode", async () => {
+  it("says how the avatar signs in private mode, and what that cannot do (D-28)", async () => {
     openWithAvatar(true);
-    expect(
-      await screen.findByText(
-        "Private mode: the avatar signs the words one by one, in the order they were said. They are not sent to an outside AI service to be put in sign order."
-      )
-    ).toBeTruthy();
+    const note = await screen.findByText(/^Private mode: the avatar signs one word at a time/);
+    expect(note.textContent).toBe(
+      "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service."
+    );
+    expect(note.getAttribute("role")).toBe("note");
+  });
+
+  it("never falls back to englishToGloss when TalkMotion's own sign lookup fails (D-28)", async () => {
+    classic.posesFail = true;
+    const ws = openWithAvatar(true);
+    await theyType(ws);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(classic.calls.filter((c) => c.name === "englishToGloss")).toEqual([]);
+    expect(classic.calls.some((c) => JSON.stringify(c.args).includes(SENTENCE))).toBe(false);
   });
 
   it("an ordinary conversation still puts the words in sign order (this test sees the call)", async () => {
     const ws = openWithAvatar(false);
     await theyType(ws);
     expect(classic.calls.filter((c) => c.name === "englishToGloss").map((c) => c.args[1])).toEqual([SENTENCE]);
-    expect(screen.queryByText(/the avatar signs the words one by one/)).toBeNull();
+    expect(screen.queryByText(/the avatar signs one word at a time/)).toBeNull();
   });
 });
 
@@ -150,6 +163,15 @@ describe("sentenceMoves in private mode (PRIV-1)", () => {
     const items = await sentenceMoves("Take Two Tablets!", "talkmotion", { gloss, poses, privateMode: true });
     expect(gloss).not.toHaveBeenCalled();
     expect(items.map((i) => i.label)).toEqual(["take", "two", "tablets"]);
+  });
+
+  it("does not ask the gloss service when the sign lookup fails either (D-28: no fallback)", async () => {
+    const gloss = vi.fn(async () => ["SHOULD", "NOT", "BE", "USED"]);
+    const poses = vi.fn(async () => {
+      throw new Error("sign lookup unavailable");
+    });
+    await expect(sentenceMoves("Take two tablets", "talkmotion", { gloss, poses, privateMode: true })).rejects.toThrow();
+    expect(gloss).not.toHaveBeenCalled();
   });
 
   it("wordsAsSaid keeps letters, digits, apostrophes and hyphens", () => {
