@@ -39,13 +39,15 @@ function StateEcho() {
   return <p data-testid="opened">{JSON.stringify({ path: location.pathname, state: location.state })}</p>;
 }
 
-function renderHome(flags = ON) {
+const API_SESSION = { status: "authenticated", user: { id: "u1", username: "sam", orgs: [] }, error: null };
+
+function renderHome(flags = ON, { apiAuth = API_SESSION } = {}) {
   return renderWithProviders(
     <Routes>
       <Route path="/dashboard" element={<HomePage />} />
       <Route path="*" element={<StateEcho />} />
     </Routes>,
-    { route: "/dashboard", preloadedState: { flags: flagsState(flags) } }
+    { route: "/dashboard", preloadedState: { flags: flagsState(flags), apiAuth } }
   );
 }
 
@@ -272,5 +274,30 @@ describe("with the destinations flag off", () => {
     expect(screen.getByText("getting started list")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start a conversation" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Make Home yours" })).toBeNull();
+  });
+});
+
+describe("signed in to the classic server only (R-4)", () => {
+  const NO_API = { status: "unavailable", user: null, error: null };
+
+  it("one tap does not post without an API sign-in: it opens the setup page, which asks to sign in", async () => {
+    renderHome(ON, { apiAuth: NO_API });
+    const start = screen.getByRole("button", { name: "Start a conversation" });
+    expect(start).toHaveAccessibleDescription(/sign in first/i);
+    await act(async () => {
+      fireEvent.click(start);
+    });
+    expect(api.createConversation).not.toHaveBeenCalled();
+    expect(opened().path).toBe("/conversation");
+    expect(screen.queryByText(/Missing bearer token/)).toBeNull();
+  });
+
+  it("Live captions does the same", async () => {
+    renderHome(ON, { apiAuth: NO_API });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Live captions/ }));
+    });
+    expect(api.createConversation).not.toHaveBeenCalled();
+    expect(opened().path).toBe("/conversation");
   });
 });

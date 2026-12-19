@@ -46,6 +46,9 @@ export default function FirstScreen() {
   const flags = useNavFlags();
   const [prefs] = usePreferences();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
+  // Conversations are created by the API. Without an API sign-in (classic-only session) one tap
+  // opens the setup page, which asks the person to sign in, instead of failing (R-4).
+  const apiSignedIn = useSelector((state) => state.apiAuth?.status === "authenticated");
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -57,6 +60,10 @@ export default function FirstScreen() {
   const startWith = prefs?.communication?.start_mode || "captions";
 
   const start = async (key, mode) => {
+    if (!apiSignedIn) {
+      navigate("/conversation");
+      return;
+    }
     setBusy(key);
     setError(null);
     try {
@@ -88,7 +95,7 @@ export default function FirstScreen() {
             Start a conversation
           </Button>
           <p id="tm-first-setup" className="tm-first__setup">
-            {describeSetup(setup, startWith)}
+            {apiSignedIn ? describeSetup(setup, startWith) : "You will be asked to sign in first."}
           </p>
           <Link to="/conversation" className="tm-first__other">
             Set up differently

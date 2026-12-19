@@ -63,7 +63,10 @@ function renderHome() {
     <Routes>
       <Route path="/dashboard" element={<HomePage />} />
     </Routes>,
-    { route: "/dashboard", preloadedState: { flags: flagsState(ON) } }
+    {
+      route: "/dashboard",
+      preloadedState: { flags: flagsState(ON), apiAuth: { status: "authenticated", user: { id: "b-id", username: "bilal", orgs: [] }, error: null } },
+    }
   );
 }
 
@@ -94,7 +97,9 @@ describe("a shared device (R-1)", () => {
     await apiSignIn(makeStore(), me("b-id", "bilal"));
     renderHome();
     expect(screen.queryByText("Used recently")).toBeNull();
-    expect(screen.getByRole("button", { name: "Start a conversation" })).not.toHaveAccessibleDescription(/two phones/);
+    expect(screen.getByRole("button", { name: "Start a conversation" })).toHaveAccessibleDescription(
+      "Uses this phone, shared; you read and type; starts with captions."
+    );
   });
 
   it("B signing in after A, without A signing out, does not see A's list or setup", async () => {
