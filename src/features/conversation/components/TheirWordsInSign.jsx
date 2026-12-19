@@ -15,12 +15,34 @@ import "../../translator/translator.css";
 export const MAX_WAITING = 2;
 
 /**
+ * The words as they were said, one by one, lower-cased. Worked out on this phone: nothing is sent
+ * anywhere to get them. What the avatar signs in a private conversation (PRIV-1).
+ */
+export function wordsAsSaid(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}'-]/gu, ""))
+    .filter(Boolean);
+}
+
+/**
  * Turns one sentence into avatar movements: English -> sign order (the server's englishToGloss,
  * or the words as they are), then the avatar's own signs (fingerspelling words it has no sign for).
+ *
+ * privateMode (PRIV-1): englishToGloss passes the sentence to an outside language model, which a
+ * private conversation promises not to use (the API removes its own outside-AI features there for
+ * the same reason). So the sentence is never sent to it: the avatar signs the words as they were
+ * said, looked up in TalkMotion's own signs (the pose file, or the classic server's getAvatarPoses).
  */
-export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fetchSharedPoses, traced = false } = {}) {
+export async function sentenceMoves(
+  text,
+  signSet,
+  { gloss = toGloss, poses = fetchSharedPoses, traced = false, privateMode = false } = {}
+) {
   // traced (audio_intent): the model's gloss is used only if every word in it was heard.
-  const words = traced ? traceGloss(await gloss(text), text).gloss : await gloss(text);
+  // privateMode (PRIV-1): the model is never asked; the words as said are already all heard.
+  const words = privateMode ? wordsAsSaid(text) : traced ? traceGloss(await gloss(text), text).gloss : await gloss(text);
   if (isExperimentalSet(signSet)) await prepareSignSet(signSet, words);
   const items = [];
   await poses(words, (found) => items.push(...applySignSet(found, signSet)));
@@ -38,8 +60,11 @@ export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fe
  *   corrected it), and `key`, so a corrected sentence is signed again. The avatar then says which
  *   words it is signing and where they came from (AUDIO-INV-08).
  */
-export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
+export default function TheirWordsInSign({ sentences, moves = sentenceMoves, privateMode = false }) {
   const { t } = useTranslation();
+  // Read when each sentence is signed, so a conversation found to be private stops at once.
+  const privateRef = useRef(privateMode);
+  privateRef.current = privateMode;
   const avatar = useAvatarQueue();
   const [signSet, setSignSet] = useSignSet();
   const signSetRef = useRef(signSet);
@@ -75,7 +100,8 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
       while (waitingRef.current.length && mountedRef.current) {
         const next = waitingRef.current.shift();
         try {
-          const items = await moves(next.text, signSetRef.current, next.how ? { traced: true } : undefined);
+          const opts = { ...(next.how ? { traced: true } : {}), ...(privateRef.current ? { privateMode: true } : {}) };
+          const items = await moves(next.text, signSetRef.current, Object.keys(opts).length ? opts : undefined);
           if (!mountedRef.current) break;
           setFailed(false);
           if (next.how) setNowSigning({ text: next.text, how: next.how, id: next.id });
@@ -99,6 +125,14 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves }) {
       <p className="conv-avatar-label">
         {t("conversation.avatarLabel", "Avatar signing: computer-made, may contain mistakes.")}
       </p>
+      {privateMode && (
+        <p className="conv-avatar-label" role="note">
+          {t(
+            "conversation.avatarPrivate",
+            "Private mode: the avatar signs the words one by one, in the order they were said. They are not sent to an outside AI service to be put in sign order."
+          )}
+        </p>
+      )}
       {nowSigning && (
         <p className="conv-avatar-source" data-utterance-id={nowSigning.id}>
           {nowSigning.how === "confirmed"
@@ -135,4 +169,5 @@ TheirWordsInSign.propTypes = {
     })
   ).isRequired,
   moves: PropTypes.func,
+  privateMode: PropTypes.bool,
 };

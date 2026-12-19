@@ -989,7 +989,8 @@ export default function ConversationView({
       <div className="conv-main">
       {theirWords === "avatar" && !isTeacher && (
         <Suspense fallback={null}>
-          <TheirWordsInSign sentences={theirSentences} />
+          {/* PRIV-1: until the conversation's settings are known, treat it as private. */}
+          <TheirWordsInSign sentences={theirSentences} privateMode={isPrivate || !conv.info} />
         </Suspense>
       )}
       <CaptionStream
