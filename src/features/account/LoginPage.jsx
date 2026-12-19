@@ -20,7 +20,9 @@ export default function LoginPage() {
   const { username: newUsername, notice } = location.state || {};
 
   // Already signed in (a refresh on /login, or single sign-in finished): go where they meant to.
-  if (checked && isLoggedIn && !loading) {
+  // Not when they came to sign in again for Conversation Mode (W-3): then the form stays.
+  const reauth = location.state?.reauth === true;
+  if (checked && isLoggedIn && !loading && !reauth) {
     return <Navigate to={safeReturnPath(location.state?.from) || "/dashboard"} replace />;
   }
 
@@ -40,6 +42,14 @@ export default function LoginPage() {
       }
     >
       {contextHolder}
+      {reauth && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 20 }}
+          message={t("auth.login.reauth", "Type your password again to use Conversation Mode on this device.")}
+        />
+      )}
       {notice === "created" && (
         <Alert
           type="success"
