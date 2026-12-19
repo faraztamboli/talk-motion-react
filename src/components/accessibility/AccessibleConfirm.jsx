@@ -193,6 +193,10 @@ export default function AccessibleConfirm({
       trigger="click"
       placement={placement}
       content={content}
+      // Inside the dialog or drawer it was asked in (E-1): a dialog that finishes opening moves
+      // focus back into itself unless focus is already inside it, so a question shown in a
+      // body-level layer lost focus to the dialog and Escape no longer reached it.
+      getPopupContainer={(node) => node?.closest?.(".ant-modal-wrap, .ant-drawer-content-wrapper") || document.body}
       onOpenChange={(next) => {
         if (next) container.current = triggerRef.current?.closest("[role=dialog], .ant-drawer-content") || null;
         // A click outside closes the question and leaves focus where the click put it.
