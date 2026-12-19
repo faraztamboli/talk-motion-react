@@ -8,11 +8,12 @@ const m = vi.hoisted(() => ({
   navigate: null,
   dispatch: null,
   open: null,
+  state: null,
 }));
 
 vi.mock("../remotepyjs", () => ({ default: m.js2py }));
 vi.mock("./useApiAuth", () => ({ default: () => ({ loginApi: m.loginApi }) }));
-vi.mock("react-router-dom", () => ({ useNavigate: () => m.navigate, useLocation: () => ({ state: null }) }));
+vi.mock("react-router-dom", () => ({ useNavigate: () => m.navigate, useLocation: () => ({ state: m.state }) }));
 vi.mock("react-redux", () => ({ useDispatch: () => m.dispatch }));
 vi.mock("antd", () => ({ message: { useMessage: () => [{ open: m.open }, null] } }));
 
@@ -25,9 +26,9 @@ const REFUSED = { isValidUser: false, isPasswordCorrect: false, afterLoginUrl: n
 const VALUES = { username: "alice", password: "s3cret", remember: false };
 
 /** API login stand-in: stores tokens like the real loginApi, resolves { ok, flags }. */
-function apiAnswers({ ok, lu, flags = {} }) {
+function apiAnswers({ ok, lu, flags = {}, status }) {
   return vi.fn(async () => {
-    if (!ok) return { ok: false, flags: {} };
+    if (!ok) return { ok: false, flags: {}, ...(status ? { error: { status } } : {}) };
     setTokens({ access_token: jwt({ type: "access", ...(lu ? { lu } : {}) }), refresh_token: "r" });
     return { ok: true, flags };
   });
@@ -46,6 +47,7 @@ function remotePy({ token, password }) {
 }
 
 beforeEach(() => {
+  m.state = null;
   m.navigate = vi.fn();
   m.dispatch = vi.fn();
   m.open = vi.fn();
@@ -107,5 +109,44 @@ describe("useLogin", () => {
     await waitFor(() => expect(m.open).toHaveBeenCalledWith(expect.objectContaining({ type: "error" })));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(m.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing in again for Conversation Mode (REVIEW-R3 W-3a)", () => {
+  const AGAIN = { from: "/conversation", reauth: true };
+
+  it("classic accepts, Conversation Mode refuses (401): back to the page with that answer, not a loop", async () => {
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: false, status: 401 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(m.navigate).toHaveBeenCalledWith("/conversation", { replace: true, state: { apiRefused: true } });
+  });
+
+  it("Conversation Mode accepts: back to the page, nothing more", async () => {
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: true, lu: "alice", flags: { conversation_v2: true } });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(m.navigate).toHaveBeenCalledWith("/conversation", { replace: true });
+  });
+
+  it("Conversation Mode unreachable (503) is not called a refusal", async () => {
+    m.state = AGAIN;
+    m.loginApi = apiAnswers({ ok: false, status: 503 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(m.navigate).toHaveBeenCalledWith("/conversation", { replace: true });
+  });
+
+  it("an ordinary sign-in is unchanged by a refused API", async () => {
+    m.loginApi = apiAnswers({ ok: false, status: 401 });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.navigate).toHaveBeenCalled(), { timeout: 2500 });
+    expect(m.navigate).toHaveBeenCalledWith("/", { replace: true });
   });
 });

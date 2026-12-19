@@ -1,6 +1,6 @@
 import React from "react";
 import { useSelector } from "react-redux";
-import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Button, Result, Skeleton } from "antd";
 import { useTranslation } from "react-i18next";
 import { RECONNECT_NOW_EVENT } from "../hooks/useServerConnection";
@@ -14,6 +14,7 @@ const skeletonStyle = { padding: "24px", height: "90vh" };
  */
 function ClassicAccountNeeded() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   return (
     <Result
       status="info"
@@ -23,12 +24,12 @@ function ClassicAccountNeeded() {
         "You are signed in to Conversation Mode only. Sign in with your TalkMotion username and password to use models, courses and the Subtitle Designer."
       )}
       extra={[
-        <Link key="conv" to="/conversation">
-          <Button type="primary">{t("auth.goConversation", "Back to Conversation Mode")}</Button>
-        </Link>,
-        <Link key="login" to="/login">
-          <Button>{t("auth.signInClassic", "Sign in with a TalkMotion account")}</Button>
-        </Link>,
+        <Button key="conv" type="primary" onClick={() => navigate("/conversation")}>
+          {t("auth.goConversation", "Back to Conversation Mode")}
+        </Button>,
+        <Button key="login" onClick={() => navigate("/login")}>
+          {t("auth.signInClassic", "Sign in with a TalkMotion account")}
+        </Button>,
       ]}
     />
   );
@@ -80,6 +81,7 @@ function RemotePyGuard() {
  */
 export function ApiSignInNeeded({ from }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   return (
     <Result
       status="info"
@@ -89,12 +91,41 @@ export function ApiSignInNeeded({ from }) {
         "You are signed in to TalkMotion, but Conversation Mode needs you to enter your password again on this device."
       )}
       extra={[
-        <Link key="login" to="/login" state={{ from, reauth: true }}>
-          <Button type="primary">{t("auth.signInAgain", "Sign in again")}</Button>
-        </Link>,
-        <Link key="home" to="/dashboard">
-          <Button>{t("auth.goHome", "Go to Home")}</Button>
-        </Link>,
+        <Button key="login" type="primary" onClick={() => navigate("/login", { state: { from, reauth: true } })}>
+          {t("auth.signInAgain", "Sign in again")}
+        </Button>,
+        <Button key="home" onClick={() => navigate("/dashboard")}>
+          {t("auth.goHome", "Go to Home")}
+        </Button>,
+      ]}
+    />
+  );
+}
+
+/**
+ * The person signed in again and their classic password worked, but Conversation Mode refused it
+ * (W-3a): there is no Conversation Mode account with that username and password. Asking them to
+ * sign in again would bring them straight back here, so this screen says what is true and offers
+ * what can work: Home (their other pages still work) or another account.
+ */
+export function ApiSignInRefused({ from }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return (
+    <Result
+      status="info"
+      title={t("auth.apiRefusedTitle", "Conversation Mode did not accept this sign-in")}
+      subTitle={t(
+        "auth.apiRefusedBody",
+        "Your password opened your TalkMotion account, but Conversation Mode has no account with this username and password. Your other TalkMotion pages still work. To use Conversation Mode, sign in with the account you use for it, or ask whoever manages your TalkMotion account to add Conversation Mode."
+      )}
+      extra={[
+        <Button key="home" type="primary" onClick={() => navigate("/dashboard")}>
+          {t("auth.goHome", "Go to Home")}
+        </Button>,
+        <Button key="other" onClick={() => navigate("/login", { state: { from, reauth: true } })}>
+          {t("auth.useOtherAccount", "Use a different account")}
+        </Button>,
       ]}
     />
   );
@@ -103,6 +134,7 @@ export function ApiSignInNeeded({ from }) {
 /** The API could not be reached: signing in again would not help (W-3). */
 export function ApiUnreachable() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   return (
     <Result
       status="warning"
@@ -115,9 +147,9 @@ export function ApiUnreachable() {
         <Button key="again" type="primary" onClick={() => window.location.reload()}>
           {t("server.tryAgain", "Try again")}
         </Button>,
-        <Link key="home" to="/dashboard">
-          <Button>{t("auth.goHome", "Go to Home")}</Button>
-        </Link>,
+        <Button key="home" onClick={() => navigate("/dashboard")}>
+          {t("auth.goHome", "Go to Home")}
+        </Button>,
       ]}
     />
   );
@@ -136,7 +168,11 @@ function ApiGuard() {
   if (status === "authenticating") return <Skeleton active style={skeletonStyle} />;
   if (status === "authenticated") return <Outlet />;
   if (status === "failed") return <ApiUnreachable />;
-  if (classicSignedIn) return <ApiSignInNeeded from={from} />;
+  if (classicSignedIn) {
+    // Came back from signing in again, and Conversation Mode refused that sign-in (W-3a).
+    if (location.state?.apiRefused === true) return <ApiSignInRefused from={from} />;
+    return <ApiSignInNeeded from={from} />;
+  }
   return <Navigate to="/login" replace state={{ from }} />;
 }
 
