@@ -130,6 +130,19 @@ describe("the avatar in a private conversation (PRIV-1)", () => {
     expect(lookup.args[1]).toEqual(["my", "prescription", "is", "for", "my", "heart", "condition"]);
   });
 
+  it("R4-1 P5: words in the captions are not tappable (a lookup puts the word in a URL)", async () => {
+    const ws = openWithAvatar(true);
+    await theyType(ws);
+    expect(screen.getByText(SENTENCE)).toBeTruthy();
+    expect(document.querySelectorAll(".conv-word")).toHaveLength(0);
+  });
+
+  it("an ordinary conversation still offers tap-a-word (control)", async () => {
+    const ws = openWithAvatar(false);
+    await theyType(ws);
+    expect(document.querySelectorAll(".conv-word").length).toBeGreaterThan(0);
+  });
+
   it("says how the avatar signs in private mode, and what that cannot do (D-28)", async () => {
     openWithAvatar(true);
     const note = await screen.findByText(/^Private mode: the avatar signs one word at a time/);
