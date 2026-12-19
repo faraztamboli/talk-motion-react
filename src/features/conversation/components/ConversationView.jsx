@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
-import { AudioMutedOutlined, AudioOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, ControlOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -145,6 +145,8 @@ export default function ConversationView({
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(startWith === "signs");
+  // Phones: the display options fold away so the captions keep the screen (always open on wider screens).
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [legacyTheirWords, setTheirWordsState] = useState(readTheirWords);
   const theirWords = prefsOn ? userPrefs.communication.their_words : legacyTheirWords;
   const setTheirWords = (value) => {
@@ -561,6 +563,16 @@ export default function ConversationView({
       <div className="conv-header">
         <ParticipantsBar participants={conv.participants} meId={meId} />
         <Space wrap>
+          <Button
+            className="conv-options-toggle"
+            icon={<ControlOutlined aria-hidden />}
+            aria-expanded={optionsOpen}
+            aria-controls="conv-options"
+            onClick={() => setOptionsOpen((open) => !open)}
+          >
+            {t("conversation.options", "Options")}
+          </Button>
+          <div id="conv-options" className="conv-options" data-open={optionsOpen ? "true" : "false"}>
           {!isTeacher && (
             <span className="conv-their-words">
               <span>{t("conversation.theirWords", "Their words:")}</span>
@@ -600,17 +612,16 @@ export default function ConversationView({
               <Typography.Text>{t("lesson.plain", "Plain language")}</Typography.Text>
             </Space>
           )}
+          {conv.me?.isOwner && !isLesson && (
+            <Button icon={<ShareAltOutlined />} onClick={onShare}>
+              {t("conversation.share", "Add a phone")}
+            </Button>
+          )}
+          </div>
           {conv.me?.isOwner && (
-            <>
-              {!isLesson && (
-                <Button icon={<ShareAltOutlined />} onClick={onShare}>
-                  {t("conversation.share", "Add a phone")}
-                </Button>
-              )}
-              <Button danger icon={<StopOutlined />} onClick={onEnd}>
-                {isLesson ? t("lesson.end", "End lesson") : t("conversation.end", "End")}
-              </Button>
-            </>
+            <Button danger icon={<StopOutlined />} onClick={onEnd}>
+              {isLesson ? t("lesson.end", "End lesson") : t("conversation.end", "End")}
+            </Button>
           )}
         </Space>
       </div>
@@ -624,16 +635,6 @@ export default function ConversationView({
             n: graceMinutes ?? 15,
           })}
         </div>
-      )}
-      {!isLesson && (
-        <InterpreterNotice
-          onAsk={() =>
-            setPrefill({
-              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
-              nonce: Date.now(),
-            })
-          }
-        />
       )}
       {conv.error && (
         <Alert
@@ -773,6 +774,19 @@ export default function ConversationView({
         </aside>
       )}
       </div>
+
+      {/* Below the captions, so on a small phone the newest caption comes first; right above the
+          typing box that "Ask for an interpreter" fills. */}
+      {!isLesson && (
+        <InterpreterNotice
+          onAsk={() =>
+            setPrefill({
+              text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
+              nonce: Date.now(),
+            })
+          }
+        />
+      )}
 
       {!isLesson && (
       <ComposeTray

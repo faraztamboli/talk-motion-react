@@ -533,3 +533,94 @@
 .conv-ready-to-listen .ant-btn {
   min-height: 44px;
 }
+
+/* ---------- Small phones and short screens (WP4/WP5 review, small-phone captions) ----------
+ * Everything used to share one fixed screen height, so on a 320 x 568 or 375 x 667 phone the
+ * header, the interpreter notice and the reply suggestions left the captions 0 to 35 px.
+ * Here the captions keep a guaranteed height and the page scrolls instead: scrolled to the
+ * bottom, the captions and the whole typing area fit on one screen together. Suggested
+ * replies sit in one row that scrolls sideways rather than stacking three or four high. */
+@media (max-width: 767px), (max-height: 500px) {
+  html .conv-root:not(.conv-guest) {
+    height: auto;
+    min-height: calc(100vh - 56px);
+    min-height: calc(100dvh - 56px);
+  }
+  html .conv-root.conv-guest {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  .conv-root .conv-body,
+  .conv-root .conv-main {
+    flex: none;
+    overflow: visible;
+  }
+  .conv-root .conv-main .conv-captions {
+    flex: none;
+    min-height: 9rem;
+    height: clamp(9rem, 42vh, 24rem);
+    height: clamp(9rem, 42dvh, 24rem);
+  }
+  .conv-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+  }
+  .conv-chips > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .conv-chip.ant-btn {
+    max-width: 78vw;
+  }
+}
+
+/* Display options in the header: always shown on wide screens; on phones they fold behind
+   "Options" so the latest caption keeps the screen. "End" stays in view. */
+.conv-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.conv-options-toggle.ant-btn {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 500px) {
+  .conv-options-toggle.ant-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  /* Nothing happening: the turn line takes no room (it stays in the page, so what it says
+     next is still announced). */
+  .conv-turn.is-idle {
+    min-height: 0;
+    padding: 0;
+    margin-top: -12px;
+  }
+  .conv-options[data-open="false"] {
+    display: none;
+  }
+  .conv-header .ant-btn {
+    min-height: 44px;
+  }
+  /* The interpreter notice keeps every word, with less padding and no icon. */
+  .conv-root .conv-interpreter.ant-alert {
+    padding: 8px 12px;
+  }
+  .conv-root .conv-interpreter .ant-alert-icon {
+    display: none;
+  }
+  .conv-root .conv-interpreter .ant-alert-message {
+    font-size: 1rem;
+    margin-bottom: 2px;
+  }
+  .conv-root .conv-interpreter .ant-alert-description {
+    font-size: 0.95rem;
+  }
+}
