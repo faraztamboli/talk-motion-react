@@ -1,0 +1,159 @@
+/**
+ * PRIV-1 (REVIEW-R3, P1): in a private-mode conversation with "Captions + avatar", every caption
+ * from the other person was sent to the classic englishToGloss call, which passes it to an outside
+ * language model, while the page said "what is said stays on TalkMotion's servers and these phones".
+ * The reviewer saw "My prescription is for my heart condition" leave word for word.
+ *
+ * These tests watch the classic calls the page makes. In a private conversation the avatar may look
+ * its signs up in TalkMotion's own store (getAvatarPoses) but never asks englishToGloss.
+ */
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { configureStore } from "@reduxjs/toolkit";
+import reducer from "./state/conversationV2Slice";
+import ConversationView from "./components/ConversationView";
+import { sentenceMoves, wordsAsSaid } from "./components/TheirWordsInSign";
+import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
+
+const classic = vi.hoisted(() => ({ calls: [] }));
+
+vi.mock("../../api/rpc", async (importOriginal) => ({
+  ...(await importOriginal()),
+  hasRpc: () => true,
+  sessionToken: () => "sid",
+  rpc: vi.fn(async (name, args) => {
+    classic.calls.push({ name, args });
+    if (name === "englishToGloss") return { gloss: ["MY", "PRESCRIPTION", "HEART", "CONDITION"] };
+    if (name === "getAvatarPoses") return { items: [], missing: [] };
+    return {};
+  }),
+}));
+vi.mock("../videoSubtitles/viewer/avatarPoseBook", async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadPoseBook: vi.fn(async () => null), // no pose file: the classic server's lookup answers
+}));
+vi.mock("../translator/AvatarPlayer", () => ({ default: ({ placeholder }) => <div>{placeholder}</div> }));
+vi.mock("../translator/useAvatarQueue", () => ({
+  default: () => ({ enqueue: vi.fn(), stop: vi.fn(), frame: null, sample: () => null, playing: false }),
+}));
+vi.mock("./hooks/useMicStream", () => ({
+  default: (props) => ({ supported: true, active: Boolean(props.enabled), level: 0, error: null }),
+  micStreamSupported: () => true,
+}));
+vi.mock("./hooks/useBrowserASR", () => ({
+  default: (props) => ({ supported: true, listening: Boolean(props.enabled), error: null }),
+  browserASRSupported: () => true,
+}));
+vi.mock("./hooks/useTTSPlayer", async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: () => ({ begin() {}, end() {}, speakText() {}, chunk() {}, unlock() {} }),
+}));
+vi.mock("./api", () => ({
+  listUtterances: () => Promise.resolve({ items: [] }),
+  endConversation: () => Promise.resolve(),
+  fetchTranscript: () => Promise.resolve({ cues: [], words_deleted: false }),
+  shareConversation: () => Promise.resolve({}),
+  transcriptToText: () => "",
+}));
+
+const env = (type, payload) => ({ id: "x", type, conversation_id: "c1", payload });
+const SENTENCE = "My prescription is for my heart condition";
+
+function helloAck(isPrivate) {
+  return env("hello.ack", {
+    participant_id: "me",
+    role: "partner",
+    display_name: "Pharmacist",
+    is_owner: true,
+    conversation: { settings: isPrivate ? { private: true } : {}, spoken_language: "en", words_grace_minutes: isPrivate ? 15 : null },
+    asr_provider: "browser",
+    asr_server_side: false,
+    tts_provider: "browser",
+    llm_available: !isPrivate,
+    participants: [
+      { participant_id: "me", role: "partner", display_name: "Pharmacist", online: true },
+      { participant_id: "guest", role: "primary", display_name: "Customer", online: true },
+    ],
+  });
+}
+
+function openWithAvatar(isPrivate) {
+  localStorage.setItem("tm_conv_their_words", "avatar");
+  const store = configureStore({ reducer: { conversationV2: reducer } });
+  render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <ConversationView conversationId="c1" getToken={() => "tok"} />
+      </MemoryRouter>
+    </Provider>
+  );
+  const ws = FakeWebSocket.instances[0];
+  act(() => ws.serverOpen());
+  act(() => ws.serverSend(helloAck(isPrivate)));
+  return ws;
+}
+
+async function theyType(ws) {
+  // The avatar is loaded lazily; it signs only sentences that arrive once it is shown.
+  await screen.findByText("When the other person finishes a sentence, the avatar signs it here.");
+  act(() => ws.serverSend(env("utterance.final", { id: 7, participant_id: "guest", text: SENTENCE, source: "typed" })));
+  await waitFor(() => expect(classic.calls.some((c) => c.name === "getAvatarPoses")).toBe(true));
+}
+
+describe("the avatar in a private conversation (PRIV-1)", () => {
+  let restore;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    classic.calls = [];
+    localStorage.clear();
+  });
+  afterEach(() => restore());
+
+  it("never sends their words to englishToGloss (the outside language model)", async () => {
+    const ws = openWithAvatar(true);
+    await theyType(ws);
+    expect(classic.calls.filter((c) => c.name === "englishToGloss")).toEqual([]);
+    expect(classic.calls.some((c) => JSON.stringify(c.args).includes(SENTENCE))).toBe(false);
+  });
+
+  it("signs the words as they were said, looked up in TalkMotion's own signs", async () => {
+    const ws = openWithAvatar(true);
+    await theyType(ws);
+    const lookup = classic.calls.find((c) => c.name === "getAvatarPoses");
+    expect(lookup.args[1]).toEqual(["my", "prescription", "is", "for", "my", "heart", "condition"]);
+  });
+
+  it("says how the avatar signs in private mode", async () => {
+    openWithAvatar(true);
+    expect(
+      await screen.findByText(
+        "Private mode: the avatar signs the words one by one, in the order they were said. They are not sent to an outside AI service to be put in sign order."
+      )
+    ).toBeTruthy();
+  });
+
+  it("an ordinary conversation still puts the words in sign order (this test sees the call)", async () => {
+    const ws = openWithAvatar(false);
+    await theyType(ws);
+    expect(classic.calls.filter((c) => c.name === "englishToGloss").map((c) => c.args[1])).toEqual([SENTENCE]);
+    expect(screen.queryByText(/the avatar signs the words one by one/)).toBeNull();
+  });
+});
+
+describe("sentenceMoves in private mode (PRIV-1)", () => {
+  it("does not ask the gloss service at all", async () => {
+    const gloss = vi.fn(async () => ["SHOULD", "NOT", "BE", "USED"]);
+    const poses = vi.fn(async (words, onItems) => onItems(words.map((w) => ({ label: w })), []));
+    const items = await sentenceMoves("Take Two Tablets!", "talkmotion", { gloss, poses, privateMode: true });
+    expect(gloss).not.toHaveBeenCalled();
+    expect(items.map((i) => i.label)).toEqual(["take", "two", "tablets"]);
+  });
+
+  it("wordsAsSaid keeps letters, digits, apostrophes and hyphens", () => {
+    expect(wordsAsSaid("  It's 2 o'clock — follow-up, OK?  ")).toEqual(["it's", "2", "o'clock", "follow-up", "ok"]);
+    expect(wordsAsSaid(undefined)).toEqual([]);
+  });
+});
