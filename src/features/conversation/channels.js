@@ -94,6 +94,33 @@ export function micText(mic, t = (key, fallback) => fallback) {
   return t("audio.micOff", "Off");
 }
 
+/**
+ * R-3: the microphone itself, apart from what happens to its sound. micText() says what is done
+ * with the sound; this says when the microphone is still on although nothing is recognised or
+ * sent: server recognition keeps the track open while this device speaks (#72) and while the
+ * connection is down; the browser's recogniser keeps running while the connection is down and
+ * while it is retrying. null when micText() already says it all.
+ *
+ * @param {{state: string, reason: string|null}} mic  micState() for the screen
+ * @param {{hardwareOn: boolean, recogniser: "server"|"browser"}} hw
+ *   hardwareOn: the microphone track is live (server) or the browser's recogniser is running
+ */
+export function micHardwareNote(mic, { hardwareOn, recogniser }, t = (key, fallback) => fallback, { long = false } = {}) {
+  if (mic.state === "listening") return hardwareOn ? null : t("audio.micStarting", "starting");
+  if (!hardwareOn || mic.reason === "blocked" || mic.reason === "unavailable") return null;
+  if (recogniser === "browser") {
+    return long
+      ? t(
+          "audio.micStillOnBrowserLong",
+          "The microphone is still on, and the browser's speech recognition (in some browsers, on the browser maker's servers) still hears sound, but no words are sent to the conversation."
+        )
+      : t("audio.micStillOnBrowser", "Mic still on, words not sent");
+  }
+  return long
+    ? t("audio.micStillOnServerLong", "The microphone is still on, but no sound is sent.")
+    : t("audio.micStillOnServer", "Mic still on, sound not sent");
+}
+
 /** Another device's microphone, from its listening.state message. */
 export function otherMicText(entry, t = (key, fallback) => fallback) {
   if (!entry) return null;

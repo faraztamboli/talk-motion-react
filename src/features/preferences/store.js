@@ -59,7 +59,7 @@ const fresh = () => ({
   user: undefined, // undefined: not known yet; null: no API account; string: the account's id
   preview: null, // the settings page's choices before Save, shown everywhere meanwhile
   enabled: false, // the `preferences` flag: nothing is sent to the server without it
-  status: "device", // device | saving | saved | offline | unavailable
+  status: "device", // device | saving | saved | offline | unavailable | rejected
 });
 
 let s = fresh();
@@ -250,18 +250,18 @@ function scheduleRetry() {
 }
 
 /** After a failed request. Returns false. */
-function failed(err, sent) {
+function failed(err) {
   const code = err?.status ?? 0;
   if (code === 404) {
     // The account does not have the flag: this device keeps the choices, nothing is retried.
     setStatus("unavailable");
   } else if (code === 422 || code === 413) {
-    // Values the server will never take (another app version): drop them, keep the rest.
-    if (sent && s.account) {
-      for (const path of Object.keys(sent)) delete s.account.pending[path];
-      storeAccount();
-    }
-    setStatus("saved");
+    // The server refused the document or the change: usually this page is newer than the API
+    // (a field it does not know yet, R-3). Nothing was saved, so it is never called saved. The
+    // choices stay on this device and are sent again with the next change, so a newer server
+    // takes them. Values are checked on this page before sending, so a refusal means versions
+    // differ, not a bad value. No automatic retry.
+    setStatus("rejected");
   } else if (code === 401 || code === 403) {
     // Sign-in has ended; the sign-in flow takes over and the next sign-in syncs again.
     setStatus("offline");
@@ -305,7 +305,7 @@ export async function flush() {
       return true;
     } catch (err) {
       if (s.account?.user !== user) return false;
-      return failed(err, sent);
+      return failed(err);
     }
   })();
   inFlight = flight;

@@ -45,7 +45,9 @@ function speakerName(participants, pid, meId, t, device, spoken) {
  *
  * Only the newest unclear line shows its buttons; older ones are one line with "Review", so a
  * run of coughs or "hmm"s never pushes the conversation off the screen. What was heard, what the
- * reader corrected it to and what is signed are labelled apart; corrections stay on this device.
+ * reader corrected it to and what is signed are labelled apart. A correction is never sent to the
+ * other person or saved in the conversation; to sign one, its words go to the sign service
+ * (englishToGloss, which asks OpenAI for sign order), and the reader is told so before saving (R-CORR).
  */
 function UncertainNote({ u, theirs, review, latest }) {
   const { t } = useTranslation();
@@ -127,7 +129,10 @@ function UncertainNote({ u, theirs, review, latest }) {
           <span className="tm-heard-tag">{t("audio.yourCorrection", "Your correction")}</span> “{decision.text}”{" "}
           <span className="conv-unclear__where">
             {review.canSign
-              ? t("audio.correctionSigned", "Signed instead of the words heard. Kept on this device only.")
+              ? t(
+                  "audio.correctionSent",
+                  "Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI to put it in sign order. Not sent to the other person or saved in the conversation."
+                )
               : t("audio.correctionKept", "Kept on this device only.")}
           </span>
         </p>
@@ -138,6 +143,7 @@ function UncertainNote({ u, theirs, review, latest }) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-label={t("audio.correctLabel", "What was said")}
+            aria-describedby={`conv-correction-note-${u.id}`}
             maxLength={1000}
             ref={inputRef}
           />
@@ -147,6 +153,14 @@ function UncertainNote({ u, theirs, review, latest }) {
           <Button size="small" onClick={stopEditing}>
             {t("audio.cancel", "Cancel")}
           </Button>
+          <p className="conv-unclear__where" id={`conv-correction-note-${u.id}`}>
+            {review.canSign
+              ? t(
+                  "audio.correctionWillSend",
+                  "Save and sign sends your words to TalkMotion's sign service and OpenAI to put them in sign order. They are not sent to the other person."
+                )
+              : t("audio.correctionKept", "Kept on this device only.")}
+          </p>
         </form>
       )}
       {open && !editing && (
@@ -202,18 +216,64 @@ export default function CaptionStream({
 }) {
   const { t } = useTranslation();
   const endRef = useRef(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [utterances.length, partials]);
+  const boxRef = useRef(null);
 
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
+
+  const pinnedRef = useRef(true); // following the newest caption (not scrolled up to read)
+  const hasPartialsRef = useRef(false);
+  hasPartialsRef.current = partialEntries.length > 0;
+
+  // Keep the newest caption in view by scrolling the caption box only: scrolling the page too
+  // (scrollIntoView) moved the typing box away while someone was writing. A newest caption
+  // taller than the box is shown from its first line, so it can be read from the start.
+  const showLatest = () => {
+    const box = boxRef.current;
+    if (!box) return;
+    const finals = box.querySelectorAll('[role="log"] > .conv-caption');
+    const latest = finals[finals.length - 1];
+    if (latest && !hasPartialsRef.current && latest.offsetHeight > box.clientHeight) {
+      box.scrollTop += latest.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    } else {
+      box.scrollTop = box.scrollHeight;
+    }
+  };
+
+  useEffect(() => {
+    pinnedRef.current = true;
+    showLatest();
+  }, [utterances.length, partials]); // showLatest reads refs, so these are the only triggers
+
   // With audio_intent, speech without an outcome counts as unclear (fail closed).
   const unclearOf = (u) => Boolean(review?.enabled) && u.source === "speech" && isUncertain(u, { required: true });
   const latestUnclearId = review?.enabled ? [...utterances].reverse().find(unclearOf)?.id : undefined;
 
+  // The box shrinks when suggestions, a notice or the keyboard take room after the last caption
+  // arrived; it used to stay where it was and cut the newest caption off. Follow it again,
+  // unless the person has scrolled up to read something earlier.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const onScroll = () => {
+      const finals = box.querySelectorAll('[role="log"] > .conv-caption');
+      const latest = finals[finals.length - 1];
+      const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+      const latestTopShown = latest && latest.getBoundingClientRect().top >= box.getBoundingClientRect().top - 2;
+      pinnedRef.current = atEnd || Boolean(latestTopShown);
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current) showLatest();
+    });
+    observer.observe(box);
+    box.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("scroll", onScroll);
+    };
+  }, []); // once: the observer reads the refs
+
   return (
-    <div className="conv-captions">
+    <div className="conv-captions" ref={boxRef}>
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t("conversation.captions", "Captions")}>
         {utterances.length === 0 && partialEntries.length === 0 && (
           <p className="conv-empty">

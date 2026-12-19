@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadEngine } from "./engine";
+import { cameraStarted, cameraStopped } from "./cameraActivity";
 import { hasHands, slimResults, toLegacyResults } from "./landmarkMath";
 import { HAND_CONNECTIONS, POSE_CONNECTIONS, drawConnections, drawPoints } from "../../utils/landmarkConnections";
 
@@ -128,6 +129,7 @@ export default function useLandmarker({ onFrame, draw = true, width = 960, heigh
     rafRef.current = null;
     const stream = streamRef.current;
     streamRef.current = null;
+    cameraStopped(stream);
     stream?.getTracks().forEach((t) => t.stop());
     if (videoRef.current) videoRef.current.srcObject = null;
     lastTimeRef.current = -1;
@@ -188,6 +190,7 @@ export default function useLandmarker({ onFrame, draw = true, width = 960, heigh
         return false;
       }
       streamRef.current = stream;
+      cameraStarted(stream); // R-4: "Camera on" follows the track, not the panel
       refreshDevices();
       const video = videoRef.current;
       if (video) {

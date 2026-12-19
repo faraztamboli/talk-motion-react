@@ -1,11 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Input, Popover, Select, Switch, Tooltip } from "antd";
-import { AppstoreOutlined, BulbOutlined, CloseOutlined, SettingOutlined, SoundOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, BulbOutlined, CloseOutlined, EyeInvisibleOutlined, SettingOutlined, SoundOutlined } from "@ant-design/icons";
 import { FaSignLanguage } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 const TYPING_IDLE_MS = 2000;
+
+/** "Hide suggestions" lasts for this browser tab, so a phone keeps its screen for the captions. */
+export const SUGGESTIONS_HIDDEN_KEY = "tm_conv_suggestions_hidden";
+
+function readSuggestionsHidden() {
+  try {
+    return sessionStorage.getItem(SUGGESTIONS_HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Where the Deaf or non-speaking person writes what they want said.
@@ -43,6 +54,23 @@ export default function ComposeTray({
   const typingRef = useRef(false);
   const idleTimer = useRef(null);
   const inputRef = useRef(null);
+  const [chipsHidden, setChipsHiddenState] = useState(readSuggestionsHidden);
+
+  // Hiding only folds the row away: the suggestions, the typed text and the conversation stay.
+  const setChipsHidden = (value) => {
+    setChipsHiddenState(value);
+    try {
+      if (value) sessionStorage.setItem(SUGGESTIONS_HIDDEN_KEY, "1");
+      else sessionStorage.removeItem(SUGGESTIONS_HIDDEN_KEY);
+    } catch {
+      // blocked storage: hidden for this page only
+    }
+  };
+
+  const requestSuggestions = () => {
+    setChipsHidden(false); // asking for suggestions means wanting to see them
+    onRequestSuggestions?.();
+  };
 
   const setTyping = (value) => {
     if (typingRef.current === value) return;
@@ -152,8 +180,18 @@ export default function ComposeTray({
 
   return (
     <div className="conv-tray">
-      {items.length > 0 && (
-        <div className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
+      {items.length > 0 && !chipsHidden && (
+        <div id="conv-chips" className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
+          <Button
+            className="conv-chips-hide"
+            icon={<EyeInvisibleOutlined aria-hidden />}
+            aria-expanded
+            aria-controls="conv-chips"
+            aria-label={t("conversation.hideSuggestions", "Hide suggestions")}
+            onClick={() => setChipsHidden(true)}
+          >
+            {t("conversation.hide", "Hide")}
+          </Button>
           {tapToSpeak && (
             <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
           )}
@@ -195,6 +233,11 @@ export default function ComposeTray({
         >
           {t("conversation.speak", "Speak")}
         </Button>
+        {items.length > 0 && chipsHidden && (
+          <Button size="large" className="conv-chips-show" aria-expanded={false} onClick={() => setChipsHidden(false)}>
+            {`${t("conversation.showSuggestions", "Suggestions")} (${items.length})`}
+          </Button>
+        )}
         {signAvailable && onToggleSign && (
           <Button
             size="large"
@@ -227,7 +270,7 @@ export default function ComposeTray({
                 : t("conversation.suggestHint", "Suggestions are never spoken until you press Speak")
             }
           >
-            <Button size="large" icon={<BulbOutlined />} onClick={onRequestSuggestions} disabled={disabled}>
+            <Button size="large" icon={<BulbOutlined />} onClick={requestSuggestions} disabled={disabled}>
               {t("conversation.suggest", "Suggest replies")}
             </Button>
           </Tooltip>

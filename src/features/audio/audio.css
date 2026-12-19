@@ -26,6 +26,12 @@
 .tm-unclear__edit .ant-input {
   flex: 1 1 14rem;
 }
+/* R-CORR: where signed words go, on its own line under the buttons. */
+.tm-unclear__note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--tm-text-secondary);
+}
 
 /* "Heard" and "Your correction": words labelled by where they came from (AUDIO-INV-08). */
 .tm-heard-tag {

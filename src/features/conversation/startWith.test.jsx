@@ -1,21 +1,22 @@
 /**
- * Home's one-tap start opens the conversation the way the person chose (WP5-5): listening,
- * phrases or the sign tray. Without a choice nothing starts by itself.
+ * Home's one-tap start opens the conversation the way the person chose (WP5-5): captions,
+ * phrases or the sign tray. The microphone never starts by itself (R-2, D-27): with captions the
+ * conversation opens ready, and listening starts only from the person's own tap.
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 
-const mic = vi.hoisted(() => ({ props: null }));
+const mic = vi.hoisted(() => ({ props: null, error: null }));
 vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
 vi.mock("./hooks/useMicStream", () => ({
   default: (props) => {
     mic.props = props;
-    return { supported: true, active: Boolean(props.enabled), level: 0, error: null };
+    return { supported: true, active: Boolean(props.enabled), level: 0, error: mic.error };
   },
   micStreamSupported: () => true,
 }));
@@ -68,6 +69,7 @@ describe("what a conversation opens with", () => {
     localStorage.clear();
     resetPreferencesForTests();
     mic.props = null;
+    mic.error = null;
     restore = installFakeWebSocket();
   });
   afterEach(() => {
@@ -81,10 +83,30 @@ describe("what a conversation opens with", () => {
     expect(mic.props.enabled).toBe(false);
   });
 
-  it("captions: listening from the start, and it can be turned off as usual", () => {
+  it("captions: opens ready, but the microphone starts only from the person's tap (R-2)", () => {
     open("captions");
-    expect(screen.getByRole("switch", { name: "Listen to speech" })).toBeChecked();
+    expect(mic.props.enabled).toBe(false);
+    expect(screen.getByRole("switch", { name: "Listen to speech" })).not.toBeChecked();
+    const startButton = screen.getByRole("button", { name: "Start listening" });
+    expect(document.activeElement).toBe(startButton);
+    expect(screen.getByText(/The microphone starts only when you tap/)).toBeTruthy();
+    fireEvent.click(startButton);
     expect(mic.props.enabled).toBe(true);
+    expect(screen.getByRole("switch", { name: "Listen to speech" })).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Start listening" })).toBeNull();
+  });
+
+  it("a refused microphone is not shown as listening (R-2)", () => {
+    open(null);
+    fireEvent.click(screen.getByRole("switch", { name: "Listen to speech" }));
+    expect(mic.props.enabled).toBe(true);
+    // The browser refuses; the next render sees it.
+    mic.error = "mic_denied";
+    act(() => FakeWebSocket.instances[0].serverSend(hello));
+    expect(screen.getByText(/Microphone access was blocked/)).toBeTruthy();
+    expect(mic.props.enabled).toBe(false);
+    expect(screen.getByRole("switch", { name: "Listen to speech" })).not.toBeChecked();
+    expect(screen.queryByText("Listening to speech on this device")).toBeNull();
   });
 
   it("phrases: the phrase board is open", () => {

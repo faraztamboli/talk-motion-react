@@ -3,6 +3,7 @@ import { Alert, Button, Card, Input, Radio, Select, Space, Switch, Typography } 
 import { HistoryOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
+import { useFlag } from "../../../hooks/useFlag";
 import { useTranslation } from "react-i18next";
 import { PERSONAL, chosenLocationValue, isPrivate, startConversation, venueLocations } from "../setup";
 import "../conversation.css";
@@ -13,6 +14,7 @@ export default function ConversationStart() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
+  const destinations = useFlag("destinations");
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [role, setRole] = useState("primary");
   const [mode, setMode] = useState("same_device");
@@ -30,8 +32,11 @@ export default function ConversationStart() {
     setBusy(true);
     setError(null);
     try {
-      // Also remembered as this device's last setup, for Home's one-tap start.
-      const next = await startConversation({ role, mode, plainLanguage, partnerLabel, location: locationValue }, { locations });
+      // Remembered as this device's last setup for Home's one-tap start, only with `destinations`.
+      const next = await startConversation(
+        { role, mode, plainLanguage, partnerLabel, location: locationValue },
+        { locations, remember: Boolean(destinations) }
+      );
       navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err.message);

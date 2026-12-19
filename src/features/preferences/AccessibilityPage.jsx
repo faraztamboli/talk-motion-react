@@ -161,20 +161,26 @@ function Preview({ prefs }) {
 
 Preview.propTypes = { prefs: PropTypes.object.isRequired };
 
+/** What the saved line says. "Saved" only when the server confirmed it (R-3). */
+export function statusText(status, t) {
+  if (!status.account) return t("a11y.statusDevice", "Kept on this device.");
+  if (status.state === "saving") return t("a11y.statusSaving", "Saving to your account…");
+  if (status.state === "saved")
+    return t("a11y.statusSaved", "Saved to your account. They apply on every device you sign in on.");
+  if (status.state === "offline")
+    return t("a11y.statusOffline", "Kept on this device. They will be saved to your account when the connection is back.");
+  if (status.state === "rejected")
+    return t(
+      "a11y.statusRejected",
+      "Not saved to your account: the server did not accept them. They are kept on this device."
+    );
+  return t("a11y.statusDevice", "Kept on this device.");
+}
+
 function StatusLine() {
   const { t } = useTranslation();
   const status = usePreferencesStatus();
-  let text;
-  if (!status.account) text = t("a11y.statusDevice", "Kept on this device.");
-  else if (status.state === "saving") text = t("a11y.statusSaving", "Saving to your account…");
-  else if (status.state === "saved")
-    text = t("a11y.statusSaved", "Saved to your account. They apply on every device you sign in on.");
-  else if (status.state === "offline")
-    text = t(
-      "a11y.statusOffline",
-      "Kept on this device. They will be saved to your account when the connection is back."
-    );
-  else text = t("a11y.statusDevice", "Kept on this device.");
+  const text = statusText(status, t);
   return (
     <p className="tm-a11y__status" role="status">
       {text}

@@ -87,9 +87,10 @@ export function conversationRequest({ role, mode, plainLanguage, partnerLabel = 
  * Create the conversation and say where to go: its page, with the join code for a second phone
  * and, when given, what to show first (`startWith`, one of the preferences' start modes).
  */
-export async function startConversation(setup, { locations = [], startWith = null } = {}) {
+export async function startConversation(setup, { locations = [], startWith = null, remember = false } = {}) {
   const conversation = await createConversation(conversationRequest(setup, locations));
-  saveLastSetup({ ...setup, location: chosenLocationValue(setup.location, locations) });
+  // Kept for Home's one tap, which exists only with `destinations`; with it off nothing is written (R-7).
+  if (remember) saveLastSetup({ ...setup, location: chosenLocationValue(setup.location, locations) });
   const state = {};
   if (conversation.join_code) {
     state.joinCode = conversation.join_code;

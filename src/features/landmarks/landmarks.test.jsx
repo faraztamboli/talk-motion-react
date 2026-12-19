@@ -4,6 +4,7 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { FACE_SUBSET, LEGACY_FACE_POINTS, hasHands, slimResults, toLegacyResults } from "./landmarkMath";
 import useLandmarker, { describeCameraError } from "./useLandmarker";
 import LandmarkerView from "./LandmarkerView";
+import { isCameraLive } from "./cameraActivity";
 
 vi.mock("./engine", () => ({ loadEngine: vi.fn() }));
 import { loadEngine } from "./engine";
@@ -158,6 +159,35 @@ describe("useLandmarker", () => {
     });
     expect(result.current.error.code).toBe("engine-failed");
     expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("R-4: the page knows the camera is live only while the track is", async () => {
+    loadEngine.mockResolvedValue({ landmarker: { detectForVideo: vi.fn(() => ({})) }, delegate: "CPU" });
+    const { result } = renderHook(() => useLandmarker({ draw: false }));
+    withVideo(result);
+    expect(isCameraLive()).toBe(false);
+    await act(async () => {
+      await result.current.start();
+    });
+    expect(isCameraLive()).toBe(true);
+    act(() => result.current.stop());
+    expect(isCameraLive()).toBe(false);
+  });
+
+  it("R-4: a track the browser ends by itself is not live", async () => {
+    let ended;
+    const video = { stop: vi.fn(), addEventListener: (name, fn) => name === "ended" && (ended = fn) };
+    navigator.mediaDevices.getUserMedia.mockResolvedValueOnce({ getTracks: () => [video], getVideoTracks: () => [video] });
+    loadEngine.mockResolvedValue({ landmarker: { detectForVideo: vi.fn(() => ({})) }, delegate: "CPU" });
+    const { result } = renderHook(() => useLandmarker({ draw: false }));
+    withVideo(result);
+    await act(async () => {
+      await result.current.start();
+    });
+    expect(isCameraLive()).toBe(true);
+    act(() => ended());
+    expect(isCameraLive()).toBe(false);
+    act(() => result.current.stop());
   });
 
   it("stops the camera on unmount, even mid-start", async () => {

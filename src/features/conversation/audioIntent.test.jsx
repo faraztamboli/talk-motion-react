@@ -11,6 +11,7 @@ import ConversationView, { AUTO_SUGGEST_DELAY_MS } from "./components/Conversati
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 import { LISTEN_MODE_KEY } from "./channels";
+import { cameraStarted, cameraStopped } from "../landmarks/cameraActivity";
 
 const mic = vi.hoisted(() => ({ props: null, error: null }));
 const browserAsr = vi.hoisted(() => ({ props: null, error: null }));
@@ -83,7 +84,7 @@ function final(text, acceptance, participant = "pat") {
     source: "speech",
     modality: "speech_browser",
     text,
-    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-3", words_kept: acceptance === "accepted" } : null,
+    acceptance: acceptance ? { outcome: acceptance, reasons: acceptance === "uncertain" ? ["vocal_sound_only"] : [], policy: "aud4-4", words_kept: acceptance === "accepted" } : null,
   });
 }
 
@@ -237,7 +238,7 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign/ }));
     expect(browserAsr.props.enabled).toBe(false);
     expect(micLine()).toBe("Microphone: Paused while you sign");
-    expect(more().getByText("Sign panel open")).toBeTruthy();
+    expect(more().getByText("Sign panel open, camera off")).toBeTruthy(); // R-4: the panel, not the camera
     expect(lastListening(ws)).toEqual({ state: "paused", reason: "signing" });
     // A late result from before the pause is not sent (AUDIO-INV-06).
     act(() => browserAsr.props.onFinal("mm hmm", 0.4));
@@ -279,6 +280,33 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     expect(mic.props.enabled).toBe(false);
     act(() => onFrame(new ArrayBuffer(640)));
     expect(binary()).toBe(1);
+  });
+
+  it("R-3: server recognition keeps the microphone on while this device speaks, and says so", () => {
+    const ws = open({ serverAsr: true });
+    listen();
+    act(() => ws.serverSend(env("audio.ready", { provider: "kyutai" })));
+    const binary = () => ws.sent.filter((d) => typeof d !== "string").length;
+    act(() => tts.props.onStart({ utterance_id: 9, text: "Can I pay by card?" }));
+    expect(mic.props.enabled).toBe(true); // the track stays open (#72)
+    expect(micLine()).toBe("Microphone: Paused while this device speaks · Mic still on, sound not sent");
+    act(() => mic.props.onFrame(new ArrayBuffer(640)));
+    expect(binary()).toBe(0);
+    expect(more().getByText(/The microphone is still on, but no sound is sent/)).toBeTruthy();
+  });
+
+  it("R-4: 'Camera on' is in the bar while a camera track is live, not while the panel is open", () => {
+    open({ flags: { sign_input: true } });
+    const bar = () => document.querySelector(".conv-audio-bar");
+    fireEvent.click(screen.getByRole("button", { name: /^Sign/ }));
+    expect(within(bar()).queryByText("Camera on")).toBeNull();
+    const stream = { getVideoTracks: () => [] };
+    act(() => cameraStarted(stream));
+    expect(within(bar()).getByText("Camera on")).toBeTruthy(); // More is closed
+    expect(more().getByText("On")).toBeTruthy();
+    act(() => cameraStopped(stream));
+    expect(within(bar()).queryByText("Camera on")).toBeNull();
+    expect(more().getByText("Sign panel open, camera off")).toBeTruthy();
   });
 
   it("a browser refusal is shown as blocked, with what to do", () => {
@@ -342,6 +370,10 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     fireEvent.click(within(caption).getByRole("button", { name: "Correct the words" }));
     const box = within(caption).getByRole("textbox", { name: "What was said" });
     expect(document.activeElement).toBe(box);
+    // R-CORR: before saving, the reader is told where signed words go.
+    const note = document.getElementById(box.getAttribute("aria-describedby"));
+    expect(note.textContent).toMatch(/sends your words to TalkMotion's sign service and OpenAI/);
+    expect(note.textContent).toMatch(/not sent to the other person/);
     fireEvent.change(box, { target: { value: "I need water" } });
     fireEvent.click(within(caption).getByRole("button", { name: "Save and sign" }));
     expect(avatar.props.sentences).toEqual([
@@ -350,10 +382,13 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     expect(caption.querySelector(".conv-text").textContent).toBe("uh");
     expect(within(caption).getByText("Heard")).toBeTruthy();
     expect(within(caption).getByText("Your correction")).toBeTruthy();
-    expect(within(caption).getByText(/Signed instead of the words heard. Kept on this device only./)).toBeTruthy();
+    expect(within(caption).getByText(/Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI/)).toBeTruthy();
+    expect(within(caption).queryByText(/Kept on this device only/)).toBeNull(); // R-CORR: it was not
     expect(document.activeElement).toBe(within(caption).getByRole("button", { name: "Correct the words" }));
-    // A correction is never sent anywhere.
+    // Not sent to the other person: nothing on the conversation socket carries it, and the
+    // other person's words stay as they were heard (theirWords.test.jsx: the avatar glosses it).
     expect(ws.sentJson().some((m) => JSON.stringify(m).includes("I need water"))).toBe(false);
+    expect(caption.querySelector(".conv-text").textContent).toBe("uh");
   });
 
   it("dismiss folds an unclear line away, keyboard focus follows, and Undo brings it back", () => {
@@ -445,7 +480,8 @@ describe("connection and status (reviewer A-1, A-2, A-3)", () => {
     const ws = open();
     listen();
     act(() => ws.serverClose(1006));
-    expect(micLine()).toBe("Microphone: Paused: no connection");
+    // R-3: the browser's recogniser keeps running; the bar says so, not only "paused".
+    expect(micLine()).toBe("Microphone: Paused: no connection · Mic still on, words not sent");
     act(() => browserAsr.props.onFinal("Help me please", 0.9));
     act(() => browserAsr.props.onPartial("Help"));
     mode("Signing only");
@@ -471,7 +507,7 @@ describe("connection and status (reviewer A-1, A-2, A-3)", () => {
     browserAsr.error = "network";
     open();
     listen();
-    expect(micLine()).toBe("Microphone: Not working, trying again");
+    expect(micLine()).toBe("Microphone: Not working, trying again · Mic still on, words not sent");
     expect(browserAsr.props.enabled).toBe(true); // still retrying; the screen says so
   });
 
