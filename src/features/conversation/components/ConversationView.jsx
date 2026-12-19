@@ -140,6 +140,9 @@ export default function ConversationView({
   const [listen, setListen] = useState(false);
   const [readyToListen, setReadyToListen] = useState(startWith === "captions");
   const startListeningRef = useRef(null);
+  // "Start listening" removes itself: focus goes to the switch that now says listening (W-5).
+  const listenSwitchRef = useRef(null);
+  const focusListenSwitch = useRef(false);
   // Caption size and how their words show: the preferences document with the preferences flag
   // (kept in the account, the same on every device), otherwise this device's older keys.
   const prefsOn = useFlag("preferences");
@@ -394,6 +397,12 @@ export default function ConversationView({
   useEffect(() => {
     if (readyToListen) startListeningRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (readyToListen || !focusListenSwitch.current) return;
+    focusListenSwitch.current = false;
+    listenSwitchRef.current?.focus();
+  }, [readyToListen]);
 
   // A refused microphone is not "listening": the switch goes off and the reason stays on screen
   // (R-2). Turning it on again asks the browser again.
@@ -810,6 +819,7 @@ export default function ConversationView({
             size="large"
             icon={<AudioOutlined aria-hidden />}
             onClick={() => {
+              focusListenSwitch.current = true;
               setReadyToListen(false);
               setListen(true);
             }}
@@ -826,6 +836,7 @@ export default function ConversationView({
         {serverAsr || (asr.supported && !isPrivate) ? (
           <Space align="center">
             <Switch
+              ref={listenSwitchRef}
               checked={listen}
               onChange={setListen}
               checkedChildren={<AudioOutlined />}

@@ -56,6 +56,18 @@ export default function ComposeTray({
   const idleTimer = useRef(null);
   const inputRef = useRef(null);
   const [chipsHidden, setChipsHiddenState] = useState(readSuggestionsHidden);
+  // A button that removes itself hands focus on, so the keyboard is never left on the page body
+  // (W-5): Hide -> "Suggestions (n)", "Suggestions (n)" -> Hide (first in the row, the replies
+  // next), "Not these" -> the typing box.
+  const hideRef = useRef(null);
+  const showRef = useRef(null);
+  const focusNext = useRef(null);
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    (target === "hide" ? hideRef : showRef).current?.focus();
+  });
   // Phones: the typing box starts one line high and is placed next to the captions (W-4).
   const layout = useCompactLayout();
   const compact = layout !== null;
@@ -125,6 +137,8 @@ export default function ComposeTray({
   };
 
   const dismissSuggestions = () => {
+    // Now, not on a later render: the row goes once the replies are cleared (W-5).
+    inputRef.current?.focus();
     (suggestions?.items || []).forEach((item) =>
       onReject?.({ text: item.text, draftId: suggestions?.draftId || null })
     );
@@ -187,12 +201,16 @@ export default function ComposeTray({
     !chipsHidden && (
       <div id="conv-chips" className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
         <Button
+          ref={hideRef}
           className="conv-chips-hide"
           icon={<EyeInvisibleOutlined aria-hidden />}
           aria-expanded
           aria-controls="conv-chips"
           aria-label={t("conversation.hideSuggestions", "Hide suggestions")}
-          onClick={() => setChipsHidden(true)}
+          onClick={() => {
+            focusNext.current = "show";
+            setChipsHidden(true);
+          }}
         >
           {t("conversation.hide", "Hide")}
         </Button>
@@ -240,7 +258,16 @@ export default function ComposeTray({
         {t("conversation.speak", "Speak")}
       </Button>
       {items.length > 0 && chipsHidden && (
-        <Button size="large" className="conv-chips-show" aria-expanded={false} onClick={() => setChipsHidden(false)}>
+        <Button
+          ref={showRef}
+          size="large"
+          className="conv-chips-show"
+          aria-expanded={false}
+          onClick={() => {
+            focusNext.current = "hide";
+            setChipsHidden(false);
+          }}
+        >
           {`${t("conversation.showSuggestions", "Suggestions")} (${items.length})`}
         </Button>
       )}
