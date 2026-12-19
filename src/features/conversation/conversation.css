@@ -582,6 +582,11 @@
 .conv-unclear__edit .ant-input {
   flex: 1 1 14rem;
 }
+/* R-CORR: where signed words go, on its own line under the buttons. */
+.conv-unclear__edit > .conv-unclear__where {
+  flex: 1 0 100%;
+  margin: 0;
+}
 .conv-avatar-source {
   margin: 0 0 6px;
   font-size: var(--tm-font-14);

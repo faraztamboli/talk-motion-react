@@ -45,7 +45,9 @@ function speakerName(participants, pid, meId, t, device, spoken) {
  *
  * Only the newest unclear line shows its buttons; older ones are one line with "Review", so a
  * run of coughs or "hmm"s never pushes the conversation off the screen. What was heard, what the
- * reader corrected it to and what is signed are labelled apart; corrections stay on this device.
+ * reader corrected it to and what is signed are labelled apart. A correction is never sent to the
+ * other person or saved in the conversation; to sign one, its words go to the sign service
+ * (englishToGloss, which asks OpenAI for sign order), and the reader is told so before saving (R-CORR).
  */
 function UncertainNote({ u, theirs, review, latest }) {
   const { t } = useTranslation();
@@ -127,7 +129,10 @@ function UncertainNote({ u, theirs, review, latest }) {
           <span className="tm-heard-tag">{t("audio.yourCorrection", "Your correction")}</span> “{decision.text}”{" "}
           <span className="conv-unclear__where">
             {review.canSign
-              ? t("audio.correctionSigned", "Signed instead of the words heard. Kept on this device only.")
+              ? t(
+                  "audio.correctionSent",
+                  "Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI to put it in sign order. Not sent to the other person or saved in the conversation."
+                )
               : t("audio.correctionKept", "Kept on this device only.")}
           </span>
         </p>
@@ -138,6 +143,7 @@ function UncertainNote({ u, theirs, review, latest }) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-label={t("audio.correctLabel", "What was said")}
+            aria-describedby={`conv-correction-note-${u.id}`}
             maxLength={1000}
             ref={inputRef}
           />
@@ -147,6 +153,14 @@ function UncertainNote({ u, theirs, review, latest }) {
           <Button size="small" onClick={stopEditing}>
             {t("audio.cancel", "Cancel")}
           </Button>
+          <p className="conv-unclear__where" id={`conv-correction-note-${u.id}`}>
+            {review.canSign
+              ? t(
+                  "audio.correctionWillSend",
+                  "Save and sign sends your words to TalkMotion's sign service and OpenAI to put them in sign order. They are not sent to the other person."
+                )
+              : t("audio.correctionKept", "Kept on this device only.")}
+          </p>
         </form>
       )}
       {open && !editing && (

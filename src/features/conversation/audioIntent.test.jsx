@@ -342,6 +342,10 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     fireEvent.click(within(caption).getByRole("button", { name: "Correct the words" }));
     const box = within(caption).getByRole("textbox", { name: "What was said" });
     expect(document.activeElement).toBe(box);
+    // R-CORR: before saving, the reader is told where signed words go.
+    const note = document.getElementById(box.getAttribute("aria-describedby"));
+    expect(note.textContent).toMatch(/sends your words to TalkMotion's sign service and OpenAI/);
+    expect(note.textContent).toMatch(/not sent to the other person/);
     fireEvent.change(box, { target: { value: "I need water" } });
     fireEvent.click(within(caption).getByRole("button", { name: "Save and sign" }));
     expect(avatar.props.sentences).toEqual([
@@ -350,10 +354,13 @@ describe("listening modes and unclear speech (AUD-3/AUD-4, D-27)", () => {
     expect(caption.querySelector(".conv-text").textContent).toBe("uh");
     expect(within(caption).getByText("Heard")).toBeTruthy();
     expect(within(caption).getByText("Your correction")).toBeTruthy();
-    expect(within(caption).getByText(/Signed instead of the words heard. Kept on this device only./)).toBeTruthy();
+    expect(within(caption).getByText(/Signed instead of the words heard. Sent to TalkMotion's sign service and OpenAI/)).toBeTruthy();
+    expect(within(caption).queryByText(/Kept on this device only/)).toBeNull(); // R-CORR: it was not
     expect(document.activeElement).toBe(within(caption).getByRole("button", { name: "Correct the words" }));
-    // A correction is never sent anywhere.
+    // Not sent to the other person: nothing on the conversation socket carries it, and the
+    // other person's words stay as they were heard (theirWords.test.jsx: the avatar glosses it).
     expect(ws.sentJson().some((m) => JSON.stringify(m).includes("I need water"))).toBe(false);
+    expect(caption.querySelector(".conv-text").textContent).toBe("uh");
   });
 
   it("dismiss folds an unclear line away, keyboard focus follows, and Undo brings it back", () => {

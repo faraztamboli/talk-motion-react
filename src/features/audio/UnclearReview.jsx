@@ -41,13 +41,26 @@ export default function UnclearReview({ text, reasons, onSign, onDiscard }) {
       </p>
       {editing ? (
         <form className="tm-unclear__edit" onSubmit={save}>
-          <Input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={t("audio.correctLabel", "What was said")} maxLength={1000} />
+          <Input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-label={t("audio.correctLabel", "What was said")}
+            aria-describedby="tm-unclear-note"
+            maxLength={1000}
+          />
           <Button htmlType="submit" type="primary" size="small">
             {t("audio.saveAndSign", "Save and sign")}
           </Button>
           <Button size="small" onClick={() => setEditing(false)}>
             {t("audio.cancel", "Cancel")}
           </Button>
+          <p className="tm-unclear__note" id="tm-unclear-note">
+            {t(
+              "audio.translatorCorrectionWillSend",
+              "Save and sign sends your words to TalkMotion's sign service and OpenAI to put them in sign order."
+            )}
+          </p>
         </form>
       ) : (
         <Space wrap size="small">

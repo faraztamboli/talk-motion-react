@@ -14,7 +14,13 @@ vi.mock("../translator/avatar/signSets", () => ({
   prepareSignSet: vi.fn(),
 }));
 vi.mock("../videoSubtitles/viewer/avatarPoseBook", () => ({ loadPoseBook: vi.fn(async () => null) }));
-vi.mock("../translator/SpeechToSignPanel", () => ({ toGloss: async (text) => text.toLowerCase().split(/\s+/) }));
+const glossed = vi.hoisted(() => []);
+vi.mock("../translator/SpeechToSignPanel", () => ({
+  toGloss: async (text) => {
+    glossed.push(text);
+    return text.toLowerCase().split(/\s+/);
+  },
+}));
 vi.mock("../translator/avatarPoses", () => ({ fetchSharedPoses: vi.fn() }));
 
 import TheirWordsInSign, { MAX_WAITING, sentenceMoves } from "./components/TheirWordsInSign";
@@ -72,6 +78,12 @@ describe("sentenceMoves with audio_intent (AUDIO-INV-08)", () => {
     const items = await sentenceMoves("I need water", "talkmotion", { gloss: async () => ["ME", "ALLERGIC", "PENICILLIN"], poses, traced: true });
     expect(items.map((i) => i.label)).toEqual(["i", "need", "water"]);
   });
+  it("R-CORR: a corrected sentence is what goes to the sign service (englishToGloss)", async () => {
+    glossed.length = 0;
+    await sentenceMoves("I need water", "talkmotion", { poses, traced: true });
+    expect(glossed).toEqual(["I need water"]);
+  });
+
   it("without the flag, the gloss is used as before", async () => {
     const items = await sentenceMoves("I need water", "talkmotion", { gloss: async () => ["ME", "ALLERGIC"], poses });
     expect(items.map((i) => i.label)).toEqual(["ME", "ALLERGIC"]);
