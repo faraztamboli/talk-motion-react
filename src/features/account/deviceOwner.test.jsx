@@ -17,6 +17,8 @@ import { handleLogout } from "../../data/userMenuList";
 import useApiAuth from "../../hooks/useApiAuth";
 import HomePage from "../home/HomePage";
 import ConversationStart from "../conversation/pages/ConversationStart";
+import { clearTokens, setTokens } from "../../api/http";
+import { OWNER_KEY, claimDevice } from "./deviceOwner";
 
 const m = vi.hoisted(() => ({ me: null, create: vi.fn() }));
 vi.mock("../../api/auth", () => ({
@@ -171,11 +173,112 @@ describe("claimDevice", () => {
     expect(readRecent()).toEqual([]);
   });
 
+  it("takes an API account id given as a number", () => {
+    claimDevice("api", 7);
+    aUsesTheDevice();
+    claimDevice("api", 7);
+    expect(readRecent().length).toBe(3);
+  });
+
   it("ignores a missing id", async () => {
     const { claimDevice } = await import("./deviceOwner");
     aUsesTheDevice();
     claimDevice("classic", undefined);
     claimDevice("other", "x");
     expect(readRecent().length).toBe(3);
+  });
+});
+
+/** An API access token as the API makes it: `sub` the account id, `lu` the linked classic user. */
+const b64url = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const apiToken = (payload) => `${b64url({ alg: "HS256" })}.${b64url({ type: "access", ...payload })}.sig`;
+const signedInToApi = (payload) => setTokens({ access_token: apiToken(payload), refresh_token: "r" });
+
+/** After a reload the two sign-ins are checked in either order (W-1). */
+function reload(order) {
+  for (const step of order) step();
+}
+
+describe("each person keeps their own list and setup across reloads (W-1)", () => {
+  afterEach(() => clearTokens());
+
+  it("signed in both ways (API account linked to the classic user): kept, whichever is checked first", () => {
+    signedInToApi({ sub: "a-id", lu: "anna" });
+    // The login page: the API sign-in, then RemotePy with the API token.
+    claimDevice("api", "a-id");
+    claimDevice("classic", "anna", undefined, { linked: true });
+    aUsesTheDevice();
+    const api = () => claimDevice("api", "a-id");
+    const classic = () => claimDevice("classic", "anna");
+    reload([classic, api]);
+    reload([api, classic]);
+    reload([classic, api]);
+    expect(readRecent().length).toBe(3);
+    expect(readLastSetup()).toMatchObject({ mode: "two_device" });
+    expect(JSON.parse(localStorage.getItem(OWNER_KEY))).toEqual({ api: "a-id", classic: "anna" });
+  });
+
+  it("signed in both ways when only the API sign-in was recorded (the reviewer's case): kept", () => {
+    signedInToApi({ sub: "a-id", lu: "Anna" });
+    claimDevice("api", "a-id");
+    aUsesTheDevice();
+    // Reload: the stored classic session (RemotePy gives the name as stored) is checked first.
+    reload([() => claimDevice("classic", "anna"), () => claimDevice("api", "a-id")]);
+    reload([() => claimDevice("api", "a-id"), () => claimDevice("classic", "anna")]);
+    expect(readRecent().length).toBe(3);
+    expect(readLastSetup()).not.toBeNull();
+  });
+
+  it("classic only: kept across reloads", () => {
+    claimDevice("classic", "carol");
+    aUsesTheDevice();
+    reload([() => claimDevice("classic", "carol")]);
+    reload([() => claimDevice("classic", "Carol")]);
+    expect(readRecent().length).toBe(3);
+  });
+
+  it("API only (no classic user): kept across reloads", () => {
+    signedInToApi({ sub: "d-id" });
+    claimDevice("api", "d-id");
+    aUsesTheDevice();
+    reload([() => claimDevice("api", "d-id")]);
+    reload([() => claimDevice("api", "d-id")]);
+    expect(readRecent().length).toBe(3);
+  });
+
+  it("switching accounts without signing out: B never sees A's, and B's own is then kept", () => {
+    signedInToApi({ sub: "a-id", lu: "anna" });
+    claimDevice("api", "a-id");
+    claimDevice("classic", "anna", undefined, { linked: true });
+    aUsesTheDevice();
+    // B signs in on the login page; A never signed out.
+    signedInToApi({ sub: "b-id", lu: "bilal" });
+    claimDevice("api", "b-id");
+    expect(readRecent()).toEqual([]);
+    expect(readLastSetup()).toBeNull();
+    claimDevice("classic", "bilal", undefined, { linked: true });
+    recordVisit("/learn");
+    reload([() => claimDevice("classic", "bilal"), () => claimDevice("api", "b-id")]);
+    expect(readRecent().length).toBe(1);
+  });
+
+  it("an API session of one person and a classic session of another: removed, never shown", () => {
+    signedInToApi({ sub: "a-id", lu: "anna" });
+    claimDevice("api", "a-id");
+    aUsesTheDevice();
+    claimDevice("classic", "bilal"); // someone else's classic session on the same device
+    expect(readRecent()).toEqual([]);
+    aUsesTheDevice();
+    claimDevice("api", "a-id");
+    expect(readRecent()).toEqual([]);
+  });
+
+  it("another API account clears it, even with a linked token for the first one stored", () => {
+    signedInToApi({ sub: "a-id", lu: "anna" });
+    claimDevice("classic", "anna");
+    aUsesTheDevice();
+    // The link is only read for the account the token belongs to.
+    claimDevice("api", "z-id");
+    expect(readRecent()).toEqual([]);
   });
 });

@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setTokens } from "../api/http";
+import { clearTokens, setTokens } from "../api/http";
+import { OWNER_KEY } from "../features/account/deviceOwner";
+import { readRecent, recordVisit } from "../features/home/recent";
 
 const m = vi.hoisted(() => ({
   js2py: { PythonFunctions: {} },
@@ -107,5 +109,59 @@ describe("useLogin", () => {
     await waitFor(() => expect(m.open).toHaveBeenCalledWith(expect.objectContaining({ type: "error" })));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(m.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a classic sign-in on the login page claims the device (W-2)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearTokens();
+  });
+
+  /** The previous person, Zed, signed in with classic only and opened two pages. */
+  function zedWasHere() {
+    localStorage.setItem(OWNER_KEY, JSON.stringify({ classic: "zed" }));
+    recordVisit("/learn");
+    recordVisit("/video-subtitles/library");
+    expect(readRecent().length).toBe(2);
+  }
+
+  it("with the password (API down): Zed's list is gone before Home opens", async () => {
+    zedWasHere();
+    m.loginApi = apiAnswers({ ok: false });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.dispatch).toHaveBeenCalled(), { timeout: 2500 });
+    expect(readRecent()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(OWNER_KEY))).toEqual({ classic: "alice" });
+  });
+
+  it("with the API token: Zed's list is gone, and Alice is one person across both sign-ins", async () => {
+    zedWasHere();
+    m.loginApi = apiAnswers({ ok: true, lu: "alice" });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.dispatch).toHaveBeenCalled(), { timeout: 2500 });
+    expect(readRecent()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(OWNER_KEY))).toMatchObject({ classic: "alice" });
+  });
+
+  it("the same person signing in again keeps their list", async () => {
+    localStorage.setItem(OWNER_KEY, JSON.stringify({ classic: "alice" }));
+    recordVisit("/learn");
+    m.loginApi = apiAnswers({ ok: false });
+    remotePy({ token: OK, password: OK });
+    submit();
+    await waitFor(() => expect(m.dispatch).toHaveBeenCalled(), { timeout: 2500 });
+    expect(readRecent().length).toBe(1);
+  });
+
+  it("a refused sign-in changes nothing", async () => {
+    zedWasHere();
+    m.loginApi = apiAnswers({ ok: false });
+    remotePy({ token: OK, password: REFUSED });
+    submit();
+    await waitFor(() => expect(m.open).toHaveBeenCalledWith(expect.objectContaining({ type: "error" })));
+    expect(readRecent().length).toBe(2);
   });
 });

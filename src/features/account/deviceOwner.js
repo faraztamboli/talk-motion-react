@@ -7,16 +7,24 @@
  *
  * - Signing out (the menu, the account page) removes them.
  * - Signing in as someone else removes them first, even when nobody signed out (an expired
- *   session, a closed tab). The owner is remembered per kind of sign-in (the API account id and
- *   the classic username), because one person can have both and they need not match.
- * - When in doubt they are removed: the data is kept only for the same identity signing in
- *   again, or for the classic sign-in made from the API session itself (single sign-on, the same
- *   person by construction). Data with no recorded owner (kept before this rule) is removed.
+ *   session, a closed tab, a classic password sign-in on the login page). The owner is
+ *   remembered per kind of sign-in (the API account id and the classic username), because one
+ *   person can have both and they need not match.
+ * - An API account and a classic username are one person when the API account's access token
+ *   names that classic user (its `lu` claim, set by the API for linked accounts), or when the
+ *   classic sign-in was made from the API session (single sign-on). Then neither sign-in removes
+ *   the other's data, in whichever order they are checked after a reload (W-1: they used to
+ *   remove each other's on every reload).
+ * - When in doubt they are removed: the data is kept only for a sign-in that matches the
+ *   recorded owner and contradicts none of it. Data with no recorded owner (kept before this
+ *   rule) is removed. Classic usernames are compared without case, as RemotePy's are.
  *
  * Only feature ids and setup choices were ever kept here, never anything said or typed.
  */
 import { RECENT_KEY } from "../home/recent";
 import { LAST_SETUP_KEY } from "../conversation/setup";
+import { getAccessToken } from "../../api/http";
+import { decodeJwtPayload } from "../../api/remotepyLogin";
 
 export const OWNER_KEY = "tm_device_owner";
 export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY];
@@ -51,22 +59,55 @@ export function clearPersonalDeviceData(store = storage()) {
   window.dispatchEvent(new Event("tm:recent"));
 }
 
+const classicName = (name) => (typeof name === "string" && name ? name.toLowerCase() : undefined);
+
+function readAccessToken() {
+  try {
+    return getAccessToken();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Who is signing in, as far as this device can tell: the kind and id given, plus the other kind
+ * when the stored API access token links the two (same account id `sub`, classic user `lu`).
+ */
+function identityOf(kind, id, accessToken) {
+  const token = decodeJwtPayload(accessToken) || {};
+  const sub = typeof token.sub === "string" && token.sub ? token.sub : undefined;
+  const lu = classicName(token.lu);
+  if (kind === "api") return { api: id, classic: sub === id ? lu : undefined };
+  const classic = classicName(id);
+  return { classic, api: lu && lu === classic ? sub : undefined };
+}
+
 /**
  * `id` of the given kind ("api" | "classic") is signing in on this device. Unless the data is
  * this person's, it is removed first. Call before the signed-in user reaches the store.
  *
- * @param {{linked?: boolean}} options  linked: this sign-in was made from the API session of the
- *   account already recorded (single sign-on), so it is the same person
+ * @param {{linked?: boolean, accessToken?: string|null}} options
+ *   linked: this sign-in was made from the API session of the account already recorded (single
+ *   sign-on), so it is the same person;
+ *   accessToken: the API access token to read the link from (default: the stored one)
  */
-export function claimDevice(kind, id, store = storage(), { linked = false } = {}) {
+export function claimDevice(kind, id, store = storage(), { linked = false, accessToken = readAccessToken() } = {}) {
+  if (typeof id === "number" && Number.isFinite(id)) id = String(id);
   if (!KINDS.includes(kind) || typeof id !== "string" || !id) return;
   const owner = readOwner(store);
-  const mine = typeof owner[kind] === "string" ? owner[kind] : undefined;
-  const others = KINDS.some((k) => k !== kind && typeof owner[k] === "string");
-  const same = mine === id || (mine === undefined && linked && others);
+  const who = identityOf(kind, id, accessToken);
+  const recorded = (k) => (typeof owner[k] === "string" && owner[k] ? (k === "classic" ? classicName(owner[k]) : owner[k]) : undefined);
+  const matches = KINDS.some((k) => who[k] !== undefined && recorded(k) === who[k]);
+  const contradicts = KINDS.some((k) => who[k] !== undefined && recorded(k) !== undefined && recorded(k) !== who[k]);
+  const others = KINDS.some((k) => k !== kind && recorded(k) !== undefined);
+  const same = !contradicts && (matches || (linked && others));
   if (!same) clearPersonalDeviceData(store);
+  const next = { ...(same ? owner : {}) };
+  KINDS.forEach((k) => {
+    if (who[k] !== undefined) next[k] = who[k];
+  });
   try {
-    store?.setItem(OWNER_KEY, JSON.stringify({ ...(same ? owner : {}), [kind]: id }));
+    store?.setItem(OWNER_KEY, JSON.stringify(next));
   } catch {
     // storage unavailable
   }
