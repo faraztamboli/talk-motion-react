@@ -147,7 +147,7 @@ describe("the avatar in a private conversation (PRIV-1)", () => {
     openWithAvatar(true);
     const note = await screen.findByText(/^Private mode: the avatar signs one word at a time/);
     expect(note.textContent).toBe(
-      "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service."
+      "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service. Experimental sign sets are not used in private mode."
     );
     expect(note.getAttribute("role")).toBe("note");
   });
@@ -190,5 +190,48 @@ describe("sentenceMoves in private mode (PRIV-1)", () => {
   it("wordsAsSaid keeps letters, digits, apostrophes and hyphens", () => {
     expect(wordsAsSaid("  It's 2 o'clock — follow-up, OK?  ")).toEqual(["it's", "2", "o'clock", "follow-up", "ok"]);
     expect(wordsAsSaid(undefined)).toEqual([]);
+  });
+});
+
+// R4-1 P13 (D-35): an experimental sign set fetches /avatar/sets/<set>/<word>.json.gz from the video
+// host, so the word would be in that host's access log. Private conversations use the default set.
+const setFetches = (spy) => spy.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/avatar/sets/"));
+
+describe("experimental sign sets and private conversations (R4-1 P13)", () => {
+  let restore;
+  let fetchSpy;
+  beforeEach(() => {
+    restore = installFakeWebSocket();
+    classic.calls = [];
+    classic.posesFail = false;
+    localStorage.clear();
+    localStorage.setItem("tm_avatar_sign_set", "phone"); // an experimental set chosen on this device
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ({ ok: false, status: 404 }));
+  });
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    restore();
+  });
+
+  it("a private conversation fetches nothing from an experimental set", async () => {
+    const ws = openWithAvatar(true);
+    await theyType(ws);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(setFetches(fetchSpy)).toEqual([]);
+  });
+
+  it("an ordinary conversation still uses the chosen set (control: this test sees the fetch)", async () => {
+    const ws = openWithAvatar(false);
+    await screen.findByText("When the other person finishes a sentence, the avatar signs it here.");
+    act(() => ws.serverSend(env("utterance.final", { id: 7, participant_id: "guest", text: SENTENCE, source: "typed" })));
+    await waitFor(() => expect(setFetches(fetchSpy).length).toBeGreaterThan(0));
+    expect(setFetches(fetchSpy)[0]).toContain("/avatar/sets/phone/");
+  });
+
+  it("sentenceMoves in private mode signs with the default set and fetches no set file", async () => {
+    const poses = vi.fn(async (words, onItems) => onItems(words.map((w) => ({ word: w, label: w })), []));
+    const items = await sentenceMoves("Take two tablets", "phone", { poses, privateMode: true });
+    expect(items.map((i) => i.label)).toEqual(["take", "two", "tablets"]);
+    expect(setFetches(fetchSpy)).toEqual([]);
   });
 });
