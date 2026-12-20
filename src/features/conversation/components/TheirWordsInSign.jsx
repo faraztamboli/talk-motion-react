@@ -6,7 +6,7 @@ import AvatarPlayer from "../../translator/AvatarPlayer";
 import useAvatarQueue from "../../translator/useAvatarQueue";
 import { fetchSharedPoses } from "../../translator/avatarPoses";
 import { toGloss } from "../../translator/SpeechToSignPanel";
-import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "../../translator/avatar/signSets";
+import { DEFAULT_SIGN_SET, applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "../../translator/avatar/signSets";
 import { loadPoseBook } from "../../videoSubtitles/viewer/avatarPoseBook";
 import "../../translator/translator.css";
 
@@ -34,12 +34,17 @@ export function wordsAsSaid(text) {
  * the same reason). So the sentence is never sent to it: the avatar signs the words as they were
  * said, looked up in TalkMotion's own signs (the pose file, or the classic server's getAvatarPoses).
  * There is no fallback: if that lookup fails, nothing is signed (D-28, option B, owner 2026-12-19).
+ *
+ * R4-1 P13: an experimental sign set fetches one file per word, named by the word, from the video
+ * host, so the word would sit in that host's access log. In a private conversation the default set
+ * is used instead, whatever set this device has chosen (log retention, D-35).
  */
 export async function sentenceMoves(text, signSet, { gloss = toGloss, poses = fetchSharedPoses, privateMode = false } = {}) {
   const words = privateMode ? wordsAsSaid(text) : await gloss(text);
-  if (isExperimentalSet(signSet)) await prepareSignSet(signSet, words);
+  const set = privateMode ? DEFAULT_SIGN_SET : signSet;
+  if (isExperimentalSet(set)) await prepareSignSet(set, words);
   const items = [];
-  await poses(words, (found) => items.push(...applySignSet(found, signSet)));
+  await poses(words, (found) => items.push(...applySignSet(found, set)));
   return items;
 }
 
@@ -115,7 +120,7 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves, pri
         <p className="conv-avatar-label" role="note">
           {t(
             "conversation.avatarPrivate",
-            "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service."
+            "Private mode: the avatar signs one word at a time, in English word order. That is not sign language grammar, so it can be harder to follow than a person signing. Words without a sign of their own are fingerspelled. Nothing is sent to an outside AI service. Experimental sign sets are not used in private mode."
           )}
         </p>
       )}
