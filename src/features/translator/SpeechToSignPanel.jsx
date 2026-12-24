@@ -4,7 +4,7 @@ import { Alert, Button, Segmented, Select, Tag } from "antd";
 import { MdMic, MdMicOff, MdPerson, MdVideocam } from "react-icons/md";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
-import { hasRpc, rpc, rpcErrorMessage, sessionToken } from "../../api/rpc";
+import { hasRpc, rpc, rpcErrorMessage, rpcIsReady, rpcReady, sessionToken } from "../../api/rpc";
 import { useFlag } from "../../hooks/useFlag";
 import { ECHO_WINDOW_MS, REJECTED, UNCERTAIN, assessSafely, tokens, traceGloss } from "../audio/acceptance";
 import SoundNotice from "../audio/SoundNotice";
@@ -21,6 +21,41 @@ import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "./a
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
 import { readPref, writePref } from "./prefs";
 
+/** How long a sentence waits for the server's function list before the page offers Try again. */
+export const SIGN_VIDEOS_READY_MS = 15000;
+
+/**
+ * The server call for a model's sign videos. translateWordsToSignVideos sends the session, so a
+ * signed-in person also gets their own, trained or bought private models; the older
+ * translateWordsToGestures serves public models only (TM-F-010). Old servers have only the older one.
+ *
+ * Which call the server has is known only once its function list has loaded. On a fresh page or
+ * after a reconnect that list is not there yet, and choosing then would pick the public-only call
+ * and refuse a private model the person may use (WB-1). So this waits for the list first, for at
+ * most `timeoutMs`; `onWaiting` is told when it has to wait, so the page can say "Connecting".
+ * If the server does not come, it rejects (not_connected) and the page offers Try again; it never
+ * falls back on a guess. The older call is chosen only when the loaded list lacks the new one,
+ * and the server checks access on both calls, so the fallback cannot widen what anyone can use.
+ */
+export async function signVideosCall(
+  model,
+  gloss,
+  language,
+  { has = hasRpc, token = sessionToken, ready = rpcReady, isReady = rpcIsReady, onWaiting, timeoutMs = SIGN_VIDEOS_READY_MS } = {}
+) {
+  if (!isReady()) {
+    onWaiting?.();
+    await ready(timeoutMs);
+  }
+  if (has("translateWordsToSignVideos")) return ["translateWordsToSignVideos", [token(), model, gloss, language]];
+  return ["translateWordsToGestures", [model, gloss, language]];
+}
+
+/** Errors where trying again can help: the server was not reachable or did not answer. */
+export function isConnectionError(err) {
+  return ["not_connected", "disconnected", "timeout"].includes(err?.code);
+}
+
 /** English -> ASL gloss (LLM on the server); a plain word split when that isn't available. */
 export async function toGloss(text) {
   const fallback = String(text).toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}'-]/gu, "")).filter(Boolean);
@@ -33,7 +68,7 @@ export async function toGloss(text) {
   }
 }
 
-function StatusLine({ input, translating, playing }) {
+function StatusLine({ input, translating, connecting, playing }) {
   const { t } = useTranslation();
   let text = t("translator.voiceIdle", "Press Speak and talk. Your words are signed here.");
   let color;
@@ -43,6 +78,9 @@ function StatusLine({ input, translating, playing }) {
     color = "default";
   } else if (input.transcribing) {
     text = t("translator.voiceTranscribing", "Recognizing what you said…");
+    color = "processing";
+  } else if (connecting) {
+    text = t("translator.voiceConnecting", "Connecting to the server…");
     color = "processing";
   } else if (translating) {
     text = t("translator.voiceTranslating", "Translating to signs…");
@@ -58,7 +96,7 @@ function StatusLine({ input, translating, playing }) {
   );
 }
 
-StatusLine.propTypes = { input: PropTypes.object, translating: PropTypes.bool, playing: PropTypes.bool };
+StatusLine.propTypes = { input: PropTypes.object, translating: PropTypes.bool, connecting: PropTypes.bool, playing: PropTypes.bool };
 
 /** Shown when the page has been listening but has heard no voice: usually the wrong microphone. */
 export function MicWarning({ kind }) {
@@ -97,7 +135,9 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
   const [heard, setHeard] = useState(null); // { text, gloss }
   const [translating, setTranslating] = useState(0);
   const [missing, setMissing] = useState([]);
-  const [playbackError, setPlaybackError] = useState(null);
+  const [playbackError, setPlaybackError] = useState(null); // { message, retry }
+  const [connecting, setConnecting] = useState(false);
+  const lastGlossRef = useRef(null);
   const lastPosesRef = useRef([]);
   const playGenerationRef = useRef(0);
   // AUD-4 (flag audio_intent): every finished sentence is checked before anything is signed.
@@ -146,6 +186,7 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
     async (gloss) => {
       const model = modelIdRef.current;
       if (!gloss.length) return;
+      lastGlossRef.current = gloss;
       const generation = playGenerationRef.current;
       const cancelled = () => generation !== playGenerationRef.current;
       setPlaybackError(null);
@@ -169,7 +210,14 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
         return;
       }
       if (!model) return;
-      const res = await rpc("translateWordsToGestures", [model, gloss, language]);
+      let call;
+      try {
+        call = await signVideosCall(model, gloss, language, { onWaiting: () => setConnecting(true) });
+      } finally {
+        setConnecting(false);
+      }
+      if (cancelled()) return;
+      const res = await rpc(...call);
       if (cancelled()) return;
       const [dictionary, playlist] = Array.isArray(res) ? res : [{}, []];
       const built = buildPlaylist(dictionary, playlist, Date.now());
@@ -178,6 +226,32 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
     },
     [avatar, language, queue, sharedAvatar]
   );
+
+  // Plays a sentence's signs; a failure becomes a message, with Try again when the server was
+  // only out of reach.
+  const playSafely = useCallback(
+    async (gloss) => {
+      setTranslating((n) => n + 1);
+      try {
+        await playGloss(gloss);
+      } catch (err) {
+        setPlaybackError({
+          message: isConnectionError(err)
+            ? t("translator.serverUnreachable", "We couldn't reach the server, so these signs didn't play. Check your connection and try again.")
+            : rpcErrorMessage(err, t("translator.playbackError", "Those words couldn't be turned into signs.")),
+          retry: isConnectionError(err),
+        });
+      } finally {
+        setTranslating((n) => Math.max(0, n - 1));
+      }
+    },
+    [playGloss, t]
+  );
+
+  const retryPlayback = () => {
+    setPlaybackError(null);
+    if (lastGlossRef.current) playSafely(lastGlossRef.current);
+  };
 
   const signText = useCallback(
     async (text, how = null, heardText = null) => {
@@ -199,16 +273,9 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
       })();
       setHeard({ text, gloss, how, heardText });
       onTranscript?.(text);
-      setTranslating((n) => n + 1);
-      try {
-        await playGloss(gloss);
-      } catch (err) {
-        setPlaybackError(rpcErrorMessage(err, t("translator.playbackError", "Those words couldn't be turned into signs.")));
-      } finally {
-        setTranslating((n) => Math.max(0, n - 1));
-      }
+      await playSafely(gloss);
     },
-    [onTranscript, playGloss, t]
+    [onTranscript, playSafely]
   );
 
   const handleFinal = useCallback(
@@ -336,7 +403,7 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
         )}
       </div>
 
-      <StatusLine input={input} translating={translating > 0} playing={playing} />
+      <StatusLine input={input} translating={translating > 0} connecting={connecting} playing={playing} />
       <MicWarning kind={input.micWarning} />
       {audioIntent && <SoundNotice event={soundEvent} />}
       {audioIntent && unclear && (
@@ -368,7 +435,21 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
       )}
       {input.notice && <Alert type="info" showIcon closable onClose={input.dismissNotice} className="tm-tr-alert" message={input.notice} />}
       {playbackError && (
-        <Alert type="warning" showIcon closable onClose={() => setPlaybackError(null)} className="tm-tr-alert" message={playbackError} />
+        <Alert
+          type="warning"
+          showIcon
+          closable
+          onClose={() => setPlaybackError(null)}
+          className="tm-tr-alert"
+          message={playbackError.message}
+          action={
+            playbackError.retry ? (
+              <Button size="small" onClick={retryPlayback}>
+                {t("translator.tryAgain", "Try again")}
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       <div className="tm-tr-output" aria-live="polite">
