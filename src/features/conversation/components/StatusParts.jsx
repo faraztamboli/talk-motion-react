@@ -1,6 +1,6 @@
 import React from "react";
 import { Alert, Badge } from "antd";
-import { AudioOutlined, CheckCircleOutlined, DisconnectOutlined, EditOutlined, LoadingOutlined, SoundOutlined } from "@ant-design/icons";
+import { AudioOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 /** Socket state as words, not just a coloured dot. */
@@ -19,26 +19,29 @@ export function ConnectionBanner({ status, ended }) {
 /**
  * The connection as an icon and a word, shown all the time with the `workspace` flag (Deaf-first
  * WP7). While it is not open, the banner under the header says more; this line stays short.
+ * It stands where "You (here)" stood among the people, so it still says "You" (R42-W3): the
+ * person sees themselves there, and the words themselves change, which a screen reader is told
+ * about more reliably than a changed label. Words only, no icon: with one, "You: Online" takes
+ * the header to a second row at 390 px, and the captions lose that room.
  */
 export function ConnectionState({ status }) {
   const { t } = useTranslation();
   const map = {
-    open: [<CheckCircleOutlined key="i" aria-hidden />, t("conversation.connectionOnline", "Online"), "is-ok"],
-    connecting: [<LoadingOutlined key="i" aria-hidden />, t("conversation.connectingShort", "Connecting"), "is-waiting"],
-    idle: [<LoadingOutlined key="i" aria-hidden />, t("conversation.connectingShort", "Connecting"), "is-waiting"],
-    reconnecting: [<LoadingOutlined key="i" aria-hidden />, t("conversation.reconnectingShort", "Reconnecting"), "is-waiting"],
-    closed: [<DisconnectOutlined key="i" aria-hidden />, t("conversation.connectionOffline", "Offline"), "is-off"],
+    open: [t("conversation.connectionOnline", "Online"), "is-ok"],
+    connecting: [t("conversation.connectingShort", "Connecting"), "is-waiting"],
+    idle: [t("conversation.connectingShort", "Connecting"), "is-waiting"],
+    reconnecting: [t("conversation.reconnectingShort", "Reconnecting"), "is-waiting"],
+    closed: [t("conversation.connectionOffline", "Offline"), "is-off"],
   };
-  const [icon, words, state] = map[status] || map.connecting;
+  const [words, state] = map[status] || map.connecting;
   // The banner already announces a lost connection; this line is not read out a second time.
   return (
     <span
       className={`conv-connection ${state}`}
       role="status"
-      aria-label={`${t("conversation.yourConnection", "Your connection")}: ${words}`}
       aria-hidden={status === "open" ? undefined : true}
     >
-      {icon} {words}
+      {t("conversation.youShort", "You")}: {words}
     </span>
   );
 }

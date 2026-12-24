@@ -84,6 +84,7 @@ const ConversationPage = React.lazy(() =>
 const JoinPage = React.lazy(() => import("../features/conversation/pages/JoinPage"));
 const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/SpeakingForMePage"));
 const ExplainPage = React.lazy(() => import("../features/explain/ExplainPage"));
+const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
@@ -472,6 +473,17 @@ function AppRoutes(props) {
           }
         />
       </Route>
+
+      {/* Show text (Deaf-first WP8, flag `show_text`): no account needed, so no PrivateRoute; the
+          page itself is the 404 page while the flag is off. */}
+      <Route
+        path="/show"
+        element={
+          <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+            <ShowTextPage />
+          </React.Suspense>
+        }
+      />
 
       {/* Learn signs at home, for families (doc 14): API account, conversation_v2. */}
       <Route path="/learn" element={<FlagRoute flag="conversation_v2" auth="api" fallback="404" />}>

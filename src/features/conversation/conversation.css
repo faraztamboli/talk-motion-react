@@ -1143,6 +1143,17 @@
     display: none;
   }
 }
+/* Five choices (signing and Show): no icons below 480 px, and less padding on the smallest phones. */
+@media (max-width: 479px) {
+  .conv-modes--five .conv-modes__row .ant-radio-button-wrapper svg {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  .conv-modes--five .conv-modes__row .ant-radio-button-wrapper {
+    padding-inline: 4px;
+  }
+}
 .conv-modes__note {
   margin: 0;
   color: var(--tm-text-primary);

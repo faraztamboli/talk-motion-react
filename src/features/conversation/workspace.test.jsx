@@ -95,7 +95,7 @@ describe("the conversation workspace", () => {
   it("has one row of ways to take part, each in words; signing is offered only where it is available", () => {
     open();
     const names = within(modeRow()).getAllByRole("radio").map((r) => r.closest("label").textContent.trim());
-    expect(names).toEqual(["Captions", "Type", "Phrases"]);
+    expect(names).toEqual(["Captions", "Type", "Phrases", "Show my words large"]);
     expect(within(modeRow()).getByRole("radio", { name: "Type" }).checked).toBe(true);
     // one group for the browser: Tab stops once and the arrow keys move along the row
     const groupNames = new Set(within(modeRow()).getAllByRole("radio").map((r) => r.name));
@@ -118,6 +118,48 @@ describe("the conversation workspace", () => {
     expect(screen.getByRole("textbox", { name: TYPE_HERE }).value).toBe("I need my prescription");
     // the mode is this conversation's: the phrase board's own setting on the device is not touched
     expect(JSON.parse(localStorage.getItem("tm_speak_prefs") || "{}").phrasesOpen).not.toBe(true);
+  });
+
+  it("Show: the reply large over the conversation; nothing is sent or spoken, and the reply is still there after (WP8)", async () => {
+    const ws = open();
+    fireEvent.change(screen.getByRole("textbox", { name: TYPE_HERE }), { target: { value: "Which platform, please?" } });
+    const sentBefore = ws.sentJson().filter((m) => m.type !== "typing.state").length;
+    choose("Show my words large");
+    const dialog = await screen.findByRole("dialog", { name: "Show text" });
+    expect(within(dialog).getByRole("group", { name: "The words you are showing" }).textContent).toBe("Which platform, please?");
+    expect(within(modeRow()).getByRole("radio", { name: "Show my words large" }).checked).toBe(true);
+    // the other person speaks while the captions are covered: said in words
+    act(() =>
+      ws.serverSend({
+        id: "u1", type: "utterance.final", conversation_id: "c1",
+        payload: { id: 1, participant_id: "pat", role: "partner", display_name: "Pat", source: "asr", text: "Platform four.", created_at: new Date().toISOString() },
+      })
+    );
+    expect(within(dialog).getByRole("status").textContent).toBe("New captions came in (1). Go back to read them.");
+    // changing the words there changes the one reply
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change the words" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "What do you want to show?" }), { target: { value: "Which platform for Leeds, please?" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back to the conversation" }));
+    expect(screen.queryByRole("dialog", { name: "Show text" })).toBeNull();
+    expect(within(modeRow()).getByRole("radio", { name: "Type" }).checked).toBe(true);
+    expect(screen.getByRole("textbox", { name: TYPE_HERE }).value).toBe("Which platform for Leeds, please?");
+    // showing is not speaking: nothing went to the server for it
+    const sent = ws.sentJson().filter((m) => m.type !== "typing.state");
+    expect(sent.length).toBe(sentBefore);
+    expect(sent.some((m) => m.type === "speak.confirm")).toBe(false);
+  });
+
+  it("Show with nothing typed opens on a box, from reading captions too, and goes back to reading", async () => {
+    open({ startWith: "captions" });
+    choose("Show my words large");
+    const dialog = await screen.findByRole("dialog", { name: "Show text" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "What do you want to show?" }), { target: { value: "One moment, please." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Show it large" }));
+    expect(within(dialog).getByRole("group", { name: "The words you are showing" }).textContent).toBe("One moment, please.");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Show text" })).toBeNull();
+    expect(within(modeRow()).getByRole("radio", { name: "Captions" }).checked).toBe(true);
+    expect(screen.getByText(/Your draft is kept\. Choose Type to go on with it\./)).toBeTruthy();
   });
 
   it("Escape empties the box but keeps the words for one 'Put it back'", () => {
@@ -188,17 +230,19 @@ describe("the conversation workspace", () => {
   it("the connection is in words all the time, and a lost one is not read out twice", () => {
     const ws = open();
     const line = document.querySelector(".conv-connection");
-    expect(line.textContent.trim()).toBe("Online");
-    // it stands where "You (here)" stood: the header gets no wider
+    expect(line.textContent.trim()).toBe("You: Online");
+    // it stands where "You (here)" stood, and still says "You" (R42-W3): the header gets no wider
     const people = document.querySelector(".conv-participants");
     expect(people.firstElementChild).toBe(line);
-    expect(line.getAttribute("aria-label")).toBe("Your connection: Online");
-    expect(people.textContent).not.toMatch(/You/);
+    // the words are the name: no label that could differ from what is on the screen
+    expect(line.getAttribute("aria-label")).toBeNull();
+    expect(people.textContent.match(/You/g)).toHaveLength(1);
+    expect(people.textContent).not.toMatch(/You \(here\)/);
     expect(people.textContent).toMatch(/Pat/);
     expect(line.getAttribute("aria-hidden")).toBeNull();
     act(() => ws.serverClose(1006));
     // the banner under the header announces the loss; the line in the header is for the eye
-    expect(document.querySelector(".conv-connection").textContent.trim()).toBe("Reconnecting");
+    expect(document.querySelector(".conv-connection").textContent.trim()).toBe("You: Reconnecting");
     expect(document.querySelector(".conv-connection").getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -214,7 +258,7 @@ describe("the conversation workspace", () => {
     // no flag on this device: the server's hello says the owner has it
     open({ flags: {}, ack: { workspace: true, role: "primary", is_owner: false } });
     expect(within(modeRow()).getByRole("radio", { name: "Type" }).checked).toBe(true);
-    expect(document.querySelector(".conv-connection").textContent.trim()).toBe("Online");
+    expect(document.querySelector(".conv-connection").textContent.trim()).toBe("You: Online");
   });
 
   it("with the flag off the conversation is as before", () => {
