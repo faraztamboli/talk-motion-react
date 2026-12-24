@@ -7,7 +7,13 @@ import MetaDecorator from "../../components/MetaDecorator";
 import { notices } from "../../components/accessibility/notices";
 import { useTheme } from "../../theme/ThemeProvider";
 import { defaultPrefs, diff, getPath, sameValue, withChange } from "./prefs";
-import { setPreferences, setPreview, usePreferencesStatus, useSavedPreferences } from "./store";
+import {
+  getPreferencesStatus,
+  setPreferences,
+  setPreview,
+  usePreferencesStatus,
+  useSavedPreferences,
+} from "./store";
 import "./accessibility.css";
 
 /**
@@ -177,6 +183,23 @@ export function statusText(status, t) {
   return t("a11y.statusDevice", "Kept on this device.");
 }
 
+/**
+ * The notice after Save, once the outcome is known (W-6). With an account it waits for the
+ * server's answer: a refused or postponed save is never announced as saved.
+ */
+export function announceSave(state, t) {
+  if (state === "saved") return notices.success(t("a11y.savedAccount", "Accessibility settings saved to your account."));
+  if (state === "rejected")
+    return notices.error(
+      t("a11y.statusRejected", "Not saved to your account: the server did not accept them. They are kept on this device.")
+    );
+  if (state === "offline")
+    return notices.warning(
+      t("a11y.statusOffline", "Kept on this device. They will be saved to your account when the connection is back.")
+    );
+  return notices.success(t("a11y.savedDevice", "Accessibility settings saved on this device."));
+}
+
 function StatusLine() {
   const { t } = useTranslation();
   const status = usePreferencesStatus();
@@ -200,6 +223,15 @@ export default function AccessibilityPage() {
   const count = Object.keys(changes).length;
   const draftRef = useRef(null);
   draftRef.current = draft;
+  const status = usePreferencesStatus();
+  const awaitingSave = useRef(false);
+
+  // Tell the outcome of Save once the account has answered (W-6).
+  useEffect(() => {
+    if (!awaitingSave.current || status.state === "saving") return;
+    awaitingSave.current = false;
+    announceSave(status.state, t);
+  }, [status.state, t]);
 
   // Leaving the page drops the preview: nothing changes unless it was saved.
   useEffect(() => () => setPreview(null), []);
@@ -230,7 +262,9 @@ export default function AccessibilityPage() {
     setPreferences(changes);
     setDraft(null);
     setPreview(null);
-    notices.success(t("a11y.saved", "Accessibility settings saved."));
+    const now = getPreferencesStatus();
+    if (now.state === "saving") awaitingSave.current = true;
+    else announceSave(now.state, t);
   };
 
   const sizes = [
