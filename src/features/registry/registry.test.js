@@ -69,7 +69,10 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true })).toHaveLength(FEATURES.length);
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true })).toHaveLength(FEATURES.length);
+    // WP8: Show text is offered only with its own flag
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true }).map((f) => f.id)).not.toContain("show-text");
+    expect(availableFeatures({ show_text: true }).map((f) => f.id)).toContain("show-text");
     expect(availableFeatures(ALL_ON).map((f) => f.id)).not.toContain("accessibility");
     expect(availableFeatures(ALL_ON).map((f) => f.id)).not.toContain("home-setup"); // WP5-5, destinations
   });
@@ -136,6 +139,27 @@ describe("launcher search", () => {
     it("still offers the settings page for captions", () => {
       const ids = searchFeatures("Make captions bigger", PREFS_ON).slice(0, 3).map((r) => r.feature.id);
       expect(ids).toContain("accessibility");
+    });
+  });
+
+  describe("with Show text on (WP8)", () => {
+    const SHOW_ON = { ...ALL_ON, show_text: true };
+    it.each([
+      ["show my words to someone", "show-text"],
+      ["show text", "show-text"],
+      ["hold up my phone", "show-text"],
+      ["type and show", "show-text"],
+      ["big letters", "show-text"],
+    ])("%s -> %s", (query, id) => {
+      expect(searchFeatures(query, SHOW_ON)[0]?.feature.id).toBe(id);
+    });
+    it.each(EXAMPLES)("%s still -> %s", (query, id) => {
+      expect(searchFeatures(query, SHOW_ON)[0]?.feature.id).toBe(id);
+    });
+    it("is not offered while its flag is off", () => {
+      for (const query of ["show text", "show my words to someone", "big letters"]) {
+        expect(searchFeatures(query, ALL_ON).map((r) => r.feature.id)).not.toContain("show-text");
+      }
     });
   });
 

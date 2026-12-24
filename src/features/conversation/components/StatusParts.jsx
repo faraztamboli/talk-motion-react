@@ -19,6 +19,9 @@ export function ConnectionBanner({ status, ended }) {
 /**
  * The connection as an icon and a word, shown all the time with the `workspace` flag (Deaf-first
  * WP7). While it is not open, the banner under the header says more; this line stays short.
+ * It stands where "You (here)" stood among the people, so it still says "You" (R42-W3): the
+ * person sees themselves there, and the words themselves change, which a screen reader is told
+ * about more reliably than a changed label.
  */
 export function ConnectionState({ status }) {
   const { t } = useTranslation();
@@ -35,10 +38,9 @@ export function ConnectionState({ status }) {
     <span
       className={`conv-connection ${state}`}
       role="status"
-      aria-label={`${t("conversation.yourConnection", "Your connection")}: ${words}`}
       aria-hidden={status === "open" ? undefined : true}
     >
-      {icon} {words}
+      {icon} {t("conversation.youShort", "You")}: {words}
     </span>
   );
 }

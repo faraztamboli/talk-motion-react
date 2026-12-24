@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
+// Not loaded on demand: Show must open when the connection has just gone.
+import ShowText from "../../showText/ShowText";
 import { AudioMutedOutlined, AudioOutlined, ControlOutlined, DownloadOutlined, LoadingOutlined, ShareAltOutlined, StopOutlined, WarningOutlined } from "@ant-design/icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -174,6 +176,9 @@ export default function ConversationView({
   const workspace = ownWorkspace || Boolean(conv.workspace);
   const draftStore = useDraftStore();
   const [workMode, setWorkMode] = useState(() => initialWorkMode(startWith, { signAvailable: true }));
+  // WP8: the reply shown large over the conversation ("Show" in the mode row). It reads and writes
+  // the same draft store, sends nothing and speaks nothing, and closing it changes nothing else.
+  const [showLarge, setShowLarge] = useState(null); // { from: how many captions there were when it opened }
   // Words sent to the typing box while it is away (reading captions) bring it back.
   useEffect(() => {
     if (workspace && prefill) setWorkMode((m) => (m === "captions" ? "type" : m));
@@ -181,7 +186,10 @@ export default function ConversationView({
   // Nothing written is left behind when the conversation ends.
   const clearDraft = draftStore.clear;
   useEffect(() => {
-    if (conv.ended) clearDraft();
+    if (conv.ended) {
+      clearDraft();
+      setShowLarge(null);
+    }
   }, [conv.ended, clearDraft]);
   // AUD-3: how this device listens (kept on the device), and "listen anyway" for this
   // conversation in signing-only mode. AUD-4: what the reader decided about unclear captions.
@@ -678,6 +686,10 @@ export default function ConversationView({
   signCapRef.current = signAvailable;
   // WP7: the mode shown. Signing that is not available here falls back to typing.
   const mode = workMode === "signs" && !signAvailable ? "type" : workMode;
+  // While the reply is shown large the captions are covered: say when the other person spoke.
+  const newWhileShown = showLarge
+    ? conv.utterances.slice(showLarge.from).filter((u) => isFromOtherPerson(u, { mode: conv.info?.mode, meId })).length
+    : 0;
   const changeMode = (next) => {
     // A tap: let this browser play the speech that a clear sign draft says by itself later.
     if (next === "signs") player.unlock();
@@ -1180,9 +1192,10 @@ export default function ConversationView({
 
       {workspace && (
         <ModeSwitcher
-          mode={mode}
-          onChange={changeMode}
+          mode={showLarge ? "show" : mode}
+          onChange={(next) => (next === "show" ? setShowLarge({ from: conv.utterances.length }) : changeMode(next))}
           signAvailable={signAvailable}
+          showAvailable
           draftKept={hasDraft(draftStore)}
           suggestionCount={conv.suggestions?.items?.length || 0}
         />
@@ -1229,6 +1242,21 @@ export default function ConversationView({
       )}
       {layout === "portrait" && interpreterNotice}
       </div>
+      )}
+
+      {workspace && showLarge && !conv.ended && (
+        <ShowText
+          text={draftStore.text}
+          onTextChange={draftStore.type}
+          onClose={() => setShowLarge(null)}
+          closeLabel={t("showText.back", "Back")}
+          closeMore={t("conversation.toTheConversation", "to the conversation")}
+          notice={
+            newWhileShown > 0
+              ? `${t("conversation.newWhileShown", "New captions came in")} (${newWhileShown}). ${t("conversation.newWhileShownBack", "Go back to read them.")}`
+              : null
+          }
+        />
       )}
 
       <ShareCodeModal

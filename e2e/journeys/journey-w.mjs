@@ -94,14 +94,14 @@ try {
     // ---- modes
     await page.locator(".conv-modes").waitFor();
     await typingBox(page).waitFor();
-    const names = (await page.locator(".conv-modes .ant-radio-button-wrapper").allInnerTexts()).map((s) => s.trim());
-    record(width, "one row: Captions, Type, Phrases; Type is chosen", names.join("|") === "Captions|Type|Phrases" && (await mode(page, "Type").isChecked()), names.join("|"));
+    const names = (await page.locator(".conv-modes .ant-radio-button-wrapper").allInnerTexts()).map((s) => s.replace(/\s+/g, " ").trim());
+    record(width, "one row: Captions, Type, Phrases, Show; Type is chosen", names.join("|") === "Captions|Type|Phrases|Show my words large" && (await mode(page, "Type").isChecked()), names.join("|"));
     const targets = await page.locator(".conv-modes .ant-radio-button-wrapper").evaluateAll((els) => els.map((el) => {
       const r = el.getBoundingClientRect();
       return { w: Math.round(r.width), h: Math.round(r.height), on: r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
     }));
     record(width, "each choice is at least 44 px high and wide, on the screen", targets.every((b) => b.h >= 44 && b.w >= 44 && b.on), JSON.stringify(targets));
-    record(width, "the connection is on the screen in words", (await page.locator(".conv-connection").innerText()).trim() === "Online" && (await page.locator(".conv-connection").isVisible()));
+    record(width, "the connection is on the screen in words", (await page.locator(".conv-connection").innerText()).trim() === "You: Online" && (await page.locator(".conv-connection").isVisible()));
     // The words stand where "You (here)" stood, so the header is as high as without the workspace
     // (measured with the flag off: 72 px at 320, 44 at 390, 32 at 1440) and the captions keep that room.
     const headerHeight = Math.round((await page.locator(".conv-header").boundingBox()).height);

@@ -1,6 +1,6 @@
 import React from "react";
 import { Radio } from "antd";
-import { AppstoreOutlined, EditOutlined, ReadOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, EditOutlined, ExpandOutlined, ReadOutlined } from "@ant-design/icons";
 import { FaSignLanguage } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 
@@ -21,17 +21,37 @@ export function initialWorkMode(startWith, { signAvailable = false } = {}) {
  * A radio group, so a keyboard moves through it with the arrow keys and a screen reader says
  * "2 of 4". Every choice is words with an icon; the chosen one is not shown by colour alone
  * (antd fills it and the radio is checked).
+ *
+ * "Show" (WP8, TM-COMM-007) is the last choice: the reply as large as the screen allows, to hold
+ * up to the other person. It opens over the conversation and comes back to the choice before it,
+ * so it is chosen only while it is open (`mode` is "show" then).
  */
-export default function ModeSwitcher({ mode, onChange, signAvailable = false, draftKept = false, suggestionCount = 0 }) {
+export default function ModeSwitcher({
+  mode,
+  onChange,
+  signAvailable = false,
+  showAvailable = false,
+  draftKept = false,
+  suggestionCount = 0,
+}) {
   const { t } = useTranslation();
   const options = [
     { value: "captions", icon: <ReadOutlined aria-hidden />, label: t("conversation.modeCaptions", "Captions") },
     { value: "type", icon: <EditOutlined aria-hidden />, label: t("conversation.modeType", "Type") },
     { value: "phrases", icon: <AppstoreOutlined aria-hidden />, label: t("conversation.modePhrases", "Phrases") },
     ...(signAvailable ? [{ value: "signs", icon: <FaSignLanguage aria-hidden />, label: t("conversation.modeSigns", "Signs") }] : []),
+    ...(showAvailable
+      ? [{
+          value: "show",
+          icon: <ExpandOutlined aria-hidden />,
+          label: t("conversation.modeShow", "Show"),
+          // the short word is what fits a phone; a screen reader hears what it does
+          more: t("conversation.modeShowMore", "my words large"),
+        }]
+      : []),
   ];
   return (
-    <div className={`conv-modes${options.length > 3 ? " conv-modes--many" : ""}`}>
+    <div className={`conv-modes${options.length > 3 ? " conv-modes--many" : ""}${options.length > 4 ? " conv-modes--five" : ""}`}>
       <Radio.Group
         className="conv-modes__row"
         optionType="button"
@@ -48,7 +68,11 @@ export default function ModeSwitcher({ mode, onChange, signAvailable = false, dr
       >
         {options.map((o) => (
           <Radio.Button key={o.value} value={o.value}>
-            {o.icon} <span>{o.label}</span>
+            {o.icon}{" "}
+            <span>
+              {o.label}
+              {o.more && <span className="tm-visually-hidden"> {o.more}</span>}
+            </span>
           </Radio.Button>
         ))}
       </Radio.Group>

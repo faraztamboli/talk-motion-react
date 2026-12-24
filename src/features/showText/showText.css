@@ -1,0 +1,148 @@
+/* Show text (Deaf-first WP8). Theme tokens only, so light, dark and high contrast all work, and
+   "Swap colours" is the same two tokens the other way round: the contrast is the same. */
+
+body.tm-show-open {
+  overflow: hidden;
+}
+
+.tm-show {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: var(--tm-surface-primary);
+  color: var(--tm-text-primary);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.tm-show__bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--tm-border-subtle);
+  background: var(--tm-surface-primary);
+}
+.tm-show__bar .ant-btn {
+  min-height: 44px;
+}
+.tm-show__bar .ant-btn[aria-pressed="true"] {
+  border-color: var(--tm-border-strong);
+  background: var(--tm-selected-bg);
+  font-weight: 600;
+}
+
+/* A phone on its side has little height: the buttons stay on one row that scrolls sideways,
+   and the words keep the rest. */
+@media (max-height: 500px) {
+  .tm-show__bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: 4px;
+  }
+  .tm-show__bar .ant-btn {
+    flex: 0 0 auto;
+  }
+}
+
+.tm-show__notice {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: var(--tm-font-16);
+  color: var(--tm-text-primary);
+  background: var(--tm-surface-secondary);
+  border-bottom: 1px solid var(--tm-border-subtle);
+}
+
+.tm-show__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  padding: 16px;
+  background: var(--tm-surface-primary);
+  color: var(--tm-text-primary);
+}
+.tm-show--swapped .tm-show__stage {
+  background: var(--tm-text-primary);
+  color: var(--tm-surface-primary);
+}
+/* For the person on the other side of a table. */
+.tm-show__stage--turned {
+  transform: rotate(180deg);
+}
+.tm-show__stage:focus-visible {
+  outline: 3px solid var(--tm-focus-ring);
+  outline-offset: -3px;
+}
+
+.tm-show__words {
+  /* margin auto centres the words and, unlike align-items, lets them scroll from the top when
+     they are larger than the screen */
+  margin: auto;
+  width: 100%;
+  font-size: var(--show-size, var(--tm-font-32));
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tm-show__write {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 12px;
+}
+.tm-show__label {
+  font-size: var(--tm-font-20);
+  font-weight: 600;
+}
+.tm-show__input.ant-input {
+  font-size: var(--tm-font-22);
+  line-height: 1.4;
+}
+.tm-show__promise {
+  margin: 0;
+  font-size: var(--tm-font-16);
+  color: var(--tm-text-secondary);
+}
+.tm-show__write .ant-btn {
+  min-height: 48px;
+}
+
+/* The /show page: the same box in the page, and the words open over it. */
+.tm-show-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 12px 32px;
+}
+.tm-show-page h1 {
+  margin: 0 0 8px;
+  font-size: var(--tm-font-28);
+}
+.tm-show-page__lead {
+  margin: 0 0 16px;
+  font-size: var(--tm-font-17);
+  color: var(--tm-text-secondary);
+}
+.tm-show-page__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.tm-show-page__form .ant-btn {
+  min-height: 48px;
+}

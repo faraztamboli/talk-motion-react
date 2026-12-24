@@ -40,6 +40,9 @@ export const FLAG_NAMES = [
   // signs without losing what was typed; unfinished captions are labelled; connection and
   // microphone state are always in words.
   "workspace",
+  // Deaf-first WP8: the Show text page (/show): type words and show them large on this screen.
+  // Nothing is sent, stored or spoken. (Inside a conversation, Show is part of `workspace`.)
+  "show_text",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -64,6 +67,7 @@ export function envDefaults(env = import.meta.env) {
     preferences: envBool(env.VITE_FLAG_PREFERENCES, false),
     audio_intent: envBool(env.VITE_FLAG_AUDIO_INTENT, false),
     workspace: envBool(env.VITE_FLAG_WORKSPACE, false),
+    show_text: envBool(env.VITE_FLAG_SHOW_TEXT, false),
   };
 }
 
