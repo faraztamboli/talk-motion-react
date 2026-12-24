@@ -156,6 +156,27 @@ export default function ComposeTray({
   };
 
   const items = suggestions?.items || [];
+  // What the API says about the person's About me note. Each code has its own words; a code this
+  // page does not know is left out, never shown with another code's message.
+  const notices = (suggestions?.notices || [])
+    .map((code) => ({
+      code,
+      text: {
+        note_conflict: t("speaking.noteConflict", "Your About me note says two different things about this. Check it before you answer."),
+        note_stale: t("speaking.noteStale", "Your About me note was last changed a while ago. Check it is still true."),
+        note_skipped: t(
+          "speaking.noteSkipped",
+          "Your About me note has other lines about this that are not offered here (only sentences that start with I or My are). Check your note before you answer.",
+        ),
+        note_withheld: t(
+          "speaking.noteWithheld",
+          "Your About me note is not offered here, because this asks you to agree to something or decide now. Answer in your own words.",
+        ),
+      }[code],
+    }))
+    .filter((notice) => notice.text);
+  // A notice can come without any reply to offer (note_withheld): it still needs the row.
+  const hasChips = items.length > 0 || notices.length > 0;
 
   const voicePicker = voices.length > 1 && onVoiceChange && (
     <Select
@@ -197,7 +218,7 @@ export default function ComposeTray({
   );
 
   const chipsRow =
-    items.length > 0 &&
+    hasChips &&
     !chipsHidden && (
       <div id="conv-chips" className="conv-chips" role="group" aria-label={t("conversation.suggestions", "Suggested replies")}>
         <Button
@@ -214,22 +235,35 @@ export default function ComposeTray({
         >
           {t("conversation.hide", "Hide")}
         </Button>
-        {tapToSpeak && (
+        {tapToSpeak && items.length > 0 && (
           <span className="conv-chips-note">{t("speaking.tapSays", "Tap to say:")}</span>
         )}
+        {notices.map(({ code, text: notice }) => (
+          <p key={code} className="conv-chips-notice" role="status">
+            {notice}
+          </p>
+        ))}
         {items.map((item) => (
           <Button
             key={item.text}
-            className="conv-chip"
+            className={`conv-chip${item.source === "note" ? " conv-chip-note" : ""}`}
             icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
             onClick={() => pickSuggestion(item)}
           >
             {item.text}
+            {item.source === "note" && (
+              <span className="conv-chip-source">
+                {t("speaking.fromNote", "From your note")}
+                {item.note_updated ? ` (${item.note_updated})` : ""}
+              </span>
+            )}
           </Button>
         ))}
-        <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>
-          {t("conversation.notThese", "Not these")}
-        </Button>
+        {items.length > 0 && (
+          <Button icon={<CloseOutlined />} onClick={dismissSuggestions} aria-label={t("conversation.notThese", "Not these")}>
+            {t("conversation.notThese", "Not these")}
+          </Button>
+        )}
       </div>
     );
   const typingBox = (
@@ -257,7 +291,7 @@ export default function ComposeTray({
       >
         {t("conversation.speak", "Speak")}
       </Button>
-      {items.length > 0 && chipsHidden && (
+      {hasChips && chipsHidden && (
         <Button
           ref={showRef}
           size="large"
@@ -268,7 +302,7 @@ export default function ComposeTray({
             setChipsHidden(false);
           }}
         >
-          {`${t("conversation.showSuggestions", "Suggestions")} (${items.length})`}
+          {`${t("conversation.showSuggestions", "Suggestions")}${items.length > 0 ? ` (${items.length})` : ""}`}
         </Button>
       )}
       {signAvailable && onToggleSign && (

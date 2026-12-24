@@ -29,6 +29,8 @@ async function establishSession(dispatch) {
       username: me.username,
       email: me.email,
       displayName: me.display_name,
+      // Read by accountFlags (sidebar Locations / Site analytics), the location picker on
+      // ConversationStart, LocationsPage and the admin-only fingerspelling recorder.
       orgs: Array.isArray(me.orgs) ? me.orgs : [],
       is_platform_admin: me.is_platform_admin === true,
     })

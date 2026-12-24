@@ -122,7 +122,11 @@ export const conversationV2Slice = createSlice({
       state.suggestions = {
         draftId: p.draft_id || null,
         kind: p.kind,
+        // { text, source: "model" | "note" | "safe", note_updated?, note_stale? }
         items: p.items || [],
+        // "note_conflict" | "note_stale" | "note_skipped" | "note_withheld": About me needs checking
+        // before it is relied on, or was held back on purpose.
+        notices: p.notices || [],
         requestId: p.request_id || null,
         available: p.available !== false,
         error: p.error || null,

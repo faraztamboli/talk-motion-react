@@ -9,7 +9,7 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
 import reducer from "../conversation/state/conversationV2Slice";
-import ConversationView, { AUTO_SUGGEST_DELAY_MS } from "../conversation/components/ConversationView";
+import ConversationView, { AUTO_SUGGEST_DELAY_MS, DOUBLE_TAP_MS } from "../conversation/components/ConversationView";
 import ComposeTray from "../conversation/components/ComposeTray";
 import PhraseBoard from "./PhraseBoard";
 import { DEFAULT_PREFS, PREFS_KEY, isFromOtherPerson, readPrefs } from "./prefs";
@@ -177,6 +177,32 @@ describe("automatic reply suggestions", () => {
     fireEvent.click(yes);
     const speak = ws.sentJson().find((m) => m.type === "speak.confirm");
     expect(speak.payload).toMatchObject({ text: "My name is Dana.", modality: "quick_phrase", phrase_id: "m1" });
+  });
+
+  it("an accidental double tap speaks once; a later tap is a new decision with its own id", async () => {
+    vi.useRealTimers();
+    let clock = 50000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const ws = renderView();
+      act(() => ws.serverSend(helloAck({ llm: false })));
+      fireEvent.click(screen.getByRole("button", { name: /Phrases/ }));
+      const phrase = await screen.findByRole("button", { name: "Say: My name is Dana." });
+      fireEvent.click(phrase);
+      clock += 300;
+      fireEvent.click(phrase);
+      const confirms = () => ws.sentJson().filter((m) => m.type === "speak.confirm");
+      expect(confirms()).toHaveLength(1);
+      clock += DOUBLE_TAP_MS;
+      fireEvent.click(phrase);
+      expect(confirms()).toHaveLength(2);
+      const [first, second] = confirms().map((m) => m.payload.client_msg_id);
+      expect(first).toBeTruthy();
+      expect(second).toBeTruthy();
+      expect(first).not.toBe(second);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
 

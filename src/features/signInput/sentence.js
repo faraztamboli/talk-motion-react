@@ -14,6 +14,17 @@
 export const CONFIDENCE_FIRM = 0.65;
 export const CONFIDENCE_TENTATIVE = 0.35;
 
+/**
+ * A recognized sentence clear enough to be spoken without a tap, for people who turned on
+ * hands-free speech: every sign (meta.minConfidence, else the mean meta.confidence) was at or
+ * above CONFIDENCE_FIRM. Unknown confidence is not clear (TM-INV-003): it waits for a tap.
+ * The one rule for Conversation Mode's sign tray and the Translator.
+ */
+export function clearEnough(meta) {
+  const value = typeof meta?.minConfidence === "number" ? meta.minConfidence : meta?.confidence;
+  return typeof value === "number" && value >= CONFIDENCE_FIRM;
+}
+
 export const initialSentence = {
   generation: 0,
   words: [], // { id, word, confidence, status: "firm" | "tentative", alternatives: [{word, confidence}] }

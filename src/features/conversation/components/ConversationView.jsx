@@ -82,6 +82,9 @@ const GLOSS_TO_ENGLISH_TIMEOUT_MS = 8000;
 // reply suggestions, so a run of short captions costs one request.
 export const AUTO_SUGGEST_DELAY_MS = 700;
 
+// The same words tapped twice within this time are one decision (an accidental double tap).
+export const DOUBLE_TAP_MS = 1500;
+
 /** Drafts from the sign tray, whose latency is measured. */
 const SIGN_MODALITIES = new Set(["sign", "fingerspell"]);
 /** draft.suggestions kinds that answer the sign tray, never the suggestion chips. */
@@ -208,6 +211,10 @@ export default function ConversationView({
   // The newest reply-suggestion request: older answers are dropped when they arrive late.
   const latestSuggestRef = useRef(null);
   const autoTimerRef = useRef(null);
+  // The last thing sent to be spoken, to ignore an accidental double tap.
+  const lastSpokenRef = useRef({ text: null, at: 0 });
+  // Words that waited offline too long and were not spoken: the person decides again.
+  const [unsent, setUnsent] = useState(null);
   // Read by the socket callback, which is created once.
   const autoRef = useRef({ enabled: false, mode: null, meId: null });
 
@@ -315,6 +322,7 @@ export default function ConversationView({
     onStatus: (next) => dispatch(socketChanged(next)),
     onOpen,
     getHello,
+    onExpired: (_type, payload) => setUnsent(payload),
   });
   sendRef.current = send;
   statusRef.current = status;
@@ -423,10 +431,24 @@ export default function ConversationView({
   const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
   const voiceField = voices.voiceId ? { voice: { provider_voice_id: voices.voiceId } } : {};
 
+  /**
+   * Send one decision to speak. Each gets its own client_msg_id, so a resend after a reconnect
+   * is spoken at most once; the same words again within a moment are a double tap, not a repeat.
+   */
+  const confirmSpeech = (payload) => {
+    const at = Date.now();
+    const last = lastSpokenRef.current;
+    if (last.text === payload.text && at - last.at < DOUBLE_TAP_MS) return false;
+    lastSpokenRef.current = { text: payload.text, at };
+    setUnsent(null);
+    send("speak.confirm", { ...payload, client_msg_id: newId() });
+    return true;
+  };
+
   const onSpeak = ({ text, draft }) => {
     player.unlock(); // inside the tap, so mobile browsers allow the audio that follows
     clearTimeout(autoTimerRef.current);
-    send("speak.confirm", {
+    confirmSpeech({
       text,
       modality: draft?.modality || (draft ? "llm_suggestion" : "typed"),
       draft_text: draft?.text,
@@ -443,8 +465,18 @@ export default function ConversationView({
   const onSpeakPhrase = (phrase) => {
     player.unlock();
     clearTimeout(autoTimerRef.current);
-    send("speak.confirm", { text: phrase.text, modality: "quick_phrase", phrase_id: phrase.id, ...voiceField });
+    confirmSpeech({ text: phrase.text, modality: "quick_phrase", phrase_id: phrase.id, ...voiceField });
     dispatch(suggestionsCleared());
+  };
+
+  /** "Say it now" on words that were not spoken while offline: a new, separate decision. */
+  const onSayUnsent = () => {
+    if (!unsent) return;
+    player.unlock();
+    // eslint-disable-next-line no-unused-vars
+    const { age_ms: _age, client_msg_id: _old, auto_spoken: _auto, ...rest } = unsent;
+    lastSpokenRef.current = { text: null, at: 0 };
+    confirmSpeech(rest);
   };
 
   const onReject = (draft) => {
@@ -981,6 +1013,24 @@ export default function ConversationView({
           closable
           onClose={() => dispatch(errorCleared())}
           message={conv.error.message || conv.error.code}
+        />
+      )}
+      {unsent && (
+        <Alert
+          type="warning"
+          showIcon
+          role="alert"
+          className="conv-unsent"
+          message={t("conversation.unsentTitle", "Not spoken: the connection dropped before it was sent.")}
+          description={<q>{unsent.text}</q>}
+          action={
+            <Space direction="vertical">
+              <Button type="primary" onClick={onSayUnsent} disabled={status !== "open"}>
+                {t("conversation.sayItNow", "Say it now")}
+              </Button>
+              <Button onClick={() => setUnsent(null)}>{t("common.dismiss", "Dismiss")}</Button>
+            </Space>
+          }
         />
       )}
 

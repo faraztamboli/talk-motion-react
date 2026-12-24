@@ -13,6 +13,7 @@ import { useFlag } from "../../hooks/useFlag";
 import { hasRpc, rpc, sessionToken } from "../../api/rpc";
 import { addConversationEntry } from "../../app/features/conversationSlice";
 import useConfirmToSpeak from "../../hooks/useConfirmToSpeak";
+import { clearEnough } from "../signInput/sentence";
 import useSpeechOutput from "./useSpeechOutput";
 import SignToSpeechPanel from "./SignToSpeechPanel";
 import SpeechToSignPanel from "./SpeechToSignPanel";
@@ -157,9 +158,10 @@ export default function TranslatorPage() {
   }, []);
 
   const onSentence = useCallback(
-    (text) => {
+    (text, gloss, meta) => {
       dispatch(addConversationEntry({ source: "sign", text }));
-      speakDraft.offer(text, speech.volume);
+      // Even with "Speak automatically" on, an unclear sentence waits for a tap (TM-INV-003).
+      speakDraft.offer(text, speech.volume, { clear: clearEnough(meta) });
     },
     [dispatch, speakDraft, speech.volume]
   );

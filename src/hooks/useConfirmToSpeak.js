@@ -22,10 +22,12 @@ export default function useConfirmToSpeak(speak) {
   const [autoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
   const [draft, setDraft] = useState(null);
 
+  /** opts.clear: the recognition was firm throughout. Only then may "Speak automatically" skip
+   * the tap; anything unclear (or of unknown confidence) becomes a draft (TM-INV-003). */
   const offer = useCallback(
-    (text, volume) => {
+    (text, volume, { clear = false } = {}) => {
       if (!text) return;
-      if (autoSpeak) speak(text, volume);
+      if (autoSpeak && clear) speak(text, volume);
       else setDraft(text);
     },
     [autoSpeak, speak]

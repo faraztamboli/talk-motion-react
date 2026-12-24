@@ -8,6 +8,10 @@ export const CLIENT_OUTDATED = 4426;
 const FINAL_CLOSE_CODES = new Set([1000, 4403, 4404, 4409, CLIENT_OUTDATED]);
 const UNAUTHORIZED = 4401;
 const MAX_QUEUE = 50;
+// A tap to speak is a decision for this moment. One that waited offline longer than this is not
+// sent when the connection comes back: the person is asked again (the server refuses after 15 s).
+export const SPEAK_QUEUE_MAX_MS = 10000;
+const SPEAK_TYPES = new Set(["speak.confirm"]);
 
 export function backoffDelay(attempt, random = Math.random) {
   const base = Math.min(30000, 1000 * 2 ** attempt);
@@ -28,6 +32,8 @@ export function backoffDelay(attempt, random = Math.random) {
  * @param {() => {type: string, payload: object}} opts.getHello
  *   the first frame on every (re)connect, sent before anything queued while disconnected, so the
  *   server knows this page and whether its microphone is listening before any queued message
+ * @param {(type: string, payload: object) => void} opts.onExpired  a queued speak.confirm that
+ *   waited too long and was not sent
  */
 export default function useConversationSocket({
   conversationId,
@@ -39,6 +45,8 @@ export default function useConversationSocket({
   onStatus,
   onOpen,
   getHello,
+  onExpired,
+  now = Date.now,
 }) {
   const [status, setStatus] = useState("idle");
   const wsRef = useRef(null);
@@ -47,7 +55,7 @@ export default function useConversationSocket({
   const timerRef = useRef(null);
   const stoppedRef = useRef(false);
   const handlers = useRef({});
-  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello };
+  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello, onExpired, now };
 
   const report = useCallback((next) => {
     setStatus(next);
@@ -78,7 +86,19 @@ export default function useConversationSocket({
         const hello = handlers.current.getHello?.();
         if (hello) ws.send(JSON.stringify(envelope(hello.type, hello.payload)));
         const pending = queueRef.current.splice(0);
-        pending.forEach((frame) => ws.send(frame));
+        const at = handlers.current.now();
+        pending.forEach(({ message, queuedAt }) => {
+          if (SPEAK_TYPES.has(message.type)) {
+            const age = at - queuedAt;
+            if (age > SPEAK_QUEUE_MAX_MS) {
+              handlers.current.onExpired?.(message.type, message.payload);
+              return;
+            }
+            // The server refuses one that is too old, and ignores a repeat of its client_msg_id.
+            message.payload = { ...message.payload, age_ms: Math.round(age) };
+          }
+          ws.send(JSON.stringify(message));
+        });
         handlers.current.onOpen?.();
       };
       ws.onmessage = (event) => {
@@ -131,13 +151,15 @@ export default function useConversationSocket({
    * sent later as if it had just been said.
    */
   const send = useCallback((type, payload = {}, { queue = true } = {}) => {
-    const frame = JSON.stringify(envelope(type, payload));
+    const message = envelope(type, payload);
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(frame);
+      ws.send(JSON.stringify(message));
       return true;
     }
-    if (queue && queueRef.current.length < MAX_QUEUE) queueRef.current.push(frame);
+    if (queue && queueRef.current.length < MAX_QUEUE) {
+      queueRef.current.push({ message, queuedAt: handlers.current.now() });
+    }
     return false;
   }, []);
 
