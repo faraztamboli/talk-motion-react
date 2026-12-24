@@ -25,7 +25,7 @@ export function ParticipantsBar({ participants, meId }) {
         <span key={p.participantId}>
           <Badge status={p.online ? "success" : "default"} />
           {p.participantId === meId ? t("conversation.you", "You") : p.displayName}{" "}
-          <span style={{ color: "var(--color-neutral-600, #595959)" }}>
+          <span className="conv-presence">
             ({p.online ? t("conversation.online", "here") : t("conversation.away", "away")})
           </span>
         </span>

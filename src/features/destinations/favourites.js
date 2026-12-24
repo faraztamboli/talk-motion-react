@@ -110,7 +110,7 @@ export default function useFavourites(flags) {
     const open = new Set(availableFeatures(flags).map((f) => f.id));
     return ids.filter((id) => open.has(id));
   }, [ids, flags]);
-  const features = useMemo(() => visibleIds.map(featureById), [visibleIds]);
+  const features = useMemo(() => visibleIds.map((id) => featureById(id, flags)), [visibleIds, flags]);
 
   const isPinned = useCallback((id) => ids.includes(id), [ids]);
   const toggle = useCallback((id) => save(ids.includes(id) ? unpinned(ids, id) : pinned(ids, id)), [ids, save]);

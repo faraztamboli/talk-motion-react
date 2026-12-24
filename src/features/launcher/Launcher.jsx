@@ -39,6 +39,9 @@ export default function Launcher() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Closing normally gives focus back to where it was. Not when the result opens one setting on
+  // a page: that page puts focus on the setting, and it must stay there.
+  const [returnFocus, setReturnFocus] = useState(true);
   const inputRef = useRef(null);
   const listId = useId();
 
@@ -46,9 +49,13 @@ export default function Launcher() {
     const onKey = (e) => {
       if (!isShortcut(e)) return;
       e.preventDefault();
+      setReturnFocus(true);
       setOpen(true);
     };
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      setReturnFocus(true);
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => {
@@ -72,6 +79,7 @@ export default function Launcher() {
 
   const go = useCallback(
     (feature) => {
+      if (feature.route.includes("#")) setReturnFocus(false);
       close();
       navigate(feature.route);
       // A setting or help inside a feature: say where to find it once there.
@@ -117,6 +125,7 @@ export default function Launcher() {
       className="tm-launcher"
       width={560}
       destroyOnClose
+      focusTriggerAfterClose={returnFocus}
       afterOpenChange={(isOpen) => isOpen && inputRef.current?.focus()}
     >
       <label className="tm-visually-hidden" htmlFor={`${listId}-input`}>

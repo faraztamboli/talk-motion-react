@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:e2e:subtitles": "node e2e/subtitle-designer/run.mjs",
     "test:e2e:layout": "node e2e/layout/run.mjs",
+    "test:e2e:journeys": "node e2e/journeys/run.mjs",
     "lint": "eslint src --ext .js,.jsx",
     "deploy": "node scripts/deploy.mjs"
   },
@@ -45,6 +46,7 @@
     "@types/react": "^18.0.24",
     "@types/react-dom": "^18.0.8",
     "@vitejs/plugin-react": "^2.2.0",
+    "axe-core": "^4.14.1",
     "eslint": "^8.29.0",
     "eslint-plugin-react": "^7.31.11",
     "jsdom": "^22.1.0",
@@ -52,5 +54,8 @@
     "vite": "3.2.3",
     "vitest": "^0.34.6",
     "ws": "^8.23.1"
+  },
+  "overrides": {
+    "rc-select": "14.7.4"
   }
 }

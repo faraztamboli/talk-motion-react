@@ -202,7 +202,13 @@
 /* Phone: one column, the preview after the settings would be far away, so it comes first. */
 @media (max-width: 860px) {
   .tm-a11y {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%; /* never wider than the phone, however long a button's words are */
     padding: 16px 12px calc(140px + var(--tm-bottom-space, 0px));
+  }
+  :root:has(.tm-a11y__bar) {
+    scroll-padding-bottom: calc(14rem + var(--tm-bottom-space, 0px));
   }
   .tm-a11y__layout {
     grid-template-columns: minmax(0, 1fr);
@@ -216,3 +222,17 @@
   }
 }
 
+/* Buttons on this page wrap their words instead of being cut when the text is large. */
+.tm-a11y__bar .ant-btn,
+.tm-a11y__preview .ant-btn,
+.tm-a11y__setting-head .ant-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+/* The Save bar stays at the bottom of the window. Room is kept for it whenever the browser
+   scrolls a control into view (Tab, or a link to one setting), so the control with focus is not
+   under the bar (WCAG 2.2, 2.4.11 Focus Not Obscured). In rem: the bar grows with the text. */
+:root:has(.tm-a11y__bar) {
+  scroll-padding-bottom: 9rem;
+}

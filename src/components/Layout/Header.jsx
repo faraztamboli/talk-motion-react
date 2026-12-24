@@ -9,6 +9,7 @@ import LauncherButton from "../../features/launcher/LauncherButton";
 import AccessibilityButton from "../../features/preferences/AccessibilityButton";
 import NoticeHistory from "../accessibility/NoticeHistory";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import logoSmall from "../../media/images/logo-small.png";
 import "./mobile.css";
 
@@ -39,6 +40,7 @@ function PhoneHeader() {
 }
 
 const Header = (props) => {
+  const { t } = useTranslation();
   if (props.phone) return <PhoneHeader />;
   const style = {
     padding: 0,
@@ -72,34 +74,28 @@ const Header = (props) => {
         type="flex"
         justify="space-between"
         align="middle"
+        wrap={false}
         style={{ height: "100%" }}
       >
         <Col>
-          {React.createElement(
-            props.collapsed ? MenuUnfoldOutlined : MenuFoldOutlined,
-            {
+          {/* A real button, so the keyboard reaches it and a screen reader says whether the menu
+              shows its names (expanded) or only its icons. */}
+          <button
+            type="button"
+            className="tm-menu-toggle"
+            onClick={() => props.onCollapsed()}
+            aria-label={t("header.sideMenu", "Side menu names")}
+            aria-expanded={!props.collapsed}
+            title={props.collapsed ? t("header.menuWide", "Show the menu names") : t("header.menuNarrow", "Show only the menu icons")}
+          >
+            {React.createElement(props.collapsed ? MenuUnfoldOutlined : MenuFoldOutlined, {
               className: "trigger",
-              onClick: () => props.onCollapsed(),
-              style: {
-                fontSize: "18px",
-                color: "var(--color-neutral-700)",
-                cursor: "pointer",
-                transition: "all 0.2s ease-in-out",
-                padding: "8px",
-                borderRadius: "6px"
-              },
-              onMouseEnter: (e) => {
-                e.currentTarget.style.backgroundColor = "var(--color-neutral-100)";
-                e.currentTarget.style.color = "var(--color-primary)";
-              },
-              onMouseLeave: (e) => {
-                e.currentTarget.style.backgroundColor = "transparent";
-                e.currentTarget.style.color = "var(--color-neutral-700)";
-              }
-            }
-          )}
+              "aria-hidden": true,
+              style: { fontSize: "18px", color: "inherit" },
+            })}
+          </button>
         </Col>
-        <Col className="flex flex-center-center" style={{ gap: "16px" }}>
+        <Col className="flex flex-center-center tm-header-tools">
           <FeatureGate flag="launcher">
             <LauncherButton />
           </FeatureGate>

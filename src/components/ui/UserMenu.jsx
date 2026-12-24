@@ -28,10 +28,9 @@ export const UserMenu = () => {
   useEffect(() => {
     getUserProfile()
       .then((res) => {
-        console.log(res);
         dispatch(setProfileImg(res.sm_img));
       })
-      .catch((err) => console.log(err));
+      .catch(() => {}); // the menu works without a picture
   }, []);
 
   const photo = pictureUrl(profileImg) || userIcon;

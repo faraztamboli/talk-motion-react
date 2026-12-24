@@ -26,7 +26,7 @@ export default function LauncherButton({ compact = false }) {
       aria-keyshortcuts={isMac() ? "Meta+K" : "Control+K"}
       title={`${label} (${shortcut})`}
     >
-      {compact ? null : t("launcher.button", "Search")}
+      {compact ? null : <span className="tm-launcher-btn__label">{t("launcher.button", "Search")}</span>}
     </Button>
   );
 }

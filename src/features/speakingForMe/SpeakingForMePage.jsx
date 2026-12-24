@@ -243,7 +243,7 @@ function PhrasesCard() {
       ) : (
         groups.map((g) => (
           <div key={g.key}>
-            <Typography.Title level={5}>{t(`speaking.set.${g.key}`, g.label)}</Typography.Title>
+            <Typography.Title level={2} className="tm-page-subtitle">{t(`speaking.set.${g.key}`, g.label)}</Typography.Title>
             <List size="small" dataSource={g.items} renderItem={(p) => <PhraseRow phrase={p} onChanged={reload} />} />
           </div>
         ))
@@ -412,7 +412,7 @@ export default function SpeakingForMePage() {
   const { t } = useTranslation();
   return (
     <div className="sfm-page">
-      <Typography.Title level={3} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="tm-page-title">
         {t("speaking.title", "Speaking for me")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
@@ -420,7 +420,7 @@ export default function SpeakingForMePage() {
           "speaking.intro",
           "Set up how TalkMotion speaks for you in a conversation: phrases you can say with one tap, facts suggestions can use, and your voice."
         )}{" "}
-        <Link to="/conversation">{t("conversation.startNew", "Start a conversation")}</Link>
+        <Link to="/conversation" className="tm-text-link">{t("conversation.startNew", "Start a conversation")}</Link>
       </Typography.Paragraph>
       <PhrasesCard />
       <AboutCard />

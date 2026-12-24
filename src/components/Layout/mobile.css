@@ -545,3 +545,50 @@ body.tm-filling-screen .tm-topbar {
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-more__chev {
   color: var(--tm-text-muted);
 }
+
+/* ---------- Header beside the side menu (not a phone) ---------- */
+
+.tm-menu-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-neutral-700);
+  cursor: pointer;
+}
+.tm-menu-toggle:hover {
+  background: var(--color-neutral-100);
+  color: var(--color-primary);
+}
+.tm-menu-toggle:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #0b57d0);
+  outline-offset: 2px;
+}
+.tm-header-tools {
+  gap: 16px;
+}
+/* A narrow window that still has the side menu (768 to 991 px wide): the header has room for the
+   icons, not the words. The words stay in the page for screen readers, and each button keeps its
+   tooltip. Before this the buttons fell out of the header onto the page. */
+@media (min-width: 768px) and (max-width: 991px) {
+  .tm-header-tools {
+    gap: 8px;
+  }
+  .tm-header-tools .tm-launcher-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tm-header-tools .tm-launcher-btn,
+  .tm-header-tools .tm-cart-btn {
+    min-width: 40px;
+    padding-inline: 10px;
+  }
+}

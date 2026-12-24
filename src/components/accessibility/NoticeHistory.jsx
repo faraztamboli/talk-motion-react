@@ -64,7 +64,8 @@ export default function NoticeHistory({ compact = false }) {
         aria-label={name}
         title={name}
       >
-        {compact ? null : <span>{t("notices.button", "Notices")}</span>}
+        {/* The space keeps the words on the button ("Notices 2") inside its name ("Notices, 2 new"). */}
+        {compact ? null : <span className="tm-launcher-btn__label">{t("notices.button", "Notices")} </span>}
         {unread ? (
           <span className="tm-notices-count" aria-hidden="true">
             {unread}

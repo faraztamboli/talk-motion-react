@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DESTINATIONS, FEATURES, availableFeatures } from "./features";
+import { DESTINATIONS, FEATURES, availableFeatures, featureById, featureForms } from "./features";
 import { normalize, searchFeatures } from "./match";
 
 const ALL_ON = { conversation_v2: true, sign_board: true, legacy_models_visible: true, has_locations: true, platform_admin: true, theme_choice: true };
@@ -30,8 +30,38 @@ describe("feature registry", () => {
   });
 
   it("only points at pages that exist", () => {
-    const missing = [...FEATURES.map((f) => f.route), ...DESTINATIONS.map((d) => d.route)].filter((r) => !routeExists(r));
+    const missing = [...FEATURES.flatMap(featureForms).map((f) => f.route), ...DESTINATIONS.map((d) => d.route)].filter((r) => !routeExists(r));
     expect(missing).toEqual([]);
+  });
+
+  it("describes every variant as completely as the feature it replaces", () => {
+    const destinations = new Set(DESTINATIONS.map((d) => d.id));
+    for (const f of FEATURES.filter((x) => x.variants)) {
+      for (const [i, form] of featureForms(f).slice(1).entries()) {
+        expect(f.variants[i].flag, `${f.id} variant ${i} flag`).toBeTruthy();
+        expect(form.id).toBe(f.id);
+        expect(form.name && form.description && form.route && form.icon, f.id).toBeTruthy();
+        expect(destinations.has(form.destination), `${f.id} variant destination`).toBe(true);
+      }
+    }
+  });
+
+  it("gives the caption size as the conversation's control, or as the setting once settings are released (Journey K)", () => {
+    const find = (flags) => availableFeatures(flags).find((f) => f.id === "caption-size");
+    const inConversation = find(ALL_ON);
+    expect(inConversation.route).toBe("/conversation");
+    expect(inConversation.hint).toMatch(/Text size at the top/);
+    const setting = find({ ...ALL_ON, preferences: true });
+    expect(setting).toMatchObject({ id: "caption-size", name: "Caption size", route: "/me/accessibility#caption-size", destination: "me" });
+    expect(setting.hint).toBeUndefined();
+    // The same object each time, so lists and the search index do not churn.
+    expect(find({ ...ALL_ON, preferences: true })).toBe(setting);
+    expect(featureById("caption-size")).toBe(inConversation);
+    expect(featureById("caption-size", { preferences: true })).toBe(setting);
+    // Safe as a map callback: an index is not a set of flags.
+    expect(["caption-size"].map(featureById)[0]).toBe(inConversation);
+    // The conversation must be available too: the setting never appears without it.
+    expect(find({ preferences: true })).toBeUndefined();
   });
 
   it("hides features whose flag is off (TM-INV-014)", () => {
@@ -98,6 +128,11 @@ describe("launcher search", () => {
     ])("%s -> %s", (query, id) => {
       expect(searchFeatures(query, PREFS_ON)[0]?.feature.id).toBe(id);
     });
+    it("opens the caption-size setting for captions (Journey K)", () => {
+      const [first] = searchFeatures("Make captions bigger", PREFS_ON);
+      expect(first.feature.id).toBe("caption-size");
+      expect(first.feature.route).toBe("/me/accessibility#caption-size");
+    });
     it("still offers the settings page for captions", () => {
       const ids = searchFeatures("Make captions bigger", PREFS_ON).slice(0, 3).map((r) => r.feature.id);
       expect(ids).toContain("accessibility");
@@ -137,6 +172,12 @@ describe("launcher search", () => {
     }
     // A finished "mode" (followed by a space) is that whole word.
     expect(searchFeatures("dark mode ", off)).toEqual([]);
+  });
+
+  it("answers nothing for things TalkMotion does not do (Journey K uses the same three)", () => {
+    for (const query of ["order a pizza", "book a flight to paris", "call an ambulance for me"]) {
+      expect(searchFeatures(query, { ...ALL_ON, preferences: true, destinations: true }).map((r) => r.feature.id), query).toEqual([]);
+    }
   });
 
   it("normalizes punctuation and apostrophes", () => {

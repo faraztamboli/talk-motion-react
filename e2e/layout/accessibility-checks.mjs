@@ -172,7 +172,8 @@ try {
     const saved = server.doc?.accessibility || {};
     record(1440, "Save sends both to the account", saved.text_size === "s" && saved.caption_size === "xl", JSON.stringify({ t: saved.text_size, c: saved.caption_size }));
     // The notice stays readable: a Close button only for important notices; a success closes itself.
-    record(1440, "a saved notice is shown", (await page.getByText("Accessibility settings saved.").count()) > 0);
+    // W-6 changed the words: the notice says where the settings were kept.
+    record(1440, "a saved notice is shown", (await page.getByText("Accessibility settings saved to your account.").count()) > 0);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("h1.tm-a11y__title");

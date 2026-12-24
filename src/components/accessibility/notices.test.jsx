@@ -14,11 +14,13 @@ import {
   getUnreadNotices,
   markNoticesRead,
   noticeSeconds,
+  notices,
   resetNoticesForTests,
   setNoticePolicy,
   showNotice,
   wrapMessageApi,
 } from "./notices";
+import { message } from "antd";
 import { readingSeconds } from "./announcer";
 import NoticeHistory from "./NoticeHistory";
 
@@ -223,5 +225,21 @@ describe("the Notices button: notices can be read again with the keyboard (revie
     setNoticePolicy({ keep: false });
     showNotice(fakeApi(), "error", "Not saved.");
     expect(getNoticeHistory()).toEqual([]);
+  });
+});
+
+describe("static notices (notices.info and the others)", () => {
+  it("take a config object like antd's, so the search's hint is shown (WP6, Journey K)", () => {
+    const open = vi.spyOn(message, "open").mockImplementation(() => {});
+    try {
+      notices.info({ content: "Use Text size at the top.", duration: 8 });
+      expect(open).toHaveBeenLastCalledWith({ type: "info", content: "Use Text size at the top.", duration: 8 });
+      setNoticePolicy({ keep: true, untilClosed: false });
+      notices.info({ content: "Use Text size at the top.", duration: 8 });
+      expect(open.mock.lastCall[0]).toMatchObject({ type: "info", content: "Use Text size at the top." });
+      expect(getNoticeHistory()[0].text).toBe("Use Text size at the top.");
+    } finally {
+      open.mockRestore();
+    }
   });
 });
