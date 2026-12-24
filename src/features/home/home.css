@@ -312,6 +312,12 @@
   margin: 0;
   color: var(--tm-text-secondary, #4b5563);
 }
+/* Staff: the location one tap is for, and its private mode (W-9). Its own row, full contrast. */
+.tm-first__where {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--tm-text-primary, #111827);
+}
 .tm-first__other {
   display: inline-block;
   min-height: 44px;
