@@ -72,6 +72,7 @@ export default function SignDraftTray({
   onEdit,
   onReject,
   onClose,
+  onKeepDraft = null,
   disabled = false,
   signedIn = true,
 }) {
@@ -126,6 +127,14 @@ export default function SignDraftTray({
     englishMs: d.meta.englishMs ?? null,
     shownAt: d.shownAt,
   });
+
+  // Deaf-first WP7: a draft still on the screen when signing is closed is handed over as words,
+  // not dropped (TM-INV-011). It is not spoken: the countdown ends with this panel.
+  const keepRef = useRef(null);
+  keepRef.current = () => {
+    if (draftRef.current) onKeepDraft?.(draftOut(draftRef.current));
+  };
+  useEffect(() => () => keepRef.current(), []);
 
   const speak = (text, { auto = false } = {}) => {
     const d = draftRef.current;
@@ -286,6 +295,7 @@ SignDraftTray.propTypes = {
   onEdit: PropTypes.func.isRequired,
   onReject: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
+  onKeepDraft: PropTypes.func,
   disabled: PropTypes.bool,
   signedIn: PropTypes.bool,
 };

@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Input, Radio, Select, Space, Switch, Typography } from "antd";
 import { HistoryOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { useFlag } from "../../../hooks/useFlag";
 import { useTranslation } from "react-i18next";
-import { PERSONAL, chosenLocationValue, isPrivate, startConversation, venueLocations } from "../setup";
+import { PERSONAL, chosenLocationValue, isPrivate, readLastSetup, startConversation, venueLocations } from "../setup";
+import { roleWording } from "../roleWording";
 import "../conversation.css";
 import RelatedActions from "../../destinations/RelatedActions";
 
@@ -15,6 +16,8 @@ export default function ConversationStart() {
   const navigate = useNavigate();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
   const destinations = useFlag("destinations");
+  // Deaf-first WP7: functional wording, and the page opens on this device's last choices.
+  const workspace = useFlag("workspace");
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [role, setRole] = useState("primary");
   const [mode, setMode] = useState("same_device");
@@ -23,6 +26,26 @@ export default function ConversationStart() {
   const [location, setLocation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [fromLastTime, setFromLastTime] = useState(false);
+  const touched = useRef(false);
+  const words = roleWording(t, workspace);
+
+  // The flag arrives with the account, after the first render. The saved choices are put in once,
+  // and never over something the person has already changed.
+  useEffect(() => {
+    if (!workspace || touched.current) return;
+    const saved = readLastSetup();
+    if (!saved) return;
+    setRole(saved.role);
+    setMode(saved.mode);
+    setPlainLanguage(saved.plainLanguage);
+    setLocation(saved.location);
+    setFromLastTime(true);
+  }, [workspace]);
+  const chosen = (set) => (value) => {
+    touched.current = true;
+    set(value);
+  };
 
   // Staff at one location start conversations for it unless they choose otherwise.
   const locationValue = chosenLocationValue(location, locations);
@@ -32,10 +55,11 @@ export default function ConversationStart() {
     setBusy(true);
     setError(null);
     try {
-      // Remembered as this device's last setup for Home's one-tap start, only with `destinations`.
+      // Remembered as this device's last setup: for Home's one-tap start (`destinations`) and for
+      // this page the next time (`workspace`). With both off nothing is written (R-7).
       const next = await startConversation(
         { role, mode, plainLanguage, partnerLabel, location: locationValue },
-        { locations, remember: Boolean(destinations) }
+        { locations, remember: Boolean(destinations || workspace) }
       );
       navigate(next.path, { state: next.state });
     } catch (err) {
@@ -55,23 +79,29 @@ export default function ConversationStart() {
         }
       >
         <Space direction="vertical" size="large" style={{ width: "100%" }}>
+          {fromLastTime && (
+            <div className="conv-last-time" role="note">
+              {t("conversation.fromLastTime", "These are the choices from last time on this device. Change any of them before you start.")}
+            </div>
+          )}
+
           <div>
-            <Typography.Title level={2} className="tm-page-subtitle">{t("conversation.whoAreYou", "Who is using this phone?")}</Typography.Title>
-            <Radio.Group className="conv-choice" value={role} onChange={(e) => setRole(e.target.value)}>
+            <Typography.Title level={2} className="tm-page-subtitle">{words.question}</Typography.Title>
+            <Radio.Group className="conv-choice" value={role} onChange={(e) => chosen(setRole)(e.target.value)}>
               <Radio value="primary">
-                <strong>{t("conversation.rolePrimary", "I am Deaf or can't speak")}</strong>
-                <div>{t("conversation.rolePrimaryHelp", "I read captions and type. The phone speaks for me.")}</div>
+                <strong>{words.primary.label}</strong>
+                <div>{words.primary.help}</div>
               </Radio>
               <Radio value="partner">
-                <strong>{t("conversation.rolePartner", "I can hear and speak")}</strong>
-                <div>{t("conversation.rolePartnerHelp", "I talk, and my words appear as captions.")}</div>
+                <strong>{words.partner.label}</strong>
+                <div>{words.partner.help}</div>
               </Radio>
             </Radio.Group>
           </div>
 
           <div>
             <Typography.Title level={2} className="tm-page-subtitle">{t("conversation.howMany", "How many phones?")}</Typography.Title>
-            <Radio.Group className="conv-choice" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <Radio.Group className="conv-choice" value={mode} onChange={(e) => chosen(setMode)(e.target.value)}>
               <Radio value="same_device">
                 <strong>{t("conversation.oneDevice", "Just this one")}</strong>
                 <div>{t("conversation.oneDeviceHelp", "Share the screen with the other person.")}</div>
@@ -114,7 +144,7 @@ export default function ConversationStart() {
                 size="large"
                 style={{ width: "100%" }}
                 value={locationValue}
-                onChange={setLocation}
+                onChange={chosen(setLocation)}
                 options={[
                   ...locations.map((l) => ({ value: l.id, label: l.name })),
                   { value: PERSONAL, label: t("conversation.personalUse", "Just me (not for a location)") },
@@ -136,7 +166,7 @@ export default function ConversationStart() {
 
           {!privateMode && (
             <Space align="center">
-              <Switch checked={plainLanguage} onChange={setPlainLanguage} aria-label={t("conversation.plainToggle", "Plain-language captions")} />
+              <Switch checked={plainLanguage} onChange={chosen(setPlainLanguage)} aria-label={t("conversation.plainToggle", "Plain-language captions")} />
               <span>
                 <strong>{t("conversation.plainToggle", "Plain-language captions")}</strong>{" "}
                 {t("conversation.plainToggleHelp", "(adds a simpler version of what is said, when available)")}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Input, Popover, Select, Switch, Tooltip } from "antd";
-import { AppstoreOutlined, BulbOutlined, CloseOutlined, EyeInvisibleOutlined, SettingOutlined, SoundOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, BulbOutlined, CloseOutlined, EditOutlined, EyeInvisibleOutlined, SettingOutlined, SoundOutlined } from "@ant-design/icons";
 import { FaSignLanguage } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -48,10 +48,26 @@ export default function ComposeTray({
   prefs = null, // { autoSuggest, tapToSpeak } shown in the reply settings, or null
   onPrefChange,
   settingsLink = true, // link to /conversation/speaking (accounts only)
+  // Deaf-first WP7 (flag workspace): the conversation's draft store (draftStore.js). With it the
+  // words are kept outside this tray, so nothing that closes or replaces the tray's parts loses
+  // them, and the Sign and Phrases buttons are left to the mode row above.
+  draftStore = null,
 }) {
   const { t } = useTranslation();
-  const [text, setText] = useState("");
-  const [draft, setDraft] = useState(null); // suggestion the text started from
+  const [localText, setLocalText] = useState("");
+  const [localDraft, setLocalDraft] = useState(null); // suggestion the text started from
+  const stored = Boolean(draftStore);
+  const text = stored ? draftStore.text : localText;
+  const draft = stored ? draftStore.origin : localDraft;
+  const typed = (value) => (stored ? draftStore.type(value) : setLocalText(value));
+  // Words put in the box, or the box emptied, by something other than typing.
+  const fill = (value, origin) => {
+    if (stored) return draftStore.replace(value, origin);
+    setLocalText(value);
+    setLocalDraft(origin);
+    return undefined;
+  };
+  const afterSpeak = () => (stored ? draftStore.spoken() : fill("", null));
   const typingRef = useRef(false);
   const idleTimer = useRef(null);
   const inputRef = useRef(null);
@@ -94,18 +110,29 @@ export default function ComposeTray({
     onTyping?.(value);
   };
 
-  useEffect(() => () => clearTimeout(idleTimer.current), []);
+  const typingOff = useRef(null);
+  typingOff.current = () => stored && setTyping(false);
+  useEffect(
+    () => () => {
+      clearTimeout(idleTimer.current);
+      // With the mode row the tray goes away while reading captions: "is typing" must not stay on.
+      typingOff.current();
+    },
+    []
+  );
 
   useEffect(() => {
     if (!prefill?.text) return;
-    setText(prefill.text);
+    // The tray can come back (from reading captions) with the same prefill: it fills only once.
+    if (stored && draftStore.prefillNonce === prefill.nonce) return;
     // A sign draft moved here to be edited keeps its draft, so the edit is counted as one.
-    setDraft(prefill.draft || null);
+    if (stored) draftStore.replace(prefill.text, prefill.draft || null, prefill.nonce);
+    else fill(prefill.text, prefill.draft || null);
     inputRef.current?.focus();
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleChange = (event) => {
-    setText(event.target.value);
+    typed(event.target.value);
     setTyping(Boolean(event.target.value));
     clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setTyping(false), TYPING_IDLE_MS);
@@ -115,8 +142,7 @@ export default function ComposeTray({
     const value = text.trim();
     if (!value || disabled) return;
     onSpeak({ text: value, draft });
-    setText("");
-    setDraft(null);
+    afterSpeak();
     clearTimeout(idleTimer.current);
     setTyping(false);
     inputRef.current?.focus();
@@ -127,12 +153,11 @@ export default function ComposeTray({
     if (tapToSpeak && !disabled) {
       // The person asked for one tap to speak a suggestion; it still counts as accepted.
       onSpeak({ text: item.text, draft: picked });
-      setText("");
-      setDraft(null);
+      // With the draft store, saying a suggestion leaves what the person was typing alone.
+      if (!stored) afterSpeak();
       return;
     }
-    setText(item.text);
-    setDraft(picked);
+    fill(item.text, picked);
     inputRef.current?.focus();
   };
 
@@ -149,11 +174,68 @@ export default function ComposeTray({
       event.preventDefault();
       speak();
     } else if (event.key === "Escape") {
-      setText("");
-      setDraft(null);
+      fill("", null);
       setTyping(false);
     }
   };
+
+  // What the draft store keeps besides the box itself: the text something replaced, and a sign
+  // draft left behind when signing was closed. Each is shown in words with its own buttons.
+  const keptRow = stored && (draftStore.previous || draftStore.held) && (
+    <div className="conv-kept" role="group" aria-label={t("conversation.keptDrafts", "Kept for you")}>
+      {draftStore.held && (
+        <div className="conv-kept__item">
+          <FaSignLanguage aria-hidden />
+          <span className="conv-kept__text">
+            {t("conversation.heldSign", "From your signing, not spoken:")} <q>{draftStore.held.text}</q>
+          </span>
+          <Button
+            onClick={() => {
+              const held = draftStore.held;
+              draftStore.hold(null);
+              draftStore.replace(held.text, held);
+              inputRef.current?.focus();
+            }}
+          >
+            {t("conversation.useHeldSign", "Put it in the box")}
+          </Button>
+          <Button
+            onClick={() => {
+              onReject?.(draftStore.held);
+              draftStore.hold(null);
+              inputRef.current?.focus();
+            }}
+          >
+            {t("conversation.removeHeldSign", "Remove")}
+          </Button>
+        </div>
+      )}
+      {draftStore.previous && (
+        <div className="conv-kept__item">
+          <EditOutlined aria-hidden />
+          <span className="conv-kept__text">
+            {t("conversation.previousText", "What you typed before is kept:")} <q>{draftStore.previous.text}</q>
+          </span>
+          <Button
+            onClick={() => {
+              draftStore.putBack();
+              inputRef.current?.focus();
+            }}
+          >
+            {t("conversation.putBack", "Put it back")}
+          </Button>
+          <Button
+            onClick={() => {
+              draftStore.forgetPrevious();
+              inputRef.current?.focus();
+            }}
+          >
+            {t("conversation.forgetPrevious", "Forget it")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   const items = suggestions?.items || [];
   // What the API says about the person's About me note. Each code has its own words; a code this
@@ -305,7 +387,7 @@ export default function ComposeTray({
           {`${t("conversation.showSuggestions", "Suggestions")}${items.length > 0 ? ` (${items.length})` : ""}`}
         </Button>
       )}
-      {signAvailable && onToggleSign && (
+      {signAvailable && onToggleSign && !stored && (
         <Button
           size="large"
           icon={<FaSignLanguage aria-hidden />}
@@ -317,10 +399,10 @@ export default function ComposeTray({
           {t("conversation.sign", "Sign")}
         </Button>
       )}
-      {onTogglePhrases && (
+      {onTogglePhrases && !stored && (
         <Button
           size="large"
-          icon={<AppstoreOutlined />}
+          icon={<AppstoreOutlined aria-hidden />}
           onClick={onTogglePhrases}
           aria-pressed={phrasesOpen}
           type={phrasesOpen ? "primary" : "default"}
@@ -376,13 +458,14 @@ export default function ComposeTray({
   //  - phones on their side: suggestions, phrases, buttons, and the typing box at the bottom of
   //    the right-hand column, level with the newest caption on the left.
   // Keyed, so turning the phone moves the typing box without losing focus or the text.
-  const parts = { chips: chipsRow, phrases: phrasesOpen && phraseBoard, typing: typingBox, buttons: buttonsRow };
+  // The kept words (draft store only) stay next to the typing box, on the side away from the captions.
+  const parts = { chips: chipsRow, phrases: phrasesOpen && phraseBoard, typing: typingBox, buttons: buttonsRow, kept: keptRow };
   const order =
     layout === "portrait"
-      ? ["typing", "buttons", "chips", "phrases"]
+      ? ["typing", "kept", "buttons", "chips", "phrases"]
       : layout === "landscape"
-        ? ["chips", "phrases", "buttons", "typing"]
-        : ["chips", "phrases", "typing", "buttons"];
+        ? ["chips", "phrases", "buttons", "kept", "typing"]
+        : ["chips", "phrases", "kept", "typing", "buttons"];
   return (
     <div className={`conv-tray${layout ? ` conv-tray--${layout}` : ""}`}>
       {order.map((key) => (

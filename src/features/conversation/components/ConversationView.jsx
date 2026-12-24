@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
-import { AudioMutedOutlined, AudioOutlined, ControlOutlined, DownloadOutlined, ShareAltOutlined, StopOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, ControlOutlined, DownloadOutlined, LoadingOutlined, ShareAltOutlined, StopOutlined, WarningOutlined } from "@ant-design/icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -42,6 +42,8 @@ import {
 import "../conversation.css";
 import Suggestion from "../../destinations/Suggestion";
 import useCompactLayout from "../useCompactLayout";
+import ModeSwitcher, { initialWorkMode } from "./ModeSwitcher";
+import { hasDraft, useDraftStore } from "../draftStore";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -162,6 +164,25 @@ export default function ConversationView({
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(startWith === "signs");
+  // Deaf-first WP7 (flag workspace): one way of taking part at a time under the captions, chosen
+  // in one row, and the reply being written kept in one store so no change of mode loses it
+  // (TM-INV-011). On when this person has the flag, or when the person who started the
+  // conversation has it: a guest who joined by code has no flags, so the server's hello says so
+  // (as it does for audio_intent). Until the hello arrives nothing can be typed, so the change
+  // of layout loses nothing.
+  const ownWorkspace = useFlag("workspace");
+  const workspace = ownWorkspace || Boolean(conv.workspace);
+  const draftStore = useDraftStore();
+  const [workMode, setWorkMode] = useState(() => initialWorkMode(startWith, { signAvailable: true }));
+  // Words sent to the typing box while it is away (reading captions) bring it back.
+  useEffect(() => {
+    if (workspace && prefill) setWorkMode((m) => (m === "captions" ? "type" : m));
+  }, [prefill?.nonce]); // once per prefill: `workspace` does not change while a prefill waits
+  // Nothing written is left behind when the conversation ends.
+  const clearDraft = draftStore.clear;
+  useEffect(() => {
+    if (conv.ended) clearDraft();
+  }, [conv.ended, clearDraft]);
   // AUD-3: how this device listens (kept on the device), and "listen anyway" for this
   // conversation in signing-only mode. AUD-4: what the reader decided about unclear captions.
   const [listenMode, setListenModeState] = useState(readListenMode);
@@ -428,7 +449,7 @@ export default function ConversationView({
   }, [micDenied, audioIntent]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
-  const phrases = useQuickPhrases({ signedIn: !guest, enabled: prefs.phrasesOpen });
+  const phrases = useQuickPhrases({ signedIn: !guest, enabled: workspace ? workMode === "phrases" : prefs.phrasesOpen });
   const voiceField = voices.voiceId ? { voice: { provider_voice_id: voices.voiceId } } : {};
 
   /**
@@ -655,6 +676,14 @@ export default function ConversationView({
   // Signing needs the person's own classic sign models, so not for guests or lessons.
   const signAvailable = Boolean(signFlag) && !guest && !isLesson;
   signCapRef.current = signAvailable;
+  // WP7: the mode shown. Signing that is not available here falls back to typing.
+  const mode = workMode === "signs" && !signAvailable ? "type" : workMode;
+  const changeMode = (next) => {
+    // A tap: let this browser play the speech that a clear sign draft says by itself later.
+    if (next === "signs") player.unlock();
+    setSignOpen(next === "signs");
+    setWorkMode(next);
+  };
   // Suggestions come by themselves for the person who replies by typing or signing: on a shared
   // phone that is whoever types on it; on two phones, the primary (Deaf or non-speaking) side.
   autoRef.current = {
@@ -927,14 +956,30 @@ export default function ConversationView({
             )}
           </Typography.Text>
         )}
+        {/* WP7: getting ready is a state too. With server recognition the microphone is on a moment
+            before the server takes sound; nothing said then becomes a caption. */}
+        {workspace && listen && serverAsr && mic.active && !audioReady && !selfMuted && (
+          <Typography.Text type="secondary" role="status" className="conv-state-line">
+            <LoadingOutlined aria-hidden /> {t("conversation.asrStarting", "Getting ready to turn speech into text…")}
+          </Typography.Text>
+        )}
         {(serverAsr ? mic.error : asr.error) === "mic_denied" && (
-          <Typography.Text type="danger">
+          <Typography.Text type="danger" className="conv-state-line">
+            {workspace && <WarningOutlined aria-hidden />}{" "}
             {t("conversation.micDenied", "Microphone access was blocked. Allow it in the browser settings.")}
           </Typography.Text>
         )}
         {serverAsr && mic.error === "mic_failed" && (
-          <Typography.Text type="danger">
+          <Typography.Text type="danger" className="conv-state-line">
+            {workspace && <WarningOutlined aria-hidden />}{" "}
             {t("conversation.micFailed", "The microphone could not be started. Check that no other app is using it.")}
+          </Typography.Text>
+        )}
+        {/* WP7: the browser's own recognition stopped for another reason. Before, nothing said so. */}
+        {workspace && !serverAsr && listen && Boolean(asr.error) && asr.error !== "mic_denied" && (
+          <Typography.Text type="danger" role="status" className="conv-state-line">
+            <WarningOutlined aria-hidden />{" "}
+            {t("conversation.asrTrouble", "Speech is not being turned into text right now. This device keeps trying. You can type instead.")}
           </Typography.Text>
         )}
       </div>
@@ -961,7 +1006,8 @@ export default function ConversationView({
       {/* The page's heading, for screen readers: the screen itself starts with who is here. */}
       <h1 className="tm-visually-hidden">{t("conversation.pageTitle", "Conversation")}</h1>
       <div className="conv-header">
-        <ParticipantsBar participants={conv.participants} meId={meId} />
+        {/* WP7: the connection is in words all the time, "Online" included, where "You (here)" stood (TM-INV-009). */}
+        <ParticipantsBar participants={conv.participants} meId={meId} connection={workspace && !conv.ended ? status : null} />
         <Space wrap>
           {!compactHeader && (
             <Button
@@ -1057,6 +1103,7 @@ export default function ConversationView({
         // than a private conversation's 15 minutes. So no tap-to-look-up there (nor before the
         // settings are known).
         tapWords={!guest && !(isPrivate || !conv.info)}
+        workspace={workspace}
         review={
           audioIntent
             ? {
@@ -1109,7 +1156,8 @@ export default function ConversationView({
           onSpeak={onSpeak}
           onReject={onReject}
           onEdit={(draft) => setPrefill({ text: draft.text, nonce: Date.now(), draft })}
-          onClose={() => setSignOpen(false)}
+          onClose={() => (workspace ? changeMode("type") : setSignOpen(false))}
+          onKeepDraft={workspace ? draftStore.hold : null}
         />
         </Suspense>
         </aside>
@@ -1122,7 +1170,7 @@ export default function ConversationView({
           screen and scrolls by itself, so the newest caption stays right above the typing box
           (W-4). On wider screens it changes nothing (display: contents). */}
       {!isLesson && (
-      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
+      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}${workspace && mode === "captions" ? " conv-dock--reading" : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
       {/* Below the captions, so on a small phone the newest caption comes first. On an upright
           phone it comes after the typing box and its buttons (in the page too, so the keyboard
           order is the order on the screen). */}
@@ -1130,6 +1178,18 @@ export default function ConversationView({
       {listenInDock && audioBar}
       {layout !== "portrait" && interpreterNotice}
 
+      {workspace && (
+        <ModeSwitcher
+          mode={mode}
+          onChange={changeMode}
+          signAvailable={signAvailable}
+          draftKept={hasDraft(draftStore)}
+          suggestionCount={conv.suggestions?.items?.length || 0}
+        />
+      )}
+      {/* Reading captions (WP7): the typing box is away and the captions take its room. What was
+          written stays in the draft store. */}
+      {(!workspace || mode !== "captions") && (
       <ComposeTray
         onSpeak={onSpeak}
         onReject={onReject}
@@ -1150,7 +1210,8 @@ export default function ConversationView({
           setSignOpen((open) => !open);
         }}
         tapToSpeak={prefs.tapToSpeak}
-        phrasesOpen={prefs.phrasesOpen}
+        phrasesOpen={workspace ? mode === "phrases" : prefs.phrasesOpen}
+        draftStore={workspace ? draftStore : null}
         onTogglePhrases={() => setPref("phrasesOpen", !prefs.phrasesOpen)}
         phraseBoard={
           <PhraseBoard
@@ -1165,6 +1226,7 @@ export default function ConversationView({
         onPrefChange={setPref}
         settingsLink={!guest}
       />
+      )}
       {layout === "portrait" && interpreterNotice}
       </div>
       )}

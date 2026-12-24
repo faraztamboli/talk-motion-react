@@ -55,11 +55,12 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } = {}) {
   let doc = preferences;
   let tick = 0;
   const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
   const server = {
+    flags, // also seeds this device's kept copy (openPerson)
     created: [], // bodies of POST /conversations
     sent: [], // messages the page sent on the conversation socket
     socket: null,
@@ -69,6 +70,10 @@ export function makeServer({ flags = FLAGS, preferences = null } = {}) {
     /** The other person says something. */
     say(id, text, extra = {}) {
       server.socket.send(envelope("utterance.final", { id, participant_id: "pat", source: "speech", modality: "speech_browser", text, spoken_ts: "2026-12-24T10:00:00Z", ...extra }));
+    },
+    /** Words of the other person that are still being recognised. */
+    partial(text) {
+      server.socket.send(envelope("utterance.partial", { participant_id: "pat", text }));
     },
     handle(route) {
       const req = route.request();
@@ -96,7 +101,8 @@ export function makeServer({ flags = FLAGS, preferences = null } = {}) {
       if (/^\/conversations\/[^/]+\/utterances/.test(p)) return json({ items: [] });
       if (p.startsWith("/learn/sets")) return json({ sets: [] });
       if (p.startsWith("/learn/progress")) return json({ words: [] });
-      if (p === "/phrases" || p.startsWith("/voices")) return json([]);
+      if (p === "/phrases") return json({ items: phrases });
+      if (p.startsWith("/voices")) return json([]);
       return json({});
     },
     onSocket(ws) {
