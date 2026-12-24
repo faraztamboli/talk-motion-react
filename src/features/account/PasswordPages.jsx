@@ -107,6 +107,19 @@ export function ForgotPasswordPage() {
   );
 }
 
+/**
+ * What a resetPassword reply means for the page (R17-1). The server never says "success" while sessions
+ * from before the reset could still be signed in; it says password_changed false (nothing changed, try
+ * again) or true (changed, but signing out everywhere did not finish: a new link finishes it). A reply
+ * without that field is the old meaning: the link expired or was used.
+ */
+export function resetOutcome(res) {
+  if (res?.status === "success") return "done";
+  if (res?.password_changed === false) return "notChanged";
+  if (res?.password_changed === true) return "incomplete";
+  return "expired";
+}
+
 /** The page the e-mailed link opens: type a new password once (the eye shows it), done. */
 export function ResetPasswordPage() {
   const { t } = useTranslation();
@@ -131,8 +144,9 @@ export function ResetPasswordPage() {
       res = null;
     }
     setLoading(false);
-    if (res?.status === "success") setDone(true);
-    else setFailed(true);
+    const outcome = resetOutcome(res);
+    if (outcome === "done") setDone(true);
+    else setFailed(outcome);
   };
 
   const askAgain = <Link to="/forgetpassword">{t("auth.reset.askAgain", "Ask for a new link")}</Link>;
@@ -168,7 +182,26 @@ export function ResetPasswordPage() {
       lead={t("auth.reset.lead", "Pick something you'll remember.")}
       footer={<BackToLogin />}
     >
-      {failed && (
+      {failed === "notChanged" && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 20 }}
+          message={t("auth.reset.notChanged", "Your password wasn't changed. Please try again.")}
+        />
+      )}
+      {failed === "incomplete" && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 20 }}
+          message={t("auth.reset.incomplete", "Your password was changed, but signing you out everywhere didn't finish.")}
+          description={
+            <Link to="/forgetpassword">{t("auth.reset.incompleteAsk", "Ask for a new link to finish it")}</Link>
+          }
+        />
+      )}
+      {failed === "expired" && (
         <Alert
           type="error"
           showIcon

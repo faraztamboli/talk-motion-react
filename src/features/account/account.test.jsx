@@ -21,7 +21,7 @@ vi.mock("../../components/ui/AIPreferences", () => ({ default: () => <div>ai pre
 
 import SignupPage from "./SignupPage";
 import LoginPage from "./LoginPage";
-import { ForgotPasswordPage, ResetPasswordPage, forgotOutcome } from "./PasswordPages";
+import { ForgotPasswordPage, ResetPasswordPage, forgotOutcome, resetOutcome } from "./PasswordPages";
 import AccountPage, { initials, profileUpdateArgs } from "./AccountPage";
 import { pictureUrl } from "./picture";
 import { signupProblem } from "../../hooks/useSignup";
@@ -195,6 +195,43 @@ describe("Forgotten password", () => {
   it("explains a reset link with no code", () => {
     renderWithProviders(<ResetPasswordPage />, { route: "/resetpassword" });
     expect(screen.getByRole("heading", { name: "This link isn't complete" })).toBeInTheDocument();
+  });
+
+  // R17-1: the server never says "success" while old sessions could still be signed in.
+  it("reads a reset reply: success, nothing changed, changed but not signed out everywhere, old meaning", () => {
+    expect(resetOutcome({ status: "success" })).toBe("done");
+    expect(resetOutcome({ status: "error", password_changed: false })).toBe("notChanged");
+    expect(resetOutcome({ status: "error", password_changed: true })).toBe("incomplete");
+    expect(resetOutcome({ status: "error" })).toBe("expired");
+    expect(resetOutcome(null)).toBe("expired");
+  });
+
+  const submitReset = (reply) => {
+    server({ "SessionServer.resetPassword": reply });
+    renderWithProviders(<ResetPasswordPage />, { route: "/resetpassword?code=abc" });
+    type("New password", "a-long-new-password");
+    fireEvent.click(screen.getByRole("button", { name: "Save my new password" }));
+  };
+
+  it("says nothing was changed when the server refused the reset, and keeps the form", async () => {
+    submitReset({ status: "error", password_changed: false, message: "x" });
+    expect(await screen.findByText("Your password wasn't changed. Please try again.")).toBeInTheDocument();
+    expect(screen.queryByText("This link has expired or was already used.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save my new password" })).toBeInTheDocument();
+  });
+
+  it("never says 'changed, log in' when signing out everywhere did not finish", async () => {
+    submitReset({ status: "error", password_changed: true, message: "x" });
+    expect(
+      await screen.findByText("Your password was changed, but signing you out everywhere didn't finish.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ask for a new link to finish it" })).toHaveAttribute("href", "/forgetpassword");
+    expect(screen.queryByRole("heading", { name: "Your password is changed" })).not.toBeInTheDocument();
+  });
+
+  it("still says the link expired for an old-style error reply", async () => {
+    submitReset({ status: "error", message: "Invalid code" });
+    expect(await screen.findByText("This link has expired or was already used.")).toBeInTheDocument();
   });
 });
 
