@@ -55,6 +55,7 @@
     "vitest": "^0.34.6",
     "ws": "^8.23.1"
   },
+  "//overrides": "rc-select: with the version npm otherwise picks for this antd, a closed Select's combobox points (aria-controls) at a list that is not in the page, which axe-core reports (aria-valid-attr-value). 14.7.4 does not. Take the pin out when antd is upgraded and `npm run test:e2e:journeys` passes without it.",
   "overrides": {
     "rc-select": "14.7.4"
   }

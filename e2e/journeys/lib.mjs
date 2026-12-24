@@ -180,8 +180,11 @@ export function makeRecorder(name, out) {
     },
     finish() {
       fs.writeFileSync(path.join(out, `results-${name}.json`), JSON.stringify(results, null, 1));
-      const failed = results.filter((r) => !r.ok).length;
-      console.log(`[${name}] ${results.length - failed} of ${results.length} checks passed`);
+      // A note is not a check: it is counted by itself, so "n of n" is checks only.
+      const checks = results.filter((r) => !r.note);
+      const notes = results.length - checks.length;
+      const failed = checks.filter((r) => !r.ok).length;
+      console.log(`[${name}] ${checks.length - failed} of ${checks.length} checks passed${notes ? `, ${notes} note${notes === 1 ? "" : "s"}` : ""}`);
       return failed ? 1 : 0;
     },
   };

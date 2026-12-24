@@ -1,7 +1,8 @@
 /* eslint-env node */
-// Every main page at 320, 375, 390, 430, 768, 1024 and 1440 px: it has a level 1 heading, nothing
-// scrolls sideways and no text is cut off; at 390 and 1440 no axe-core WCAG 2.2 A/AA violation. One screenshot of each
-// page at each width, to be looked at by a person.
+// Every main page at 320, 375, 390, 430, 768, 900, 1024 and 1440 px: it has a level 1 heading,
+// nothing scrolls sideways, no text is cut off and there is no axe-core WCAG 2.2 A/AA violation, at
+// every one of those widths. 900 is there because the header has its own layout from 768 to 991 px.
+// One screenshot of each page at each width, to be looked at by a person.
 // Usage: node sweep.mjs <webUrl> <outDir>
 import fs from "node:fs";
 import path from "node:path";
@@ -10,8 +11,7 @@ import { axe, axeText, goto, launch, makeRecorder, makeServer, openPerson, recor
 const [WEB, OUT] = process.argv.slice(2);
 const recorder = makeRecorder("sweep", OUT);
 const { record, finish } = recorder;
-const WIDTHS = [[320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900]];
-const AXE_AT = [390, 1440];
+const WIDTHS = [[320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [900, 1200], [1024, 768], [1440, 900]];
 export const PAGES = [
   ["home", "/dashboard", ".tm-first__primary"],
   ["communicate", "/communicate", "h1"],
@@ -54,10 +54,8 @@ async function visit(browser, [name, url, selector], phone) {
       const over = await sideways(page);
       record(width, `${name}: nothing scrolls sideways`, over <= 1, `${over} px`);
       await recordText(recorder, width, `${name}: no text is cut off`, page);
-      if (AXE_AT.includes(width)) {
-        const broken = await axe(page);
-        record(width, `${name}: no axe-core WCAG A/AA violation`, broken.length === 0, axeText(broken));
-      }
+      const broken = await axe(page);
+      record(width, `${name}: no axe-core WCAG A/AA violation`, broken.length === 0, axeText(broken));
       await page.screenshot({ path: path.join(shots, `${name}-${width}.png`) });
     }
   } catch (ex) {
