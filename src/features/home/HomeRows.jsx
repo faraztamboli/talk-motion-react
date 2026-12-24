@@ -84,7 +84,7 @@ export function InterestRows() {
   const interests = prefs.interests || [];
   const open = new Set(availableFeatures(flags).map((f) => f.id));
   return INTEREST_ROWS.filter((row) => interests.includes(row.interest)).map((row) => {
-    const features = row.features.filter((id) => open.has(id)).map(featureById);
+    const features = row.features.filter((id) => open.has(id)).map((id) => featureById(id, flags));
     if (features.length === 0) return null;
     return <FeatureRow key={row.interest} id={`tm-interest-${row.interest}`} title={row.title} features={features} />;
   });

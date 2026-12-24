@@ -47,7 +47,7 @@ export default function ConversationStart() {
   return (
     <div className="conv-root" style={{ height: "auto" }}>
       <Card
-        title={<><MessageOutlined /> {t("conversation.startTitle", "Start a conversation")}</>}
+        title={<h1 className="tm-card-title"><MessageOutlined aria-hidden /> {t("conversation.startTitle", "Start a conversation")}</h1>}
         extra={
           <Link to="/conversation/history">
             <HistoryOutlined /> {t("conversation.history", "My conversations")}
@@ -56,7 +56,7 @@ export default function ConversationStart() {
       >
         <Space direction="vertical" size="large" style={{ width: "100%" }}>
           <div>
-            <Typography.Title level={5}>{t("conversation.whoAreYou", "Who is using this phone?")}</Typography.Title>
+            <Typography.Title level={2} className="tm-page-subtitle">{t("conversation.whoAreYou", "Who is using this phone?")}</Typography.Title>
             <Radio.Group className="conv-choice" value={role} onChange={(e) => setRole(e.target.value)}>
               <Radio value="primary">
                 <strong>{t("conversation.rolePrimary", "I am Deaf or can't speak")}</strong>
@@ -70,7 +70,7 @@ export default function ConversationStart() {
           </div>
 
           <div>
-            <Typography.Title level={5}>{t("conversation.howMany", "How many phones?")}</Typography.Title>
+            <Typography.Title level={2} className="tm-page-subtitle">{t("conversation.howMany", "How many phones?")}</Typography.Title>
             <Radio.Group className="conv-choice" value={mode} onChange={(e) => setMode(e.target.value)}>
               <Radio value="same_device">
                 <strong>{t("conversation.oneDevice", "Just this one")}</strong>
@@ -85,7 +85,7 @@ export default function ConversationStart() {
 
           {mode === "same_device" && (
             <div>
-              <Typography.Title level={5}>
+              <Typography.Title level={2} className="tm-page-subtitle">
                 <label htmlFor="conv-partner-label">
                   {t("conversation.partnerLabel", "Who are you talking to? (optional)")}
                 </label>
@@ -106,7 +106,7 @@ export default function ConversationStart() {
 
           {locations.length > 0 && (
             <div>
-              <Typography.Title level={5}>
+              <Typography.Title level={2} className="tm-page-subtitle">
                 <label htmlFor="conv-location">{t("conversation.location", "For which location?")}</label>
               </Typography.Title>
               <Select

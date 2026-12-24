@@ -20,9 +20,8 @@ function useProfile() {
               }
             )
           )
-          .catch((err) => console.log(err));
+          .catch(reject);
       } catch (err) {
-        console.log(err);
         reject(err);
       }
     });
@@ -58,7 +57,6 @@ function useProfile() {
     lg_img
   ) {
     return new Promise((resolve, reject) => {
-      console.log(first, middle, last);
       try {
         JS2Py.PythonFunctions.TalkMotionServer.updateUserProfileWithImages(
           token,
@@ -74,7 +72,6 @@ function useProfile() {
           sm_img ? sm_img : null,
           lg_img ? lg_img : null,
           function (res) {
-            console.log(res);
             resolve(res);
           }
         );
@@ -92,7 +89,6 @@ function useProfile() {
           token,
           username,
           function (res) {
-            // console.log(res);
             resolve(res);
           }
         );

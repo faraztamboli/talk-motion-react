@@ -39,3 +39,43 @@
   --tm-font-40: 2.5rem;
   --tm-font-42: 2.625rem;
 }
+
+/* Page and section headings (Deaf-first WP6, TM-A11Y-006). Each page has one level 1 heading and
+   its sections are level 2, so a screen reader can list them and jump between them. These classes
+   keep the sizes the pages had when the same words were level 3 and level 5 headings. */
+h1.ant-typography.tm-page-title,
+.tm-page-title {
+  margin: 0;
+  font-size: var(--tm-font-24);
+  line-height: 1.35;
+}
+h2.ant-typography.tm-page-subtitle,
+.tm-page-subtitle {
+  font-size: var(--tm-font-16);
+  line-height: 1.5;
+}
+/* A card's title that is also the page's heading: it looks like any card title, and wraps
+   instead of being cut when the text is large. */
+.tm-card-title {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  white-space: normal;
+}
+
+/* In the page for screen readers, not on the screen. (Also defined by the layout's own CSS; here
+   so pages outside the layout, such as a guest's conversation, have it too.) */
+.tm-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* A link inside a sentence is underlined: colour alone does not set it apart from the words
+   around it (WCAG 1.4.1). */
+a.tm-text-link,
+.ant-typography a.tm-text-link {
+  text-decoration: underline;
+}

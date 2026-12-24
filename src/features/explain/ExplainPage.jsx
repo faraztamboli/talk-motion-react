@@ -216,7 +216,7 @@ export default function ExplainPage() {
 
   return (
     <div className="ex-page">
-      <Typography.Title level={3} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="tm-page-title">
         <FileTextOutlined /> {t("explain.title", "Understand a letter or form")}
       </Typography.Title>
       {!result && (

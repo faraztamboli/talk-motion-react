@@ -109,3 +109,12 @@
   background: transparent;
   color: var(--tm-text-primary, #16181d);
 }
+
+/* The Accessibility button is a link. Centre its figure like the icons of the buttons beside it
+   (on a phone it sat 18 px higher than they do). */
+.tm-a11y-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

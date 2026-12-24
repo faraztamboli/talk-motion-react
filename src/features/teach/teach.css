@@ -795,7 +795,7 @@ a.tm-card__title:focus-visible {
   padding: 3px 10px 3px 3px;
   border-radius: 999px;
   background: #ffedd5;
-  color: #9a3412;
+  color: #7c2d12; /* 8.2:1 on this background, so the chip also passes in high contrast (7:1) */
   font-size: var(--tm-font-13);
   font-weight: 700;
   line-height: 1.4;

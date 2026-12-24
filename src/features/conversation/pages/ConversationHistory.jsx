@@ -54,7 +54,7 @@ export default function ConversationHistory() {
   return (
     <div className="conv-root" style={{ height: "auto" }}>
       <Card
-        title={<><MessageOutlined /> {t("conversation.history", "My conversations")}</>}
+        title={<h1 className="tm-card-title"><MessageOutlined aria-hidden /> {t("conversation.history", "My conversations")}</h1>}
         extra={<Link to="/conversation">{t("conversation.startNew", "Start a conversation")}</Link>}
       >
         <Typography.Paragraph type="secondary">

@@ -43,6 +43,10 @@
   font-size: 0.95rem;
 }
 
+.conv-presence {
+  color: var(--tm-text-secondary);
+}
+
 .conv-captions {
   /* The containing block of the screen-reader words ("said", "wrote") in each caption: without
      it they were placed against the page and made it as tall as the whole conversation, so a

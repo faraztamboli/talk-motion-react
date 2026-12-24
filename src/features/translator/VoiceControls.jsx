@@ -74,8 +74,8 @@ export default function VoiceControls({ speech, disabled }) {
           onChange={(v) => speech.setVolume(v / 100)}
           disabled={disabled}
           tooltip={{ formatter: (v) => `${v}%` }}
-          aria-label={t("translator.volume", "Volume")}
-          aria-valuetext={`${percent}%`}
+          ariaLabelForHandle={t("translator.volume", "Volume")}
+          ariaValueTextFormatterForHandle={(v) => `${v}%`}
         />
         <span className="tm-tr-volume-value" aria-hidden>
           {muted ? t("translator.muted", "Muted") : `${percent}%`}

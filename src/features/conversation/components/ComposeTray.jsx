@@ -285,7 +285,7 @@ export default function ComposeTray({
         type="primary"
         size="large"
         className="conv-speak-btn"
-        icon={<SoundOutlined />}
+        icon={<SoundOutlined aria-hidden="true" />}
         onClick={speak}
         disabled={disabled || !text.trim()}
       >

@@ -111,7 +111,7 @@ export function useRecent(flags) {
   const ids = useSyncExternalStore(subscribe, snapshot, snapshot);
   const features = useMemo(() => {
     const open = new Set(availableFeatures(flags).map((f) => f.id));
-    return ids.filter((id) => open.has(id)).map(featureById);
+    return ids.filter((id) => open.has(id)).map((id) => featureById(id, flags));
   }, [ids, flags]);
   const clear = useCallback(() => clearRecent(), []);
   return { features, clear };

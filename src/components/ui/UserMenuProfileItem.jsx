@@ -23,21 +23,17 @@ export default function UserMenuProfileItem(props) {
     showUploadList: false,
     accept: "image/*",
     async onChange(info) {
-      console.log(info);
       uploadProfilePic(info.fileList[0].originFileObj)
-        .then((res) => {
-          console.log(res);
+        .then(() => {
           showMessage("success", "Profile Picture Updated!");
           getUserProfile()
             .then((res) => {
-              console.log(res);
               dispatch(setProfileImg(res.sm_img));
               setUserProfile(res);
             })
-            .catch((err) => console.log(err));
+            .catch(() => {}); // the picture is saved; the menu shows it at the next visit
         })
-        .catch((err) => {
-          console.log(err);
+        .catch(() => {
           showMessage("error", "Cannot Update Profile");
         });
     },

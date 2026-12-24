@@ -1,0 +1,91 @@
+/* eslint-env node */
+// Browser journeys (Deaf-first WP6; journeys in server/docs/deaf-first/USER_JOURNEY_TESTS.md of
+// alpharithmic/talkmotion). Builds the app, serves the build with a simulated server and runs, at
+// the same time:
+//   A      a returning person starts a conversation with one press
+//   K      "make captions bigger" in the search opens the setting, and it is kept
+//   L      keyboard only, text at 200%, high contrast
+//   sweep  the main pages from 320 to 1440 px
+//
+//   npm run test:e2e:journeys
+//   node e2e/journeys/run.mjs A K            (only these)
+//   node e2e/journeys/run.mjs --dist <dir>   (use a finished build; it must have been built with
+//                                             VITE_WS_SERVER_URL=ws://localhost:8798)
+//
+// Needs Google Chrome (or CHROME_PATH). Results and screenshots: e2e/journeys/.output/.
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..", "..");
+const OUTPUT = path.join(HERE, ".output");
+const MOCK_PORT = Number(process.env.E2E_MOCK_PORT || 8798);
+const FILES = { A: "journey-a.mjs", K: "journey-k.mjs", L: "journey-l.mjs", sweep: "sweep.mjs" };
+
+const args = process.argv.slice(2);
+const at = args.indexOf("--dist");
+const given = at >= 0 ? path.resolve(args.splice(at, 2)[1]) : null;
+const wanted = args.length ? args : Object.keys(FILES);
+const unknown = wanted.filter((w) => !FILES[w]);
+if (unknown.length) {
+  console.error(`Unknown journey: ${unknown.join(", ")}. Choose from ${Object.keys(FILES).join(", ")}.`);
+  process.exit(2);
+}
+const dist = given || path.join(OUTPUT, "dist");
+
+fs.rmSync(OUTPUT, { recursive: true, force: true });
+fs.mkdirSync(OUTPUT, { recursive: true });
+
+const run = (file, params = [], options = {}) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [file, ...params], { cwd: ROOT, stdio: "inherit", ...options });
+  child.on("exit", (code) => resolve(code ?? 1));
+});
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".wasm": "application/wasm", ".woff2": "font/woff2" };
+
+/** The build, with index.html for every page address, like the production web server. */
+function serveBuild() {
+  const server = http.createServer((req, res) => {
+    const file = path.normalize(path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname)));
+    const found = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
+    if (!found && path.extname(file)) {
+      res.writeHead(404).end();
+      return;
+    }
+    const send = found ? file : path.join(dist, "index.html");
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(send)] || "application/octet-stream" });
+    fs.createReadStream(send).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+let code = 1;
+let mock;
+let web;
+try {
+  if (!given) {
+    console.log("building the app...");
+    const built = await run(path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), ["build", "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], {
+      env: { ...process.env, VITE_WS_SERVER_URL: `ws://localhost:${MOCK_PORT}` },
+    });
+    if (built) throw new Error("the build failed");
+  }
+  if (!fs.existsSync(path.join(dist, "index.html"))) throw new Error(`no build in ${dist}`);
+  mock = spawn(process.execPath, [path.join(ROOT, "e2e", "layout", "mock-server.mjs"), String(MOCK_PORT)], { cwd: ROOT, stdio: "ignore" });
+  web = await serveBuild();
+  const url = `http://127.0.0.1:${web.address().port}`;
+  const t0 = Date.now();
+  const codes = await Promise.all(wanted.map((w) => run(path.join(HERE, FILES[w]), [url, OUTPUT])));
+  code = codes.some(Boolean) ? 1 : 0;
+  console.log(`\n${wanted.map((w, i) => `${w}: ${codes[i] ? "FAILED" : "passed"}`).join("   ")}   (${Math.round((Date.now() - t0) / 1000)} s)`);
+  console.log(`Results and screenshots: ${OUTPUT}`);
+} catch (ex) {
+  console.error(ex.message);
+} finally {
+  mock?.kill();
+  web?.close();
+}
+process.exit(code);

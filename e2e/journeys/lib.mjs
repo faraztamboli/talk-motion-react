@@ -1,0 +1,313 @@
+/* eslint-env node */
+// Shared pieces of the browser journeys (Deaf-first WP6): a signed-in browser with a simulated
+// API and conversation socket, axe-core, and the checks for sideways scrolling, clipped text and
+// a visible keyboard focus.
+//
+// Everything runs in desktop Chrome with a simulated server. It shows what the page does, not how
+// a real phone, screen reader, microphone or person behaves.
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+export const { chromium } = require("playwright-core");
+const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+export function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const found = [
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+  ].find((p) => fs.existsSync(p));
+  if (!found) throw new Error("Google Chrome not found. Install it or set CHROME_PATH.");
+  return found;
+}
+
+export const launch = (args = []) => chromium.launch({ executablePath: findChrome(), headless: true, args });
+
+/**
+ * The flags the Deaf-first pages need. audio_intent stays off: its own gates are open.
+ * legacy_models_visible is off as in production (the app assumes on until the server answers).
+ */
+export const FLAGS = { conversation_v2: true, theme_choice: true, launcher: true, destinations: true, preferences: true, legacy_models_visible: false };
+
+const envelope = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
+const HELLO = envelope("hello.ack", {
+  participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
+  conversation: { mode: "same_device", settings: {}, spoken_language: "en" },
+  asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true, audio_intent: false,
+  participants: [
+    { participant_id: "me", role: "primary", display_name: "Me", online: true },
+    { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
+  ],
+});
+
+const setPath = (obj, dotted, value) => {
+  const keys = dotted.split(".");
+  let o = obj;
+  keys.slice(0, -1).forEach((k) => {
+    o[k] = o[k] && typeof o[k] === "object" ? o[k] : {};
+    o = o[k];
+  });
+  o[keys.at(-1)] = value;
+};
+
+/** One signed-in person's server: preferences that are kept, conversations that can be started. */
+export function makeServer({ flags = FLAGS, preferences = null } = {}) {
+  let doc = preferences;
+  let tick = 0;
+  const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
+  const server = {
+    created: [], // bodies of POST /conversations
+    sent: [], // messages the page sent on the conversation socket
+    socket: null,
+    get preferences() {
+      return doc;
+    },
+    /** The other person says something. */
+    say(id, text, extra = {}) {
+      server.socket.send(envelope("utterance.final", { id, participant_id: "pat", source: "speech", modality: "speech_browser", text, spoken_ts: "2026-12-24T10:00:00Z", ...extra }));
+    },
+    handle(route) {
+      const req = route.request();
+      const p = new URL(req.url()).pathname.replace(/^\/api\/v1/, "");
+      const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (p === "/me/preferences") {
+        if (req.method() === "PUT") {
+          if (req.headers()["if-none-match"] === "*" && doc) return json({}, 412);
+          doc = req.postDataJSON();
+        } else if (req.method() === "PATCH") {
+          doc = doc || {};
+          for (const [k, v] of Object.entries(req.postDataJSON().changes || {})) setPath(doc, k, v);
+        }
+        return json(doc
+          ? { preferences: doc, updated_at: new Date(Date.UTC(2026, 11, 24, 12) + ++tick).toISOString(), saved: true }
+          : { preferences: {}, updated_at: null, saved: false });
+      }
+      if (p === "/me") return json(me);
+      if (p === "/me/flags") return json(flags);
+      if (p === "/conversations" && req.method() === "POST") {
+        server.created.push(req.postDataJSON());
+        return json({ id: "c1", mode: "same_device" }, 201);
+      }
+      if (p === "/conversations") return json([]); // no past conversations
+      if (/^\/conversations\/[^/]+\/utterances/.test(p)) return json({ items: [] });
+      if (p.startsWith("/learn/sets")) return json({ sets: [] });
+      if (p.startsWith("/learn/progress")) return json({ words: [] });
+      if (p === "/phrases" || p.startsWith("/voices")) return json([]);
+      return json({});
+    },
+    onSocket(ws) {
+      server.socket = ws;
+      ws.onMessage((raw) => {
+        const m = JSON.parse(String(raw));
+        server.sent.push(m);
+        if (m.type === "hello") ws.send(HELLO);
+        if (m.type === "speak.confirm") {
+          ws.send(envelope("utterance.final", { id: 900 + server.sent.length, participant_id: "me", source: "typed", modality: "text", text: m.payload.text, spoken_ts: "2026-12-24T10:01:00Z" }));
+        }
+      });
+    },
+  };
+  return server;
+}
+
+/** Someone who has used TalkMotion before: the first-time questions are answered. */
+export const returningPerson = (accessibility = {}) => ({ version: 1, accessibility, onboarding: { state: "done", goals: [], dismissed: [] } });
+
+/** A signed-in browser window. `lastSetup`: the conversation setup this device last used. */
+export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {} }) {
+  const context = await browser.newContext({
+    viewport: { width, height }, deviceScaleFactor: scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone, ...(forcedColors ? { forcedColors } : {}),
+  });
+  await context.addInitScript(([t, flags, setup, more]) => {
+    localStorage.setItem("token", "tok-signer");
+    localStorage.setItem("tm_access_token", "api-tok-signer");
+    localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
+    localStorage.setItem("tm_flags", flags);
+    if (!sessionStorage.getItem("tm_e2e_seeded")) {
+      sessionStorage.setItem("tm_e2e_seeded", "1");
+      localStorage.setItem("tm_theme", t);
+      localStorage.setItem("tm_theme_resolved", t);
+      if (setup) localStorage.setItem("tm_conv_last_setup", setup);
+      // This device already belongs to this person, so their setup is kept (deviceOwner.js).
+      localStorage.setItem("tm_device_owner", JSON.stringify({ api: "1", classic: "signer" }));
+      for (const [k, v] of Object.entries(more)) localStorage.setItem(k, v);
+    }
+    // Speech recognition that never hears anything; `started` counts how often it was turned on.
+    window.__tmRecognition = { started: 0 };
+    class FakeRecognition extends EventTarget {
+      start() { window.__tmRecognition.started += 1; this.onstart?.(); }
+      stop() {}
+      abort() {}
+    }
+    window.SpeechRecognition = FakeRecognition;
+    window.webkitSpeechRecognition = FakeRecognition;
+  }, [theme, JSON.stringify(server.flags || FLAGS), lastSetup ? JSON.stringify(lastSetup) : null, storage]);
+  await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
+  await context.route(/\/api\/v1\//, (r) => server.handle(r));
+  const page = await context.newPage();
+  await page.routeWebSocket(/\/ws\/conversations\//, (ws) => server.onSocket(ws));
+  return { context, page };
+}
+
+export async function goto(page, web, url, selector) {
+  await page.goto(web + url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector(selector, { timeout: 60000 });
+}
+
+/** Collects results; `finish()` writes them and gives the exit code. */
+export function makeRecorder(name, out) {
+  const results = [];
+  return {
+    record(where, what, ok, detail = "") {
+      results.push({ where: String(where), what, ok: Boolean(ok), detail });
+      console.log(`${ok ? "PASS" : "FAIL"} [${name}] ${where}: ${what}${detail && !ok ? `  (${detail})` : ""}`);
+      return Boolean(ok);
+    },
+    /** Something to know that is not a failure, kept with the results. */
+    note(where, what, detail) {
+      results.push({ where: String(where), what, ok: true, note: true, detail });
+      console.log(`NOTE [${name}] ${where}: ${what}  (${detail})`);
+    },
+    finish() {
+      fs.writeFileSync(path.join(out, `results-${name}.json`), JSON.stringify(results, null, 1));
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`[${name}] ${results.length - failed} of ${results.length} checks passed`);
+      return failed ? 1 : 0;
+    },
+  };
+}
+
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** Every axe-core WCAG 2.2 A and AA rule on the page as it is now; one line per rule broken. */
+export async function axe(page, { rules = {}, exclude = [] } = {}) {
+  await page.evaluate((src) => { if (!window.axe) (0, eval)(src); }, AXE);
+  return page.evaluate(async ([tags, r, ex]) => {
+    const res = await window.axe.run(ex.length ? { exclude: ex } : document, { runOnly: { type: "tag", values: tags }, rules: r, resultTypes: ["violations"] });
+    return res.violations.map((v) => ({
+      id: v.id, impact: v.impact, count: v.nodes.length,
+      nodes: v.nodes.slice(0, 6).map((n) => ({ target: n.target.join(" "), html: n.html.slice(0, 160), why: (n.any[0] || n.all[0] || n.none[0])?.message || "" })),
+    }));
+  }, [AXE_TAGS, rules, exclude]);
+}
+
+export const axeText = (violations) => violations.map((v) => `${v.id} x${v.count}: ${v.nodes.map((n) => `${n.target} {${n.why.slice(0, 140)}}`).join(" | ")}`).join(" ;; ");
+
+export const sideways = (page) => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
+
+/**
+ * Text cut off by a box that cannot be scrolled: a line of visible text that reaches more than
+ * 2 px outside an overflow-hidden ancestor. Boxes meant only for screen readers are left out.
+ * Gives { cut, shortened }: `shortened` is text the page shortens on purpose, with an ellipsis or
+ * a limit on the number of lines (a card's description, a name in a narrow bar). It is listed so a
+ * person can judge it, and is not counted as cut.
+ */
+export const clippedText = (page) => page.evaluate(() => {
+  const out = [];
+  const shortened = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = node.textContent.trim();
+    if (!text || !el || /^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/.test(el.tagName) || el.closest("svg, [aria-hidden=true]")) continue;
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+    if (!rects.length) continue;
+    for (let box = el; box && box !== document.body; box = box.parentElement) {
+      const s = getComputedStyle(box);
+      const b = box.getBoundingClientRect();
+      if (b.width <= 2 || b.height <= 2 || s.clipPath !== "none" || (s.clip && s.clip !== "auto")) break; // visually hidden on purpose
+      const x = /(hidden|clip)/.test(s.overflowX);
+      const y = /(hidden|clip)/.test(s.overflowY);
+      // What a scrolling box hides can be scrolled to; stop there.
+      if (/(auto|scroll)/.test(s.overflowX + s.overflowY)) break;
+      const cut = rects.some((r) => (x && (r.left < b.left - 2 || r.right > b.right + 2)) || (y && (r.top < b.top - 2 || r.bottom > b.bottom + 2)));
+      if (cut) {
+        const onPurpose = s.textOverflow === "ellipsis" || (s.webkitLineClamp && s.webkitLineClamp !== "none");
+        (onPurpose ? shortened : out).push(`"${text.slice(0, 40)}" in ${box.tagName.toLowerCase()}.${String(box.className).split(" ").slice(0, 2).join(".")}`);
+        break;
+      }
+    }
+  }
+  return { cut: [...new Set(out)], shortened: [...new Set(shortened)] };
+});
+
+/** Records "no text is cut off"; text shortened on purpose is noted, not failed. */
+export async function recordText({ record, note }, where, what, page) {
+  const { cut, shortened } = await clippedText(page);
+  record(where, what, cut.length === 0, cut.join(" | "));
+  if (shortened.length) note(where, `${what}: shortened on purpose, with an ellipsis or a line limit`, shortened.join(" | "));
+}
+
+/**
+ * Tab from the top of the page to the end (or `max` stops). For each stop: its name, whether it is
+ * on screen and not covered, and whether focus changes how it looks (outline, shadow, border or
+ * background of the control or the box around it). How well that change stands out is not measured.
+ */
+export async function walkFocus(page, { max = 60 } = {}) {
+  await page.evaluate(() => {
+    document.activeElement?.blur();
+    window.scrollTo(0, 0);
+    if (!document.getElementById("tm-e2e-still")) {
+      const s = document.createElement("style");
+      s.id = "tm-e2e-still";
+      // No animation or smooth scrolling, so each stop is measured where it ends up.
+      s.textContent = "*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}";
+      document.head.append(s);
+    }
+    window.__look = (el) => {
+      const parts = [];
+      for (let n = el, i = 0; n && i < 4 && n !== document.body; n = n.parentElement, i += 1) {
+        for (const pseudo of [null, "::before", "::after"]) {
+          const s = getComputedStyle(n, pseudo);
+          const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}` : "";
+          parts.push([outline, s.boxShadow, s.borderColor, s.borderWidth, s.backgroundColor, s.textDecorationLine].join("/"));
+        }
+      }
+      return parts.join("|");
+    };
+    window.__stops = [];
+  });
+  for (let i = 0; i < max; i += 1) {
+    await page.keyboard.press("Tab");
+    const go = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return false;
+      if (window.__stops.some((s) => s.el === el)) return false; // back at the start
+      // The box a person sees for this control: antd hides the real input of a select, a radio
+      // button or a switch inside it.
+      const holder = el.closest(".ant-select, .ant-radio-button-wrapper, .ant-switch, label") || el;
+      const r = holder.getBoundingClientRect();
+      const visible = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+      const hit = visible ? document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2))) : null;
+      const covered = Boolean(hit) && !holder.contains(hit) && !hit.contains(holder);
+      const name = (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || el.id || "").trim().replace(/\s+/g, " ").slice(0, 50);
+      window.__stops.push({ el, name: `${el.getAttribute("role") || el.tagName.toLowerCase()}: ${name}`, visible, covered, look: window.__look(el) });
+      return true;
+    });
+    if (!go) break;
+  }
+  return page.evaluate(() => {
+    document.activeElement?.blur();
+    return window.__stops.map(({ el, look, ...rest }) => ({ ...rest, shows: el.isConnected ? window.__look(el) !== look : null }));
+  });
+}
+
+/** Tab until the control with this accessible name has focus. False if it is never reached. */
+export async function tabTo(page, name, { max = 80 } = {}) {
+  for (let i = 0; i < max; i += 1) {
+    await page.keyboard.press("Tab");
+    const got = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el && el !== document.body ? (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ") : "";
+    });
+    if (got === name) return i + 1;
+  }
+  return false;
+}

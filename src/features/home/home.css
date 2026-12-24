@@ -76,6 +76,12 @@
   color: #111827;
   margin-bottom: 4px;
 }
+/* With large text on a phone one word can be wider than the tile: break it, do not cut it. */
+.tm-task__label,
+.tm-task__hint {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
 .tm-task__hint {
   display: block;
   font-size: var(--tm-font-15);

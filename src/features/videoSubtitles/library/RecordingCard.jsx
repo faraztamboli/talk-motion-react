@@ -17,7 +17,10 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
   const navState = useNavState();
 
   const cover = (
-    <Link to={href} state={navState} className="tm-lib-thumb" aria-label={t("subtitles.library.watch", "Watch {{title}}", { title: recording.title })}>
+    <Link to={href} state={navState} className="tm-lib-thumb">
+      {/* Words in the link, not an aria-label: the name then also has what is written on the
+          picture (its length, and that it has a signer). */}
+      <span className="tm-visually-hidden">{t("subtitles.library.watch", "Watch {{title}}", { title: recording.title })}</span>
       <LessonThumb
         lesson={{ type: "recording", thumbnailUrl: recording.thumbnailUrl, signed: signed, signedInVideo: Boolean(recording.signedInVideo) }}
       />

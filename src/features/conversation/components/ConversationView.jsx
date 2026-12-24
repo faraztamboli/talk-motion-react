@@ -958,6 +958,8 @@ export default function ConversationView({
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
       data-text-size={textSize}
     >
+      {/* The page's heading, for screen readers: the screen itself starts with who is here. */}
+      <h1 className="tm-visually-hidden">{t("conversation.pageTitle", "Conversation")}</h1>
       <div className="conv-header">
         <ParticipantsBar participants={conv.participants} meId={meId} />
         <Space wrap>

@@ -205,9 +205,19 @@ export function useNotices(config) {
   return [api, holder];
 }
 
-/** Drop-in for antd's static message.success/info/warning/error. */
+/**
+ * Drop-in for antd's static message.success/info/warning/error. Like antd's, the first argument
+ * is the content or a config object ({ content, duration }); the duration is used without the
+ * flag, and with it the notice policy decides.
+ */
 export const notices = Object.fromEntries(
-  TYPES.map((type) => [type, (content, options) => showNotice(message, type, content, options)])
+  TYPES.map((type) => [
+    type,
+    (content, options) =>
+      isConfig(content)
+        ? showNotice(message, type, content.content, { fallback: content.duration, ...options })
+        : showNotice(message, type, content, options),
+  ])
 );
 
 export default notices;

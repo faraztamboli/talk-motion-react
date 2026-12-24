@@ -175,8 +175,8 @@ function SignToSpeechWorking({
           onChange={setIdleMs}
           disabled={!autoSend}
           tooltip={{ formatter: (v) => `${(v / 1000).toFixed(1)} s` }}
-          aria-label={t("translator.idleAria", "How long hands must be down before sending")}
-          aria-valuetext={`${seconds} s`}
+          ariaLabelForHandle={t("translator.idleAria", "How long hands must be down before sending")}
+          ariaValueTextFormatterForHandle={(v) => `${(v / 1000).toFixed(1)} s`}
         />
       </label>
     </div>

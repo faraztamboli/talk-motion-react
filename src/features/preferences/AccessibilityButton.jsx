@@ -21,7 +21,7 @@ export default function AccessibilityButton({ compact = false }) {
       title={label}
     >
       <AccessibilityIcon />
-      {compact ? null : <span>{t("a11y.button", "Accessibility")}</span>}
+      {compact ? null : <span className="tm-launcher-btn__label">{t("a11y.button", "Accessibility")}</span>}
     </Link>
   );
 }

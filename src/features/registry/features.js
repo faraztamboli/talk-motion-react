@@ -19,7 +19,9 @@
  * Fields: id, name, description, route, destination (see DESTINATIONS), icon (key in
  * launcher/icons.jsx), kind ("feature" | "setting" | "help"), flag (optional), synonyms,
  * intents, hint (optional), nav (false: not a menu item, e.g. a second way into a page the
- * menu already lists), home (optional: Home card { order, label, hint, color }).
+ * menu already lists), home (optional: Home card { order, label, hint, color }), variants
+ * (optional: [{ flag, ...fields }], the fields this feature has instead while that flag is on;
+ * the first variant whose flag is on wins. See resolveFeature).
  */
 
 /**
@@ -100,6 +102,19 @@ export const FEATURES = [
     synonyms: ["text size", "font size", "bigger", "larger", "smaller", "zoom", "big", "size"],
     // "make the text bigger" is the whole screen's text size (Accessibility, WP3); captions have their own size.
     intents: ["make captions bigger", "make the captions bigger", "bigger text", "i cant read the captions", "captions too small"],
+    // With the Accessibility settings released (flag `preferences`, WP3) the caption size is a
+    // setting on that page, for conversations and videos, so the search opens it there
+    // (Journey K). Without them it is the control inside a conversation, as above.
+    variants: [
+      {
+        flag: "preferences",
+        name: "Caption size",
+        description: "How large captions are in conversations and on videos.",
+        hint: undefined,
+        route: "/me/accessibility#caption-size",
+        destination: "me",
+      },
+    ],
   },
   {
     id: "interpreter",
@@ -463,13 +478,34 @@ export function isAvailable(feature, flags = {}) {
   return !feature.flag || Boolean(flags[feature.flag]);
 }
 
-/** The features this person can open, in registry order. The only way anything lists them. */
-export function availableFeatures(flags = {}) {
-  return FEATURES.filter((f) => isAvailable(f, flags));
+// Each variant as a finished feature, built once: the search keeps an index per feature object.
+const VARIANTS = new Map(
+  FEATURES.filter((f) => f.variants).map((f) => [
+    f.id,
+    f.variants.map(({ flag, ...fields }) => ({ flag, feature: { ...f, ...fields, variants: undefined } })),
+  ])
+);
+
+/** Every form a feature can take: itself and its variants. For tests and audits. */
+export function featureForms(feature) {
+  return [feature, ...(VARIANTS.get(feature.id) || []).map((v) => v.feature)];
 }
 
-export function featureById(id) {
-  return FEATURES.find((f) => f.id === id) || null;
+/** The feature as this person gets it: its first variant whose flag is on, or the feature itself. */
+export function resolveFeature(feature, flags = {}) {
+  const variant = VARIANTS.get(feature.id)?.find((v) => flags[v.flag]);
+  return variant ? variant.feature : feature;
+}
+
+/** The features this person can open, in registry order. The only way anything lists them. */
+export function availableFeatures(flags = {}) {
+  return FEATURES.filter((f) => isAvailable(f, flags)).map((f) => resolveFeature(f, flags));
+}
+
+/** A feature by id. With `flags`, as this person gets it (name and address can depend on them). */
+export function featureById(id, flags) {
+  const feature = FEATURES.find((f) => f.id === id) || null;
+  return feature && flags && typeof flags === "object" ? resolveFeature(feature, flags) : feature;
 }
 
 export function destinationById(id) {
