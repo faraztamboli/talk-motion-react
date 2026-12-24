@@ -349,14 +349,14 @@
 
 .conv-chip-source {
   display: block;
-  font-size: 12px;
+  font-size: var(--tm-font-12);
   opacity: 0.8;
 }
 
 .conv-chips-notice {
   flex-basis: 100%;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--tm-font-14);
 }
 
 /* Two columns on wide screens while signing: the conversation left, your signing right. */

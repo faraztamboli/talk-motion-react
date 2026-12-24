@@ -92,8 +92,9 @@ describe("a shared device (R-1)", () => {
     await apiSignIn(store, me("a-id", "anna"));
     aUsesTheDevice();
     handleLogout();
-    expect(window.location.href).toBe("/login");
+    // Cleared at once; the page leaves for /login after both servers were told (D-13).
     expect(localStorage.getItem(RECENT_KEY)).toBeNull();
+    await waitFor(() => expect(window.location.href).toBe("/login"));
     expect(localStorage.getItem(LAST_SETUP_KEY)).toBeNull();
 
     await apiSignIn(makeStore(), me("b-id", "bilal"));
