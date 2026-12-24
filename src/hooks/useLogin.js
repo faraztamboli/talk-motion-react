@@ -10,11 +10,13 @@ import { getAccessToken } from "../api/http";
 import {
   API_LOGIN_WAIT_MS,
   isRemotePyLoginOk,
+  legacyUsernameOf,
   loginDestination,
   settleWithin,
   signInToRemotePy,
 } from "../api/remotepyLogin";
 import { readLocalOverrides, resolveFlags } from "../config/flags";
+import { claimDevice } from "../features/account/deviceOwner";
 import { useNotices } from "../components/accessibility/notices";
 import { apiRefusalReason, forgetApiRefusal, rememberApiRefusal } from "../components/apiRefusal";
 
@@ -121,10 +123,11 @@ function useLogin() {
 
     Promise.all([newSessionId, apiInTime]).then(async ([sessionId, api]) => {
       let loginInfo = null;
+      let method = null;
       if (sessionId) {
         setToken(sessionId);
         try {
-          ({ loginInfo } = await signInToRemotePy({
+          ({ loginInfo, method } = await signInToRemotePy({
             js2py: JS2Py,
             sessionId,
             values,
@@ -134,6 +137,17 @@ function useLogin() {
         } catch (err) {
           console.error("RemotePy sign-in failed", err);
         }
+      }
+      // Before Home opens: a previous person's "Used recently" and conversation setup are removed
+      // unless this is the same person (W-2: this sign-in never checked, so they showed until
+      // the next reload). Signed in with the API token, the classic user is the token's `lu`.
+      // The API account signed in a moment ago with the same typed name and password is the same
+      // person too.
+      if (isRemotePyLoginOk(loginInfo)) {
+        const token = method === "token" ? getAccessToken() : null;
+        claimDevice("classic", (token && legacyUsernameOf(token)) || values.username, undefined, {
+          linked: method === "token" || Boolean(api?.ok),
+        });
       }
       // Conversation Mode for API-only accounts needs the API's real answer, however slow.
       handleLogin(loginInfo, sessionId, isRemotePyLoginOk(loginInfo) ? api : await apiLogin, opts);
