@@ -23,6 +23,8 @@ const initialState = {
   speaking: null, // { utteranceId, text } while this device is playing speech
   // AUD-3/AUD-4 (flag audio_intent, the conversation owner's): listening modes and acceptance.
   audioIntent: false,
+  // WP7 (flag workspace, the conversation owner's): a guest has no flags, so the server says it.
+  workspace: false,
   listeningStates: {}, // participantId -> { state, reason } other devices reported
   soundEvent: null, // { participantId, reasons, seq } the last sound that was not words
 };
@@ -72,6 +74,7 @@ export const conversationV2Slice = createSlice({
       state.ttsProvider = p.tts_provider;
       state.llmAvailable = Boolean(p.llm_available);
       state.audioIntent = Boolean(p.audio_intent);
+      state.workspace = Boolean(p.workspace);
       state.participants = {};
       (p.participants || []).forEach((participant) => upsertParticipant(state, participant));
     },

@@ -104,3 +104,60 @@ describe("the setup page", () => {
     expect(readLastSetup()).toEqual({ role: "primary", mode: "two_device", plainLanguage: false, location: PERSONAL });
   });
 });
+
+/** Deaf-first WP7 (TM-COMM-003): what the person will do, not who they are; last choices kept. */
+describe("the setup page with the workspace flag", () => {
+  const renderPage = (flags) =>
+    renderWithProviders(
+      <Routes>
+        <Route path="/conversation" element={<ConversationStart />} />
+        <Route path="/conversation/:id" element={<p>conversation page</p>} />
+      </Routes>,
+      { route: "/conversation", preloadedState: { flags: flagsState(flags) } }
+    );
+
+  it("asks what the person will do; nobody has to say who they are; the server still gets the same roles", async () => {
+    api.createConversation.mockResolvedValue({ id: "c1" });
+    renderPage({ workspace: true });
+    expect(screen.getByText("How will you take part?")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/deaf|hear|can't speak|disab/i);
+    expect(screen.getByRole("radio", { name: /I read and type/ }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /^I speak/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    });
+    expect(api.createConversation).toHaveBeenCalledWith({ mode: "same_device", owner_role: "partner", settings: { plain_language: false } });
+  });
+
+  it("opens on the choices from last time, says so, and remembers the new ones without `destinations`", async () => {
+    saveLastSetup({ role: "partner", mode: "two_device", plainLanguage: true, location: null });
+    api.createConversation.mockResolvedValue({ id: "c2" });
+    renderPage({ workspace: true });
+    expect(screen.getByRole("radio", { name: /^I speak/ }).checked).toBe(true);
+    expect(screen.getByRole("radio", { name: /Two phones/ }).checked).toBe(true);
+    expect(screen.getByRole("switch", { name: "Plain-language captions" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("note").textContent).toMatch(/choices from last time on this device/);
+    fireEvent.click(screen.getByRole("radio", { name: /Just this one/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    });
+    expect(api.createConversation).toHaveBeenCalledWith({ mode: "same_device", owner_role: "partner", settings: { plain_language: true } });
+    expect(readLastSetup()).toEqual({ role: "partner", mode: "same_device", plainLanguage: true, location: PERSONAL });
+  });
+
+  it("with the flag off nothing changes: the old words, the defaults, and nothing is written", async () => {
+    saveLastSetup({ role: "partner", mode: "two_device", plainLanguage: true, location: null });
+    const before = localStorage.getItem(LAST_SETUP_KEY);
+    api.createConversation.mockResolvedValue({ id: "c3" });
+    renderPage({});
+    expect(screen.getByText("Who is using this phone?")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /I am Deaf or can't speak/ }).checked).toBe(true);
+    expect(screen.getByRole("radio", { name: /Just this one/ }).checked).toBe(true);
+    expect(screen.queryByRole("note")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    });
+    expect(api.createConversation).toHaveBeenCalledWith({ mode: "same_device", owner_role: "primary", settings: { plain_language: false } });
+    expect(localStorage.getItem(LAST_SETUP_KEY)).toBe(before);
+  });
+});

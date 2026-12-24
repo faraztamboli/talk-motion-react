@@ -1060,3 +1060,116 @@
     font-size: 0.95rem;
   }
 }
+
+/* ---------- Conversation workspace (Deaf-first WP7, flag workspace) ----------
+ * Theme tokens only, so light, dark and high contrast all work. Every state is words plus an
+ * icon; colour is a second cue, never the only one. */
+.conv-last-time {
+  padding: 8px 12px;
+  border: 1px solid var(--tm-border-subtle);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary);
+  color: var(--tm-text-primary);
+}
+
+.conv-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tm-text-primary);
+}
+.conv-connection.is-waiting,
+.conv-connection.is-off {
+  font-weight: 600;
+}
+
+.conv-state-line {
+  display: block;
+}
+
+.conv-provisional-tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px dashed var(--tm-border-strong);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--tm-text-primary);
+}
+
+.conv-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+.conv-modes__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.conv-modes__row .ant-radio-button-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  flex: 1 1 auto;
+  justify-content: center;
+  white-space: nowrap;
+}
+.conv-modes__row .ant-radio-button-wrapper > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Small phones: the row stays one line, so the captions keep the room. With four choices the
+   icons go first (the words are what says which is which). At large text sizes it may still wrap. */
+@media (max-width: 479px) {
+  .conv-modes__row .ant-radio-button-wrapper {
+    padding-inline: 8px;
+  }
+}
+/* Reading captions on an upright phone: the dock keeps the listening switch, the row of modes
+   and its note in view, and the captions get the rest. The notice below them is reached by
+   scrolling the dock, as it is while typing. (Sideways, the dock is a column of its own.) */
+@media (max-width: 767px) {
+  .conv-root .conv-dock.conv-dock--reading {
+    max-height: 27%;
+  }
+}
+@media (max-width: 399px) {
+  .conv-modes--many .conv-modes__row .ant-radio-button-wrapper svg {
+    display: none;
+  }
+}
+.conv-modes__note {
+  margin: 0;
+  color: var(--tm-text-primary);
+}
+
+.conv-kept {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+.conv-kept__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--tm-border-subtle);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary);
+  color: var(--tm-text-primary);
+}
+.conv-kept__text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.conv-kept__item .ant-btn {
+  min-height: 44px;
+}

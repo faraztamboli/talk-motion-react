@@ -4,6 +4,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { joinConversation } from "../api";
 import { saveGuestSession } from "../guestSession";
+import { roleWording } from "../roleWording";
+import { useFlag } from "../../../hooks/useFlag";
 import "../conversation.css";
 
 /**
@@ -16,6 +18,9 @@ export default function JoinPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Deaf-first WP7. A guest has no account, so here the flag is the build's own setting.
+  const workspace = useFlag("workspace");
+  const words = roleWording(t, workspace);
 
   const onFinish = async (values) => {
     setBusy(true);
@@ -42,7 +47,7 @@ export default function JoinPage() {
 
   return (
     <div className="conv-root conv-guest" style={{ height: "auto", maxWidth: 560 }}>
-      <Card title={t("conversation.joinTitle", "Join a conversation")}>
+      <Card title={<h1 className="tm-card-title">{t("conversation.joinTitle", "Join a conversation")}</h1>}>
         <Form
           layout="vertical"
           size="large"
@@ -69,13 +74,15 @@ export default function JoinPage() {
           >
             <Input maxLength={80} autoComplete="name" />
           </Form.Item>
-          <Form.Item name="role" label={t("conversation.whoAreYou", "Who is using this phone?")}>
+          <Form.Item name="role" label={words.question}>
             <Radio.Group className="conv-choice">
               <Radio value="partner">
-                <strong>{t("conversation.rolePartner", "I can hear and speak")}</strong>
+                <strong>{words.partner.label}</strong>
+                {workspace && <div>{words.partner.help}</div>}
               </Radio>
               <Radio value="primary">
-                <strong>{t("conversation.rolePrimary", "I am Deaf or can't speak")}</strong>
+                <strong>{words.primary.label}</strong>
+                {workspace && <div>{words.primary.help}</div>}
               </Radio>
             </Radio.Group>
           </Form.Item>

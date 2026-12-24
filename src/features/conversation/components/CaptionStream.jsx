@@ -243,10 +243,17 @@ export default function CaptionStream({
   // AUD-4 (flag audio_intent): { enabled, canSign, canReply, decisions, onSign, onCorrect,
   // onAskRepeat }. Without it, every caption shows as before.
   review = null,
+  // Deaf-first WP7 (flag workspace): words still being recognised carry a label, the caption box
+  // can be scrolled with the keyboard, and whenever the newest caption is not being followed a
+  // button leads back to it.
+  workspace = false,
 }) {
   const { t } = useTranslation();
   const endRef = useRef(null);
   const boxRef = useRef(null);
+  // Not following the newest caption (the person scrolled up to read). State, not only the ref
+  // below, because with `workspace` the way back is shown even when nothing new has arrived.
+  const [away, setAway] = useState(false);
 
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
 
@@ -297,6 +304,7 @@ export default function CaptionStream({
       pinnedRef.current = true;
       showLatest();
       setUnseen(0);
+      setAway(false);
     } else if (added > 0) {
       setUnseen((n) => n + added);
     }
@@ -324,6 +332,7 @@ export default function CaptionStream({
       const latestTopShown = top >= shown.top - 2 && top < shown.bottom - 8;
       pinnedRef.current = atEnd || latestTopShown;
       if (pinnedRef.current) setUnseen(0);
+      setAway(!pinnedRef.current);
     };
     const observer = new ResizeObserver(() => {
       if (pinnedRef.current) showLatest();
@@ -347,7 +356,7 @@ export default function CaptionStream({
   }, []); // once: the observer reads the refs
 
   return (
-    <div className="conv-captions" ref={boxRef} tabIndex={-1}>
+    <div className="conv-captions" ref={boxRef} tabIndex={workspace ? 0 : -1}>
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t("conversation.captions", "Captions")}>
         {utterances.length === 0 && partialEntries.length === 0 && (
           <p className="conv-empty">
@@ -395,26 +404,32 @@ export default function CaptionStream({
             <div className="conv-speaker">
               <AudioOutlined aria-hidden />
               <span>{speakerName(participants, pid, meId, t, device, true)}</span>
+              {/* On the speaker's line, so the words keep their height (W-4). Words, not only
+                  the italic grey: these may still change (TM-COMM-005). */}
+              {workspace && <span className="conv-provisional-tag">{t("conversation.notFinalYet", "Not final yet")}</span>}
             </div>
             <div className="conv-partial">{text}…</div>
           </div>
         ))}
       </div>
       <div ref={endRef} className="conv-captions-end" aria-hidden="true" />
-      {unseen > 0 && (
+      {(unseen > 0 || (workspace && away)) && (
         <button
           type="button"
           className="conv-new-captions"
           onClick={() => {
             pinnedRef.current = true;
             setUnseen(0);
+            setAway(false);
             showLatest();
             // The button goes away: focus stays in the captions, not on the page (W-5).
             boxRef.current?.focus({ preventScroll: true });
           }}
         >
           <DownOutlined aria-hidden />{" "}
-          {unseen === 1
+          {unseen === 0
+            ? t("conversation.jumpToLatest", "Jump to the latest caption")
+            : unseen === 1
             ? t("conversation.newCaptionBelow", "New caption below")
             : `${t("conversation.newCaptionsBelow", "New captions below")} (${unseen})`}
         </button>

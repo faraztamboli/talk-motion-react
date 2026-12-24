@@ -52,7 +52,7 @@ export default function PhraseBoard({ phrases = [], loading = false, onSpeak, di
       {manageLink && (
         <Typography.Text type="secondary" className="sfm-board-foot">
           {t("speaking.tapToSay", "Tap a phrase to say it.")}{" "}
-          <Link to="/conversation/speaking">{t("speaking.editPhrases", "Add your own phrases")}</Link>
+          <Link className="tm-text-link" to="/conversation/speaking">{t("speaking.editPhrases", "Add your own phrases")}</Link>
         </Typography.Text>
       )}
     </div>

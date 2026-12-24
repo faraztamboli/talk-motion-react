@@ -5,6 +5,7 @@
 //   A      a returning person starts a conversation with one press
 //   K      "make captions bigger" in the search opens the setting, and it is kept
 //   L      keyboard only, text at 200%, high contrast
+//   W      the conversation workspace (flag workspace on): modes, the kept reply, caption room
 //   sweep  the main pages from 320 to 1440 px
 //
 //   npm run test:e2e:journeys
@@ -23,7 +24,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 const OUTPUT = path.join(HERE, ".output");
 const MOCK_PORT = Number(process.env.E2E_MOCK_PORT || 8798);
-const FILES = { A: "journey-a.mjs", K: "journey-k.mjs", L: "journey-l.mjs", sweep: "sweep.mjs" };
+const FILES = { A: "journey-a.mjs", K: "journey-k.mjs", L: "journey-l.mjs", W: "journey-w.mjs", sweep: "sweep.mjs" };
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--dist");

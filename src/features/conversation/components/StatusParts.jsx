@@ -1,6 +1,6 @@
 import React from "react";
 import { Alert, Badge } from "antd";
-import { AudioOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
+import { AudioOutlined, CheckCircleOutlined, DisconnectOutlined, EditOutlined, LoadingOutlined, SoundOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 /** Socket state as words, not just a coloured dot. */
@@ -16,12 +16,43 @@ export function ConnectionBanner({ status, ended }) {
   return <Alert type={type} message={message} showIcon role="status" />;
 }
 
-export function ParticipantsBar({ participants, meId }) {
+/**
+ * The connection as an icon and a word, shown all the time with the `workspace` flag (Deaf-first
+ * WP7). While it is not open, the banner under the header says more; this line stays short.
+ */
+export function ConnectionState({ status }) {
+  const { t } = useTranslation();
+  const map = {
+    open: [<CheckCircleOutlined key="i" aria-hidden />, t("conversation.connectionOnline", "Online"), "is-ok"],
+    connecting: [<LoadingOutlined key="i" aria-hidden />, t("conversation.connectingShort", "Connecting"), "is-waiting"],
+    idle: [<LoadingOutlined key="i" aria-hidden />, t("conversation.connectingShort", "Connecting"), "is-waiting"],
+    reconnecting: [<LoadingOutlined key="i" aria-hidden />, t("conversation.reconnectingShort", "Reconnecting"), "is-waiting"],
+    closed: [<DisconnectOutlined key="i" aria-hidden />, t("conversation.connectionOffline", "Offline"), "is-off"],
+  };
+  const [icon, words, state] = map[status] || map.connecting;
+  // The banner already announces a lost connection; this line is not read out a second time.
+  return (
+    <span
+      className={`conv-connection ${state}`}
+      role="status"
+      aria-label={`${t("conversation.yourConnection", "Your connection")}: ${words}`}
+      aria-hidden={status === "open" ? undefined : true}
+    >
+      {icon} {words}
+    </span>
+  );
+}
+
+export function ParticipantsBar({ participants, meId, connection = null }) {
   const { t } = useTranslation();
   const list = Object.values(participants);
   return (
     <div className="conv-participants" aria-label={t("conversation.participants", "People in this conversation")}>
       {list.map((p) => (
+        // WP7: this device's own entry is its connection, in words with an icon. It takes the place
+        // of "You (here)", which said the same by a green dot, so the header gets no wider and the
+        // captions lose no room.
+        connection && p.participantId === meId ? <ConnectionState key={p.participantId} status={connection} /> :
         <span key={p.participantId}>
           <Badge status={p.online ? "success" : "default"} />
           {p.participantId === meId ? t("conversation.you", "You") : p.displayName}{" "}
@@ -30,6 +61,7 @@ export function ParticipantsBar({ participants, meId }) {
           </span>
         </span>
       ))}
+      {connection && !list.some((p) => p.participantId === meId) && <ConnectionState status={connection} />}
     </div>
   );
 }

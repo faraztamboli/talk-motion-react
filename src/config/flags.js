@@ -35,6 +35,11 @@ export const FLAG_NAMES = [
   // TalkMotion's own voice from being signed. In Conversation Mode every device follows the
   // conversation owner's flag (hello.ack audio_intent); in the Translator, the person's own.
   "audio_intent",
+  // Deaf-first WP7: the conversation workspace. Setup asks what the person will do, not who they
+  // are, and opens on the last choices; one row switches between captions, typing, phrases and
+  // signs without losing what was typed; unfinished captions are labelled; connection and
+  // microphone state are always in words.
+  "workspace",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -58,6 +63,7 @@ export function envDefaults(env = import.meta.env) {
     destinations: envBool(env.VITE_FLAG_DESTINATIONS, false),
     preferences: envBool(env.VITE_FLAG_PREFERENCES, false),
     audio_intent: envBool(env.VITE_FLAG_AUDIO_INTENT, false),
+    workspace: envBool(env.VITE_FLAG_WORKSPACE, false),
   };
 }
 
