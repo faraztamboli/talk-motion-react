@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import JS2Py from "../remotepyjs";
 import {  } from "antd";
 import { useDispatch } from "react-redux";
@@ -16,10 +16,14 @@ import {
 } from "../api/remotepyLogin";
 import { readLocalOverrides, resolveFlags } from "../config/flags";
 import { useNotices } from "../components/accessibility/notices";
+import { apiRefusalReason, forgetApiRefusal, rememberApiRefusal } from "../components/apiRefusal";
 
 /** Conversation Mode is on for this API login (server flags, plus dev overrides). */
 const wantsConversation = (api) =>
   Boolean(api?.ok) && resolveFlags({ server: api.flags, overrides: readLocalOverrides() }).conversation_v2;
+
+/** The API answered the sign-in with "no" (not "unreachable"): 401 or 403. */
+export const apiRefusedSignIn = (answer) => !answer?.ok && [401, 403].includes(answer?.error?.status);
 
 /** Only same-app paths, never "//host" or a full URL. */
 export function safeReturnPath(from) {
@@ -38,6 +42,9 @@ function useLogin() {
   const disptach = useDispatch();
   // A guard that sent the visitor here passes the page they wanted; go back there after login.
   const returnTo = safeReturnPath(location.state?.from);
+  // Came from "Sign in again to use Conversation Mode" (W-3).
+  const reauth = location.state?.reauth === true;
+  const apiAnswerRef = useRef(null);
   // The TalkMotion 2.0 API is the sign-in authority. Legacy-linked accounts then sign in to
   // RemotePy with the API token instead of the password; if the API is down, or RemotePy
   // cannot take the token, login behaves exactly as before.
@@ -68,9 +75,23 @@ function useLogin() {
       success(opts.welcome);
       // Same 1 s pause and dashboard as before. Conversation Mode, when enabled, is one tap
       // away in the sidebar and quick actions; existing users are never pushed into it.
-      setTimeout(() => {
-        navigate(returnTo || "/", { replace: true });
-      }, 1000);
+      const go = (state) => navigate(returnTo || "/", state ? { replace: true, state } : { replace: true });
+      if (reauth && apiAnswerRef.current) {
+        // W-3a: signing in again only to reach Conversation Mode. If Conversation Mode refused
+        // the password, the page they return to says so instead of asking for it again.
+        const pause = new Promise((resolve) => setTimeout(resolve, 1000));
+        // The answer is also kept for this tab and this sign-in, so a reload still says it (W-3c);
+        // a 403 is a switched-off account, not a missing one (W-3d).
+        Promise.all([apiAnswerRef.current, pause]).then(([answer]) => {
+          const reason = apiRefusedSignIn(answer) ? apiRefusalReason(answer) : null;
+          if (reason) rememberApiRefusal(sessionId, reason);
+          else forgetApiRefusal();
+          if (!reason) go(null);
+          else go(reason === "disabled" ? { apiRefused: true, apiRefusedReason: "disabled" } : { apiRefused: true });
+        });
+      } else {
+        setTimeout(() => go(null), 1000);
+      }
     } else if (destination === "conversation") {
       // RemotePy did not accept the login. An account that exists only in the new API can
       // still use Conversation Mode.
@@ -87,6 +108,7 @@ function useLogin() {
     setLoading(true);
     // API login first; a RemotePy session id is fetched meanwhile.
     const apiLogin = loginApi(values.username, values.password);
+    apiAnswerRef.current = apiLogin;
     const newSessionId = new Promise((resolve) => {
       JS2Py.PythonFunctions.SessionServer.getNewSessionId(resolve);
     }).catch((err) => {
