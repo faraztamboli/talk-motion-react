@@ -398,6 +398,11 @@ describe("a group conversation", () => {
     const store = makeStore({ flags: flagsState({ conversation_v2: true, workspace: true }) });
     const { ws } = open({ me: "riley", guest: true, store, ack: { workspace: true } });
     says(ws, 1, "dana", "Said before I was away.", "typed");
+    // Words still being recognised and "is typing" belong to a conversation this device is in.
+    from(ws, "utterance.partial", { partial_id: "p", participant_id: "dana", text: "Half a sentence" });
+    from(ws, "typing.state", { participant_id: "dana", is_typing: true });
+    expect(document.body.textContent).toContain("Half a sentence");
+    expect(store.getState().conversationV2.typing).toEqual({ dana: true });
     const sockets = FakeWebSocket.instances.length;
 
     // The server lets this device in nowhere: it says why and closes with the code pages stop on.
@@ -410,6 +415,10 @@ describe("a group conversation", () => {
     expect(notice.textContent).toContain("You can come back in when someone has left.");
     // Not an end and not a removal: the words and the pass stay, and it is not called either.
     expect(screen.getByText("Said before I was away.")).toBeTruthy();
+    // What was only half said, and who was typing, do not stay on a page with no place (R59-W1).
+    expect(document.body.textContent).not.toContain("Half a sentence");
+    expect(store.getState().conversationV2.partials).toEqual({});
+    expect(store.getState().conversationV2.typing).toEqual({});
     expect(loadGuestSession("c1")).not.toBeNull();
     expect(store.getState().conversationV2.removed).toBe(false);
     expect(store.getState().conversationV2.ended).toBe(false);
