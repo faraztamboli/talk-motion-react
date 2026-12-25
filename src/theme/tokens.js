@@ -31,6 +31,11 @@ export const COLOR_TOKENS = {
   "action-secondary-bg": { light: "#ffffff", dark: "#181b21", "high-contrast": "#000000" },
   "action-secondary-fg": { light: "#0b57d0", dark: "#8ab4f8", "high-contrast": "#ffff00" },
   "action-secondary-border": { light: "#0b57d0", dark: "#8ab4f8", "high-contrast": "#ffff00" },
+  // Under a pointer and while pressed: the words and edge of a button or link, and the
+  // background of a primary button. A step further from the surface than the action colour, so
+  // it never loses contrast (the toolkit's own derived colours were paler: 4.31:1 for a button's
+  // words and 2.24:1 for a link's, on white).
+  "action-hover": { light: "#0842a0", dark: "#aecbfa", "high-contrast": "#ffff66" },
   "action-destructive-bg": { light: "#b42318", dark: "#f28b82", "high-contrast": "#ff9b9b" },
   "action-destructive-fg": { light: "#ffffff", dark: "#2b0b08", "high-contrast": "#000000" },
   // Status (text on its own tint, and on plain surfaces)
@@ -77,6 +82,8 @@ export const CONTRAST_PAIRS = [
   ["action-secondary-fg", "action-secondary-bg", "text"],
   ["action-secondary-fg", "surface-primary", "text"],
   ["action-secondary-fg", "selected-bg", "text"],
+  ["action-primary-fg", "action-hover", "text"],
+  ...["bg-app", "surface-primary", "surface-secondary", "selected-bg"].map((bg) => ["action-hover", bg, "text"]),
   ["text-primary", "selected-bg", "text"],
   ["action-destructive-fg", "action-destructive-bg", "text"],
   ["status-success-fg", "status-success-bg", "text"],
@@ -165,6 +172,14 @@ export function antdTokens(theme) {
   return {
     colorPrimary: v("action-primary-bg"),
     colorLink: v("action-secondary-fg"),
+    // antd derives these from colorPrimary and from its own blue, and the results fail AA as
+    // text. Set from a token the contrast test checks, in every theme.
+    colorPrimaryHover: v("action-hover"),
+    colorPrimaryActive: v("action-hover"),
+    colorPrimaryTextHover: v("action-hover"),
+    colorPrimaryTextActive: v("action-hover"),
+    colorLinkHover: v("action-hover"),
+    colorLinkActive: v("action-hover"),
     colorError: v("status-error-fg"),
     colorWarning: v("status-warning-fg"),
     colorSuccess: v("status-success-fg"),

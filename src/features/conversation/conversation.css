@@ -62,7 +62,8 @@
 }
 
 .conv-empty {
-  color: var(--color-neutral-600, #595959);
+  /* Was --color-neutral-600, which is #7a7a7a without a chosen theme: 4.11:1 on this box. */
+  color: var(--tm-text-muted, #555d69);
   font-size: 1.05rem;
   text-align: center;
   margin-top: 2rem;

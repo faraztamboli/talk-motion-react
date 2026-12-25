@@ -52,6 +52,7 @@ function renderBar(route = "/", flags = { conversation_v2: true }) {
   return renderWithProviders(
     <>
       <input aria-label="Type here" />
+      <button type="button">Press me</button>
       <MobileTabBar />
     </>,
     { route, preloadedState: { flags: flagsState(flags) } }
@@ -95,6 +96,54 @@ describe("MobileTabBar", () => {
     expect(document.body).not.toHaveClass("tm-has-tabbar");
     act(() => screen.getByLabelText("Type here").blur());
     await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(nav).not.toHaveClass("tm-tabbar--hidden");
+  });
+
+  it("does not come back under the finger: it waits until a press that left the text box is over", async () => {
+    renderBar("/");
+    const nav = screen.getByRole("navigation", { hidden: true });
+    const box = screen.getByLabelText("Type here");
+    const button = screen.getByRole("button", { name: "Press me" });
+    act(() => box.focus());
+    expect(nav).toHaveClass("tm-tabbar--hidden");
+    // the finger goes down on the button: the focus moves, the bar stays away
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    await act(() => new Promise((r) => setTimeout(r, 120)));
+    expect(nav).toHaveClass("tm-tabbar--hidden");
+    // the finger lifts: the press is over, the bar is back
+    fireEvent.pointerUp(button);
+    expect(nav).toHaveClass("tm-tabbar--hidden");
+    await act(() => new Promise((r) => setTimeout(r, 120)));
+    expect(nav).not.toHaveClass("tm-tabbar--hidden");
+    expect(document.body).toHaveClass("tm-has-tabbar");
+  });
+
+  it("a press that ends back in a text box keeps the bar away; a press that is cancelled lets it back", async () => {
+    renderBar("/");
+    const nav = screen.getByRole("navigation", { hidden: true });
+    const box = screen.getByLabelText("Type here");
+    const button = screen.getByRole("button", { name: "Press me" });
+    act(() => box.focus());
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    act(() => box.focus());
+    fireEvent.pointerUp(button);
+    await act(() => new Promise((r) => setTimeout(r, 120)));
+    expect(nav).toHaveClass("tm-tabbar--hidden");
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    fireEvent.pointerCancel(button);
+    await act(() => new Promise((r) => setTimeout(r, 120)));
+    expect(nav).not.toHaveClass("tm-tabbar--hidden");
+  });
+
+  it("with the keyboard alone it comes back as before", async () => {
+    renderBar("/");
+    const nav = screen.getByRole("navigation", { hidden: true });
+    act(() => screen.getByLabelText("Type here").focus());
+    act(() => screen.getByRole("button", { name: "Press me" }).focus());
+    await act(() => new Promise((r) => setTimeout(r, 120)));
     expect(nav).not.toHaveClass("tm-tabbar--hidden");
   });
 
