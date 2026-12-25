@@ -13,10 +13,17 @@ const REFUSALS_BEFORE_CODES = {
   "You were removed from this conversation": "removed",
 };
 
-/** Why a right code was refused: "group_full", "removed", or null when the server did not say. */
+const REFUSAL_WORDS = new Set(["group_full", "group_member_limit", "removed"]);
+
+/**
+ * Why a right code was refused, or null when the server did not say:
+ * - "group_full": every place is taken now; it changes when someone leaves;
+ * - "group_member_limit": too many new people joined in a short time; it passes by itself (R56-A1);
+ * - "removed": the host removed this person.
+ */
 export function refusalReason(err) {
   const code = err?.body?.code;
-  if (code === "group_full" || code === "removed") return code;
+  if (REFUSAL_WORDS.has(code)) return code;
   return REFUSALS_BEFORE_CODES[err?.message] || null;
 }
 
@@ -58,8 +65,13 @@ export default function JoinPage() {
       // word sends one of two sentences. Any other refusal is not called a removal.
       else if (err.status === 403) {
         const reason = refusalReason(err);
-        if (reason === "group_full") setError(t("group.full", "This conversation is full. Ask the person who invited you."));
-        else if (reason === "removed") {
+        // Two different things (R56-A1): no place now, and too many new people lately. Neither is
+        // for ever, and each says what changes it.
+        if (reason === "group_full") {
+          setError(t("group.fullNow", "This conversation is full right now. Try again when someone has left, or ask the person who invited you."));
+        } else if (reason === "group_member_limit") {
+          setError(t("group.tooManyJoined", "Too many people have joined this conversation in a short time. Wait a few minutes and try again."));
+        } else if (reason === "removed") {
           setError(t("group.removedCannotJoin", "The host removed you from this conversation, so you cannot join it again."));
         } else setError(t("group.cannotJoin", "You cannot join this conversation. Ask the person who invited you."));
       }

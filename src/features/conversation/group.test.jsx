@@ -7,6 +7,9 @@
  * - the people list says everything in words: you, host, here or away, hand up, speaking, typing;
  * - raise hand; the host can lower a hand and remove a person, asked twice;
  * - a removed person's page keeps none of the words and does not reconnect;
+ * - a person whose place went to someone else while they were away is told the group is full
+ *   right now, keeps the words and the pass, and the page tries again only when asked (R56-A1);
+ *   on the join page "full right now" and "too many people joined lately" are two sentences;
  * - speech nobody can be named for says so, and never gets a device owner's name (TM-COMM-002);
  * - with `group` off the conversation is as it was.
  */
@@ -390,6 +393,53 @@ describe("a group conversation", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("no place on coming back to a full group: the page says so, keeps the words and the pass, and tries again only when asked (R56-A1)", () => {
+    saveGuestSession("c1", { participant_token: "tok", participant_id: "riley", role: "partner" });
+    const store = makeStore({ flags: flagsState({ conversation_v2: true, workspace: true }) });
+    const { ws } = open({ me: "riley", guest: true, store, ack: { workspace: true } });
+    says(ws, 1, "dana", "Said before I was away.", "typed");
+    const sockets = FakeWebSocket.instances.length;
+
+    // The server lets this device in nowhere: it says why and closes with the code pages stop on.
+    from(ws, "error", { code: "group_full", message: "This conversation is full right now. Try again when someone has left.", ref_id: null });
+    act(() => ws.serverClose(1000));
+
+    const notice = document.querySelector(".conv-no-place");
+    expect(notice.textContent).toContain("This conversation is full right now");
+    expect(notice.textContent).toContain("You were away, and your place went to someone else.");
+    expect(notice.textContent).toContain("You can come back in when someone has left.");
+    // Not an end and not a removal: the words and the pass stay, and it is not called either.
+    expect(screen.getByText("Said before I was away.")).toBeTruthy();
+    expect(loadGuestSession("c1")).not.toBeNull();
+    expect(store.getState().conversationV2.removed).toBe(false);
+    expect(store.getState().conversationV2.ended).toBe(false);
+    expect(screen.queryByRole("heading", { name: "You were removed from this conversation" })).toBeNull();
+    expect(screen.queryByText(/Reload the page to try again/)).toBeNull();
+    expect(document.querySelector(".conv-connection").textContent).toBe("You: Offline");
+    expect(FakeWebSocket.instances.length).toBe(sockets); // nothing reconnects by itself
+
+    // Asked: one new connection. Still full: said again, and again nothing by itself.
+    fireEvent.click(within(notice).getByRole("button", { name: "Try again" }));
+    expect(FakeWebSocket.instances.length).toBe(sockets + 1);
+    const second = FakeWebSocket.instances[sockets];
+    act(() => second.serverOpen());
+    expect(sentOf(second, "hello").length).toBe(1);
+    from(second, "error", { code: "group_full", message: "This conversation is full right now.", ref_id: null });
+    act(() => second.serverClose(1000));
+    expect(document.querySelector(".conv-no-place").textContent).toContain("This conversation is full right now");
+    expect(FakeWebSocket.instances.length).toBe(sockets + 1);
+
+    // Asked again, and someone has left: in, and the notice is gone.
+    fireEvent.click(within(document.querySelector(".conv-no-place")).getByRole("button", { name: "Try again" }));
+    const third = FakeWebSocket.instances[sockets + 1];
+    act(() => third.serverOpen());
+    act(() => third.serverSend(hello("riley", { workspace: true })));
+    expect(screen.queryByText("This conversation is full right now")).toBeNull();
+    expect(store.getState().conversationV2.noPlace).toBe(false);
+    expect(document.querySelector(".conv-connection").textContent).toBe("You: Online");
+    expect(screen.getByText("Said before I was away.")).toBeTruthy();
+  });
+
   it("a person who joins is told what that means before anything of theirs is shown; the host is not asked", () => {
     const guest = open({ me: "riley", guest: true });
     const notice = screen.getByText("You joined a group conversation").closest(".conv-group-notice");
@@ -436,7 +486,8 @@ describe("inviting people and joining", () => {
     expect(dialog.querySelector(".conv-share-group")).toBeNull();
   });
 
-  const FULL = "This conversation is full. Ask the person who invited you.";
+  const FULL = "This conversation is full right now. Try again when someone has left, or ask the person who invited you.";
+  const TOO_MANY = "Too many people have joined this conversation in a short time. Wait a few minutes and try again.";
   const REMOVED = "The host removed you from this conversation, so you cannot join it again.";
   const OTHER = "You cannot join this conversation. Ask the person who invited you.";
   it.each([
@@ -444,6 +495,11 @@ describe("inviting people and joining", () => {
     ["Diese Unterhaltung ist voll", "group_full", FULL],
     ["Sie wurden entfernt", "removed", REMOVED],
     ["This conversation is full", "removed", REMOVED],
+    // no place now, and too many new people lately, are two things with two sentences (R56-A1)
+    ["Too many people have joined this conversation in a short time. Try again in a few minutes.", "group_member_limit", TOO_MANY],
+    ["This conversation is full", "group_member_limit", TOO_MANY],
+    // a page reads the word: a server's sentence for the bound, without its word, is not guessed at
+    ["Too many people have joined this conversation in a short time. Try again in a few minutes.", undefined, OTHER],
     // a server from before the word: its two sentences, exactly
     ["This conversation is full", undefined, FULL],
     ["You were removed from this conversation", undefined, REMOVED],
