@@ -19,15 +19,18 @@
  *   recorded owner and contradicts none of it. Data with no recorded owner (kept before this
  *   rule) is removed. Classic usernames are compared without case, as RemotePy's are.
  *
- * Only feature ids and setup choices were ever kept here, never anything said or typed.
+ * Feature ids and setup choices, and since WP9 (flag phrase_board) the copy of the person's
+ * phrase board that lets it be read without a connection (tm_phrases_cache): that one holds
+ * phrases they wrote. Nothing said or typed in a conversation is kept here.
  */
 import { RECENT_KEY } from "../home/recent";
 import { LAST_SETUP_KEY } from "../conversation/setup";
+import { PHRASES_CACHE_KEY } from "../speakingForMe/phraseCache";
 import { getAccessToken } from "../../api/http";
 import { decodeJwtPayload } from "../../api/remotepyLogin";
 
 export const OWNER_KEY = "tm_device_owner";
-export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY];
+export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY, PHRASES_CACHE_KEY];
 const KINDS = ["api", "classic"];
 
 function storage() {

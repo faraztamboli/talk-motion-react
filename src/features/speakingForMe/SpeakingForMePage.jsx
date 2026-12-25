@@ -39,6 +39,8 @@ import {
 } from "./api";
 import useQuickPhrases, { groupPhrases } from "./useQuickPhrases";
 import VoiceRecorder, { recorderSupported } from "./VoiceRecorder";
+import PhraseManager from "./PhraseManager";
+import { useFlag } from "../../hooks/useFlag";
 import "./speakingForMe.css";
 
 const ABOUT_PLACEHOLDER =
@@ -410,6 +412,8 @@ function VoiceCard() {
 /** /conversation/speaking: how TalkMotion speaks for this person. */
 export default function SpeakingForMePage() {
   const { t } = useTranslation();
+  // Deaf-first WP9: favourites, categories and one's own order come with the larger board.
+  const board = useFlag("phrase_board");
   return (
     <div className="sfm-page">
       <Typography.Title level={1} className="tm-page-title">
@@ -422,7 +426,7 @@ export default function SpeakingForMePage() {
         )}{" "}
         <Link to="/conversation" className="tm-text-link">{t("conversation.startNew", "Start a conversation")}</Link>
       </Typography.Paragraph>
-      <PhrasesCard />
+      {board ? <PhraseManager /> : <PhrasesCard />}
       <AboutCard />
       <VoiceCard />
     </div>

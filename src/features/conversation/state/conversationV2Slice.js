@@ -25,6 +25,8 @@ const initialState = {
   audioIntent: false,
   // WP7 (flag workspace, the conversation owner's): a guest has no flags, so the server says it.
   workspace: false,
+  // WP9 (flag phrase_board, the conversation owner's): quick requests and the larger board.
+  phraseBoard: false,
   listeningStates: {}, // participantId -> { state, reason } other devices reported
   soundEvent: null, // { participantId, reasons, seq } the last sound that was not words
 };
@@ -75,6 +77,7 @@ export const conversationV2Slice = createSlice({
       state.llmAvailable = Boolean(p.llm_available);
       state.audioIntent = Boolean(p.audio_intent);
       state.workspace = Boolean(p.workspace);
+      state.phraseBoard = Boolean(p.phrase_board);
       state.participants = {};
       (p.participants || []).forEach((participant) => upsertParticipant(state, participant));
     },
