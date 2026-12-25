@@ -34,15 +34,22 @@ export const REQUESTS = [
 
 export const emptyCard = () => ({ version: 1, name: "", methods: [], requests: [], lines: [] });
 
-// As the server: no control characters and none of the marks that change the direction of the
-// text after them; one line is one line.
+// As the server: no control characters, none of the marks that change the direction of the text
+// after them (the Arabic letter mark is one), no byte-order mark; one line is one line.
 const notText = (code) =>
   code <= 0x1f ||
   (code >= 0x7f && code <= 0x9f) ||
+  code === 0x061c ||
   code === 0x200e ||
   code === 0x200f ||
   (code >= 0x202a && code <= 0x202e) ||
-  (code >= 0x2066 && code <= 0x2069);
+  (code >= 0x2066 && code <= 0x2069) ||
+  code === 0xfeff;
+
+// Characters that are text but show nothing by themselves (soft hyphen, zero-width space and
+// joiners, word joiner). They stay inside a word, where some scripts need them; a line made only
+// of them is no line (R51-A1).
+const SHOWS_NOTHING = /[\u00ad\u200b-\u200d\u2060]/g;
 
 /** One line of plain text: single spaces, no characters that are not text, at most `limit`. */
 export function tidy(value, limit) {
@@ -51,6 +58,7 @@ export function tidy(value, limit) {
     .join("")
     .replace(/\s+/g, " ")
     .trim();
+  if (!text.replace(SHOWS_NOTHING, "").trim()) return "";
   return Array.from(text).slice(0, limit).join("");
 }
 

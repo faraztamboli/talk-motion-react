@@ -3,7 +3,7 @@ import { deletePass, getPass, savePass } from "./api";
 import { clearPassCache, readPassCache, writePassCache } from "./passCache";
 import { cleanCard, emptyCard } from "./passText";
 
-const START = { card: null, saved: false, updatedAt: null, error: null, fromDevice: false };
+const START = { card: null, saved: false, updatedAt: null, error: null, refused: false, fromDevice: false };
 
 /** The server could not be reached, or failed: not "you may not" and not "there is no such page". */
 const unreachable = (err) => !err?.status || err.status >= 500;
@@ -26,7 +26,7 @@ export default function usePass({ enabled = true, user = null }) {
 
   const reload = useCallback(() => {
     const request = ++latest.current;
-    setState((was) => ({ ...was, error: null }));
+    setState((was) => ({ ...was, error: null, refused: false }));
     return getPass()
       .then((res) => {
         if (request !== latest.current) return;
@@ -34,17 +34,19 @@ export default function usePass({ enabled = true, user = null }) {
         const saved = Boolean(res?.saved);
         if (saved) writePassCache({ user, card, updatedAt: res.updated_at });
         else clearPassCache();
-        setState({ card, saved, updatedAt: res?.updated_at || null, error: null, fromDevice: false });
+        setState({ card, saved, updatedAt: res?.updated_at || null, error: null, refused: false, fromDevice: false });
       })
       .catch((err) => {
         if (request !== latest.current) return;
-        const kept = unreachable(err) ? readPassCache({ user }) : null;
+        // The server answered, and the answer was no (R51-W4): that is not a connection problem.
+        const refused = !unreachable(err);
+        const kept = refused ? null : readPassCache({ user });
         setState((was) => {
           // What is on the screen stays when it came from the server.
-          if (was.card && !was.fromDevice) return { ...was, error: err.message };
+          if (was.card && !was.fromDevice) return { ...was, error: err.message, refused };
           return kept
-            ? { card: cleanCard(kept.card), saved: true, updatedAt: kept.updatedAt, error: err.message, fromDevice: true }
-            : { ...START, error: err.message };
+            ? { card: cleanCard(kept.card), saved: true, updatedAt: kept.updatedAt, error: err.message, refused, fromDevice: true }
+            : { ...START, error: err.message, refused };
         });
       });
   }, [user]);
@@ -68,7 +70,7 @@ export default function usePass({ enabled = true, user = null }) {
       const saved = Boolean(res?.saved);
       if (saved) writePassCache({ user, card: next, updatedAt: res.updated_at });
       else clearPassCache();
-      setState({ card: next, saved, updatedAt: res?.updated_at || null, error: null, fromDevice: false });
+      setState({ card: next, saved, updatedAt: res?.updated_at || null, error: null, refused: false, fromDevice: false });
       return saved;
     },
     [user]
@@ -78,7 +80,7 @@ export default function usePass({ enabled = true, user = null }) {
     await deletePass();
     latest.current += 1;
     clearPassCache();
-    setState({ card: emptyCard(), saved: false, updatedAt: null, error: null, fromDevice: false });
+    setState({ card: emptyCard(), saved: false, updatedAt: null, error: null, refused: false, fromDevice: false });
   }, []);
 
   return {
@@ -87,6 +89,7 @@ export default function usePass({ enabled = true, user = null }) {
     updatedAt: state.updatedAt,
     loading: enabled && state.card === null && !state.error,
     error: state.error,
+    refused: state.refused,
     fromDevice: state.fromDevice,
     reload,
     save,
