@@ -74,7 +74,7 @@ export default function SituationPicker({ value = null, onChange, requests = fal
                 <li>
                   {t(
                     "situation.noHandsFree",
-                    "Nothing is spoken by itself in this conversation. If you sign, you tap Speak each time. Your own setting stays as it is for other conversations."
+                    "On this device nothing is spoken by itself in this conversation. If you sign, you tap Speak each time. Your own setting stays as it is for other conversations, and on your other devices."
                   )}
                 </li>
               )}

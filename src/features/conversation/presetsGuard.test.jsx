@@ -123,11 +123,19 @@ describe("words that arrive without a tap", () => {
     expect(spoken(ws)[0].auto_spoken).toBeUndefined();
   });
 
-  it("no situation, another situation, or the flag off: the conversation is as it was", async () => {
+  it("health care with the flag off or not known yet: still not spoken (R57-W1)", async () => {
+    const ws = await open("healthcare", { sign_input: true });
+    expect(tray.props.noAutoSpeak).toBe("Health care");
+    fireEvent.click(screen.getByRole("button", { name: "by itself" }));
+    expect(spoken(ws)).toHaveLength(0);
+    expect(screen.getByRole("textbox").value).toBe("water please");
+  });
+
+  it("no situation, or another situation with or without the flag: the conversation is as it was", async () => {
     for (const [situation, flags] of [
       [null, undefined],
       ["work", undefined],
-      ["healthcare", { sign_input: true }],
+      ["work", { sign_input: true }],
     ]) {
       const ws = await open(situation, flags);
       expect(tray.props.noAutoSpeak).toBeNull();

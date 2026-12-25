@@ -392,3 +392,21 @@ export async function tabTo(page, name, { max = 80 } = {}) {
   }
   return false;
 }
+
+/**
+ * The box of an element once it has stopped moving and growing (a dialog that opens with an
+ * animation is small for its first frames; under load that lasts longer than any fixed wait,
+ * R57-T2). Reads the box until two readings 120 ms apart are the same, for at most `timeout`;
+ * then returns the last reading, so a check on it still fails when the element never settles.
+ */
+export async function settledBox(locator, { timeout = 6000 } = {}) {
+  const until = Date.now() + timeout;
+  let last = await locator.boundingBox();
+  while (Date.now() < until) {
+    await locator.page().waitForTimeout(120);
+    const now = await locator.boundingBox();
+    if (last && now && ["x", "y", "width", "height"].every((k) => Math.abs(now[k] - last[k]) < 0.5)) return now;
+    last = now;
+  }
+  return last;
+}

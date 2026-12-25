@@ -106,7 +106,7 @@ async function health(browser, { width, height, theme }) {
     await pick(page, "Health care");
     const about = (await page.locator(".conv-situation__about").innerText()).replace(/\s+/g, " ");
     record(where, "chosen: the page says what it opens with, and that the microphone waits for a tap", /It opens ready to read captions\. The microphone starts only when you tap Start listening\./.test(about), about);
-    record(where, "and that nothing is spoken by itself, with the person's own setting left as it is", /Nothing is spoken by itself in this conversation\. If you sign, you tap Speak each time\. Your own setting stays as it is for other conversations\./.test(about), about);
+    record(where, "and that nothing is spoken by itself, with the person's own setting left as it is", /On this device nothing is spoken by itself in this conversation\. If you sign, you tap Speak each time\. Your own setting stays as it is for other conversations, and on your other devices\./.test(about), about);
     record(where, "and that the reminder about interpreters is shown whole", /The reminder about interpreters is shown whole at the start\./.test(about), about);
     record(where, "and that the choice stays on the device", /This choice is kept on this device only, for this conversation\. It is not sent to TalkMotion\./.test(about), about);
     await scan(page, where, "Start page, Health care chosen");
@@ -212,7 +212,7 @@ async function health(browser, { width, height, theme }) {
       const offNote = tray.locator(".tm-si-autospeak-off");
       record(where, "Signs: the switch for speaking by itself is off and cannot be turned on", (await sw.getAttribute("aria-checked")) === "false" && (await sw.isDisabled()));
       const said = (await offNote.innerText().catch(() => "")).replace(/\s+/g, " ");
-      record(where, "Signs: the tray says why, in words", /^Health care: nothing is spoken by itself in this conversation\. Tap Speak each time\. Your own setting stays as it is for other conversations\.$/.test(said), said);
+      record(where, "Signs: the tray says why, in words", /^Health care: on this device nothing is spoken by itself in this conversation\. Tap Speak each time\. Your own setting stays as it is for other conversations\.$/.test(said), said);
       record(where, "Signs: the person's own setting is still on, for other conversations", (await stored(page, "tm_conv_sign_autospeak")) === "1");
       const noteBox = await offNote.evaluate((el) => {
         const r = el.getBoundingClientRect();

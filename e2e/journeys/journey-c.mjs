@@ -24,7 +24,7 @@
 // speech is used.
 // Usage: node journey-c.mjs <webUrl> <outDir>
 import path from "node:path";
-import { FLAGS, axe, axeText, goto, launch, makeRecorder, openPerson, recordText, returningPerson, sideways } from "./lib.mjs";
+import { FLAGS, axe, axeText, goto, launch, makeRecorder, openPerson, recordText, returningPerson, settledBox, sideways } from "./lib.mjs";
 
 const [WEB, OUT] = process.argv.slice(2);
 const recorder = makeRecorder("C", OUT);
@@ -331,7 +331,7 @@ async function threePhones(browser) {
     await share.locator(".conv-code").waitFor({ timeout: 15000 });
     await host.page.waitForTimeout(600);
     const qr = share.getByRole("img", { name: /^QR code for the link / });
-    const qrBox = await qr.boundingBox();
+    const qrBox = await settledBox(qr); // measured once the dialog is still (R57-T2)
     const qrName = (await qr.getAttribute("aria-label")) || "";
     const link = qrName.replace(/^QR code for the link\s+/, "");
     record(where, "the host starts one conversation for several phones", group.created.length === 1 && group.created[0].mode === "two_device", JSON.stringify(group.created));

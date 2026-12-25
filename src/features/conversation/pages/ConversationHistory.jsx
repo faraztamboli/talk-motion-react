@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { deleteConversation, downloadTranscript, listConversations } from "../api";
+import { forgetEndedSituations } from "../presets";
 import "../conversation.css";
 
 function minutesBetween(a, b) {
@@ -27,7 +28,10 @@ export default function ConversationHistory() {
 
   const load = useCallback(() => {
     listConversations()
-      .then((rows) => setItems(rows.filter((c) => c.settings?.kind !== "lesson")))
+      .then((rows) => {
+        forgetEndedSituations(rows);
+        setItems(rows.filter((c) => c.settings?.kind !== "lesson"));
+      })
       .catch((err) => setError(err.message));
   }, []);
 
