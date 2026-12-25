@@ -18,8 +18,11 @@
  * for example, is nobody else's business. So the person who joins on a second phone does not get
  * the preset, and neither does another device of the same person.
  *
- * The sentences are requests and questions. None states a fact about the person's health, money
- * or identity: a person adds those themselves, as their own phrases.
+ * The sentences are requests and questions, some with the reason for the request ("I will not
+ * hear my name called", "I read what you say as captions on this phone"). None names an
+ * identity, a condition, a medicine, an allergy or an account: a person adds those themselves,
+ * as their own phrases. Whether people want the reasons said for them is for Deaf and Hard of
+ * Hearing people to judge.
  */
 
 export const HANDS_FREE_OWN = "own";

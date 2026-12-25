@@ -219,7 +219,7 @@ describe("the presets are data", () => {
     expect(bad.join("\n")).toMatch(/there twice/);
   });
 
-  it("no ready sentence states a fact about the person's health, money or identity", () => {
+  it("no ready sentence names an identity, a condition, a medicine, an allergy or an account", () => {
     const facts = /\b(i am (deaf|hard of hearing|blind|disabled)|allerg|diagnos|i (take|am on)\b|i have (no|an?|been) (allerg|condition|illness|disab|insurance|account|pain|diagnos)|my (medication|medicine|account|condition|name is))/i;
     // the check itself: it knows a stated fact from a question
     expect(facts.test("I am Deaf.")).toBe(true);
