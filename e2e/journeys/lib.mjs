@@ -232,6 +232,13 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Every axe-core WCAG 2.2 A and AA rule on the page as it is now; one line per rule broken. */
 export async function axe(page, { rules = {}, exclude = [] } = {}) {
+  // A colour half-way through a change is not a colour of the page: wait until what is moving
+  // (a theme change, a dialog opening, a button fading back from its pressed look) has finished.
+  // On a busy machine a scan used to catch such colours now and then (R48-W3). Animations that
+  // never end (a spinner) are not waited for.
+  await page
+    .waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming?.().iterations === Infinity), null, { timeout: 5000 })
+    .catch(() => {});
   await page.evaluate((src) => { if (!window.axe) (0, eval)(src); }, AXE);
   return page.evaluate(async ([tags, r, ex]) => {
     const res = await window.axe.run(ex.length ? { exclude: ex } : document, { runOnly: { type: "tag", values: tags }, rules: r, resultTypes: ["violations"] });

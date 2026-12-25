@@ -239,6 +239,22 @@ async function inConversation(browser, [width, height], { workspace = true } = {
       record(where, "each is at least 44 px high", b.every((x) => x.h >= 44), JSON.stringify(b));
       const full = (await texts(group.getByRole("button")))[1];
       record(where, "each one's name says the words it will say", full === "Slower. Say: Please speak more slowly.", full);
+      // R48-W1: the words are written on the request, not only in its name and under a pointer.
+      const written = await group.locator(".conv-requests__words").evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          const b = el.closest("button").getBoundingClientRect();
+          return { t: el.textContent, w: Math.round(r.width), h: Math.round(r.height), px: parseFloat(s.fontSize), inside: r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.left >= b.left - 1 && r.right <= b.right + 1, hidden: s.position === "absolute" || s.visibility !== "visible" || s.display === "none" };
+        })
+      );
+      record(where, "each shows the words it will say, written on it at 14 px or more", written.length === 7 && written.every((x) => !x.hidden && x.inside && x.w > 20 && x.h >= 12 && x.px >= 14) && written[1].t === "Say: Please speak more slowly.", JSON.stringify(written.slice(0, 2)));
+      record(where, "no request has words only under a pointer (no title)", (await group.locator("button[title]").count()) === 0);
+      const rowBox = await group.boundingBox();
+      note(where, "the row of requests with their words takes this much height", `${Math.round(rowBox.height)} px of ${height}`);
+      // What the taller row leaves for the captions is for a person to judge: measured, not passed.
+      const room = await newestWhole(page);
+      note(where, "room for captions in px on arriving, with the row of requests there", `${room.box}; the newest caption is ${room.ok ? "whole" : room.starts ? "shown from its first line" : "not whole"}`);
       await group.getByRole("button").nth(1).click();
       await page.waitForTimeout(300);
       const said = spoken(server);
@@ -367,6 +383,9 @@ async function inConversation(browser, [width, height], { workspace = true } = {
     if (phone) {
       const whole = await newestWhole(page);
       record(where, "board: the newest caption is whole on the screen", whole.ok, JSON.stringify(whole));
+    } else {
+      const whole = await newestWhole(page);
+      note(where, "room for captions in px with the phrase board open, the row of requests and the interpreter notice there", `${whole.box}; the newest caption is ${whole.ok ? "whole" : whole.starts ? "shown from its first line" : "not whole"}`);
     }
     await page.screenshot({ path: path.join(OUT, `P-conversation-board-${where.replace(/ /g, "-")}.png`) });
     const before = spoken(server).length;

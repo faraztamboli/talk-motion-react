@@ -121,6 +121,12 @@ describe("quick requests in a conversation", () => {
     expect(within(row).getAllByRole("button").map((b) => b.querySelector(".conv-requests__label").textContent)).toEqual([
       "Say it again", "Slower",
     ]);
+    // R48-W1: the words each request says are written on it (not hidden, not a hover title)
+    const slower = within(row).getByRole("button", { name: /^Slower/ });
+    const words = slower.querySelector(".conv-requests__words");
+    expect(words.textContent).toBe("Say: Please speak more slowly.");
+    expect(words.className).not.toMatch(/visually-hidden/);
+    expect(slower.getAttribute("title")).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: /^Slower/ }));
     expect(spoken(ws)).toHaveLength(1);
     expect(spoken(ws)[0]).toMatchObject({ text: "Please speak more slowly.", modality: "quick_phrase", phrase_id: "r2" });

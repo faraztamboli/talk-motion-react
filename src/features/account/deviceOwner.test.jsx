@@ -14,17 +14,18 @@ import { resetPreferencesForTests } from "../preferences/store";
 import { LAST_SETUP_KEY, readLastSetup, saveLastSetup } from "../conversation/setup";
 import { RECENT_KEY, readRecent, recordVisit } from "../home/recent";
 import { handleLogout } from "../../data/userMenuList";
-import useApiAuth from "../../hooks/useApiAuth";
+import useApiAuth, { useApiAuthBootstrap } from "../../hooks/useApiAuth";
 import HomePage from "../home/HomePage";
 import ConversationStart from "../conversation/pages/ConversationStart";
-import { clearTokens, setTokens } from "../../api/http";
-import { OWNER_KEY, claimDevice } from "./deviceOwner";
+import { AUTH_EXPIRED_EVENT, clearTokens, getRefreshToken, setTokens } from "../../api/http";
+import { ACCOUNT_COPY_KEYS, OWNER_KEY, claimDevice, clearAccountCopies } from "./deviceOwner";
+import { PHRASES_CACHE_KEY } from "../speakingForMe/phraseCache";
 
-const m = vi.hoisted(() => ({ me: null, create: vi.fn() }));
+const m = vi.hoisted(() => ({ me: null, fail: null, create: vi.fn() }));
 vi.mock("../../api/auth", () => ({
   apiLogin: () => Promise.resolve(),
   apiLogout: () => {},
-  fetchMe: () => Promise.resolve(m.me),
+  fetchMe: () => (m.fail ? Promise.reject(m.fail) : Promise.resolve(m.me)),
 }));
 vi.mock("../../api/rpc", () => ({ rpc: () => Promise.resolve(), sessionToken: () => null }));
 vi.mock("../conversation/api", () => ({ createConversation: (body) => m.create(body) }));
@@ -76,6 +77,7 @@ let realLocation;
 beforeEach(() => {
   localStorage.clear();
   resetPreferencesForTests();
+  m.fail = null;
   m.create.mockReset();
   m.create.mockResolvedValue({ id: "c1" });
   realLocation = window.location;
@@ -281,5 +283,63 @@ describe("each person keeps their own list and setup across reloads (W-1)", () =
     // The link is only read for the account the token belongs to.
     claimDevice("api", "z-id");
     expect(readRecent()).toEqual([]);
+  });
+});
+
+describe("when the server ends the session (R48-W2)", () => {
+  const KEPT_BOARD = JSON.stringify({ v: 1, items: [{ id: "m1", phrase_set: "mine", text: "My name is Anna.", own: true }] });
+  const bootstrap = (store) => renderHook(() => useApiAuthBootstrap(), { wrapper: ({ children }) => <Provider store={store}>{children}</Provider> });
+  afterEach(() => clearTokens());
+
+  it("a refused refresh removes the kept phrase board at once, and keeps this device's own choices", async () => {
+    await apiSignIn(makeStore(), me("a-id", "anna"));
+    aUsesTheDevice();
+    localStorage.setItem(PHRASES_CACHE_KEY, KEPT_BOARD);
+    const store = makeStore();
+    bootstrap(store);
+    await act(async () => {});
+    expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBe(KEPT_BOARD);
+    // api/http.js fires this after the server refused the refresh token and the tokens were cleared
+    act(() => {
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    });
+    expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBeNull();
+    expect(store.getState().apiAuth.status).toBe("unavailable");
+    // the same person signing in again still has their setup and list (another person's sign-in removes them)
+    expect(readLastSetup()).toMatchObject({ mode: "two_device" });
+    expect(readRecent().length).toBe(3);
+  });
+
+  it("a stored session that the server refuses when the app starts removes it too", async () => {
+    localStorage.setItem(PHRASES_CACHE_KEY, KEPT_BOARD);
+    setTokens({ access_token: "a", refresh_token: "r" });
+    m.fail = Object.assign(new Error("Unauthorized"), { status: 401 });
+    const store = makeStore();
+    bootstrap(store);
+    await waitFor(() => expect(store.getState().apiAuth.status).toBe("unavailable"));
+    expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBeNull();
+    expect(getRefreshToken()).toBeNull();
+  });
+
+  it("a server that cannot be reached removes nothing: the board is still there to read", async () => {
+    localStorage.setItem(PHRASES_CACHE_KEY, KEPT_BOARD);
+    setTokens({ access_token: "a", refresh_token: "r" });
+    m.fail = Object.assign(new Error("Network error"), { status: 0 });
+    const store = makeStore();
+    bootstrap(store);
+    await waitFor(() => expect(store.getState().apiAuth.status).toBe("failed"));
+    expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBe(KEPT_BOARD);
+    expect(getRefreshToken()).toBe("r");
+  });
+
+  it("removes the copies of what the account holds, and nothing else", () => {
+    expect(ACCOUNT_COPY_KEYS).toContain(PHRASES_CACHE_KEY);
+    localStorage.setItem(PHRASES_CACHE_KEY, KEPT_BOARD);
+    localStorage.setItem(OWNER_KEY, JSON.stringify({ api: "a-id" }));
+    localStorage.setItem("tm_theme", "dark");
+    clearAccountCopies();
+    expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBeNull();
+    expect(localStorage.getItem(OWNER_KEY)).not.toBeNull();
+    expect(localStorage.getItem("tm_theme")).toBe("dark");
   });
 });
