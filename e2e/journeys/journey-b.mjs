@@ -121,6 +121,8 @@ async function thePage(browser, [width, height]) {
 
     // ---- from here the connection is gone, and every request the page tries is written down
     page.on("request", (r) => { if (!scanning) asked.push(r.url()); });
+    // a socket is not a request: one opened from here on counts too (R43-W2)
+    page.on("websocket", (s) => asked.push(s.url()));
     await context.setOffline(true);
     await box.fill(WORDS);
     await show.click();
@@ -344,6 +346,7 @@ async function signedOut(browser) {
     await page.waitForTimeout(300);
     const asked = [];
     page.on("request", (r) => asked.push(r.url()));
+    page.on("websocket", (s) => asked.push(s.url()));
     await context.setOffline(true);
     await box.fill(WORDS);
     await page.getByRole("button", { name: "Show it large", exact: true }).click();
