@@ -6,6 +6,8 @@
 //   B      type words and show them large (flag show_text on): the page and inside a conversation
 //   C      a guest joins a group by the link in the QR code (flag group_conversation on): people
 //          with numbers, raise hand, a dropped connection, the host removes someone
+//   H      history and privacy (flag history_privacy on): search, titles, notes, bookmarks, deleting
+//          one or several; the privacy page; a conversation that is not kept; the flag off
 //   K      "make captions bigger" in the search opens the setting, and it is kept
 //   L      keyboard only, text at 200%, high contrast
 //   P      quick requests and the phrase board (flag phrase_board on): the page, a conversation, My phrases
@@ -35,6 +37,7 @@ const FILES = {
   A: "journey-a.mjs",
   B: "journey-b.mjs",
   C: "journey-c.mjs",
+  H: "journey-h.mjs",
   K: "journey-k.mjs",
   L: "journey-l.mjs",
   P: "journey-p.mjs",

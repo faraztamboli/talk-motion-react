@@ -86,3 +86,36 @@ export async function downloadTranscript(conversationId, { token, startedAt } = 
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// --------------------------------------------------------------------------------------------
+// Deaf-first WP13 (flag history_privacy): a person's own list of conversations.
+
+/**
+ * One page of the caller's conversations, newest first: { items, next_cursor }. Each item is
+ * { conversation, mine: { title, note, bookmarked }, is_owner, match }. `q` (two characters or
+ * more) looks in the caller's own titles and notes, the other people's names and the words said.
+ * `from` and `before` are Dates on when a conversation started.
+ */
+export function listHistory({ q = "", from = null, before = null, bookmarked = false, cursor = null, limit = 20 } = {}) {
+  const params = new URLSearchParams();
+  if (q.trim().length >= 2) params.set("q", q.trim().slice(0, 100));
+  if (from) params.set("from", from.toISOString());
+  if (before) params.set("before", before.toISOString());
+  if (bookmarked) params.set("bookmarked", "true");
+  if (cursor) params.set("cursor", cursor);
+  params.set("limit", String(limit));
+  return apiFetch(`/conversations/history?${params.toString()}`);
+}
+
+/** The caller's own title, note and bookmark for a conversation; only the fields given change. */
+export function setConversationMark(conversationId, changes) {
+  return apiFetch(`/conversations/${conversationId}/mark`, { method: "PUT", body: changes });
+}
+
+/**
+ * Delete several conversations: { deleted, removed_from_list, not_found }. One the caller
+ * started is deleted for everyone; one someone else started is only taken out of the caller's list.
+ */
+export function deleteConversations(ids) {
+  return apiFetch("/conversations/history/delete", { method: "POST", body: { ids } });
+}

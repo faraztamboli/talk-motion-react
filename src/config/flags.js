@@ -58,6 +58,11 @@ export const FLAG_NAMES = [
   // shopping), chosen when a conversation is started. Data only (features/conversation/presets.js);
   // the choice stays on the device. A preset can switch speaking by itself off, never on.
   "situation_presets",
+  // Deaf-first WP13: history and privacy. The list of conversations with search, dates, a
+  // person's own titles, notes and bookmarks, and deleting several at once; "do not keep this
+  // conversation" when starting one; the privacy page (/me/privacy: how long conversations are
+  // kept, a copy of my data, asking for the account to be deleted).
+  "history_privacy",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -87,6 +92,7 @@ export function envDefaults(env = import.meta.env) {
     communication_pass: envBool(env.VITE_FLAG_COMMUNICATION_PASS, false),
     group_conversation: envBool(env.VITE_FLAG_GROUP_CONVERSATION, false),
     situation_presets: envBool(env.VITE_FLAG_SITUATION_PRESETS, false),
+    history_privacy: envBool(env.VITE_FLAG_HISTORY_PRIVACY, false),
   };
 }
 

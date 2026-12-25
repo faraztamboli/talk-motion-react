@@ -69,7 +69,21 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true })).toHaveLength(FEATURES.length);
+    const everything = { ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true, history_privacy: true };
+    expect(availableFeatures(everything)).toHaveLength(FEATURES.length);
+    // WP13: the privacy page, and the words for searching and bookmarking past conversations,
+    // are offered only with their flag.
+    const before = availableFeatures({ ...everything, history_privacy: false });
+    expect(before.map((f) => f.id)).not.toContain("privacy");
+    expect(before.find((f) => f.id === "conversation-history").synonyms).not.toContain("bookmarks");
+    expect(searchFeatures("delete my account", { ...everything, history_privacy: false }).map((r) => r.feature.id)).not.toContain("privacy");
+    const after = availableFeatures(everything);
+    expect(after.find((f) => f.id === "privacy")).toMatchObject({ route: "/me/privacy", destination: "me" });
+    expect(after.find((f) => f.id === "conversation-history").synonyms).toContain("bookmarks");
+    expect(searchFeatures("delete my account", everything)[0].feature.id).toBe("privacy");
+    expect(searchFeatures("download my data", everything)[0].feature.id).toBe("privacy");
+    expect(searchFeatures("how long are my conversations kept", everything)[0].feature.id).toBe("privacy");
+    expect(searchFeatures("search my conversations", everything)[0].feature.id).toBe("conversation-history");
     // WP9: the phrase board's page is offered only with its own flag
     expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true }).map((f) => f.id)).not.toContain("phrase-board");
     expect(availableFeatures({ phrase_board: true }).map((f) => f.id)).toContain("phrase-board");

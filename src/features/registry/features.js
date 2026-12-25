@@ -167,6 +167,26 @@ export const FEATURES = [
     flag: "conversation_v2",
     synonyms: ["history", "past", "previous", "old", "transcripts", "saved conversations", "log"],
     intents: ["what did they say yesterday", "find an old conversation", "my past conversations"],
+    // Deaf-first WP13: with the flag the page also searches, and keeps a person's own titles,
+    // notes and bookmarks. Search offers those words only while the page can do them.
+    variants: [
+      {
+        flag: "history_privacy",
+        description: "Search the conversations you had, give them your own titles and notes, bookmark or delete them.",
+        synonyms: [
+          "history", "past", "previous", "old", "transcripts", "saved conversations", "log",
+          "search conversations", "bookmarks", "bookmarked", "notes", "titles",
+        ],
+        intents: [
+          "what did they say yesterday",
+          "find an old conversation",
+          "my past conversations",
+          "search my conversations",
+          "find what someone said",
+          "delete my conversations",
+        ],
+      },
+    ],
   },
   {
     id: "explain",
@@ -424,6 +444,30 @@ export const FEATURES = [
       "stop the animations",
       "keep messages on screen",
       "accessibility settings",
+    ],
+  },
+  {
+    // Deaf-first WP13: what is kept and for how long, a copy of the person's data, and asking
+    // for the account to be deleted. The flag comes with an API session.
+    id: "privacy",
+    name: "Privacy and my data",
+    description: "How long your conversations are kept, a copy of your data, and asking to delete your account.",
+    route: "/me/privacy",
+    destination: "me",
+    icon: "privacy",
+    kind: "feature",
+    flag: "history_privacy",
+    synonyms: [
+      "privacy", "my data", "data", "retention", "backups", "backup", "export", "download my data",
+      "delete account", "delete my account", "close account",
+    ],
+    intents: [
+      "how long are my conversations kept",
+      "delete my account",
+      "download my data",
+      "get a copy of my data",
+      "what do you keep about me",
+      "stop keeping my conversations",
     ],
   },
   {

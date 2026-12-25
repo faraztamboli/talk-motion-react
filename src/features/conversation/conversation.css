@@ -1568,3 +1568,20 @@
   color: var(--tm-text-secondary, #434343);
   font-size: 0.95rem;
 }
+/* A conversation that is not kept (Deaf-first WP13): the long sentence, or on a small phone the
+   short one, so the note is one line there and the captions keep their room. */
+.conv-not-kept__short {
+  display: none;
+}
+@media (max-width: 480px), (max-height: 640px) {
+  .conv-not-kept {
+    margin: 2px 0 4px;
+    padding: 4px 10px;
+  }
+  .conv-not-kept__long {
+    display: none;
+  }
+  .conv-not-kept__short {
+    display: inline;
+  }
+}
