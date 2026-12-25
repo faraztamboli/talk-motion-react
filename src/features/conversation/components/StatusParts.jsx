@@ -46,9 +46,11 @@ export function ConnectionState({ status }) {
   );
 }
 
-export function ParticipantsBar({ participants, meId, connection = null }) {
+export function ParticipantsBar({ participants, meId, connection = null, group = false }) {
   const { t } = useTranslation();
-  const list = Object.values(participants);
+  // In a group (WP11) the people are in the list behind the "People" button, each with a number;
+  // a row of every name would take the captions' room. This device's own entry stays here.
+  const list = Object.values(participants).filter((p) => !group || p.participantId === meId);
   return (
     <div className="conv-participants" aria-label={t("conversation.participants", "People in this conversation")}>
       {list.map((p) => (

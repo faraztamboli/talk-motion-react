@@ -4,10 +4,12 @@
  */
 import {
   conversationEnded,
+  handChanged,
   helloAck,
   listeningChanged,
   participantJoined,
   participantLeft,
+  participantRemoved,
   serverError,
   suggestionsReceived,
   typingChanged,
@@ -30,6 +32,8 @@ const ACTIONS = {
   "hello.ack": helloAck,
   "participant.joined": participantJoined,
   "participant.left": participantLeft,
+  "participant.removed": participantRemoved,
+  "hand.state": handChanged,
   "utterance.partial": utterancePartial,
   "utterance.final": utteranceFinal,
   "utterance.enrich": utteranceEnriched,

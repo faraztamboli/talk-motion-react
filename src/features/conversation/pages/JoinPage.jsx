@@ -41,6 +41,12 @@ export default function JoinPage() {
       setBusy(false);
       if (err.status === 404) setError(t("conversation.badCode", "That code is not valid or has expired."));
       else if (err.status === 429) setError(t("conversation.tooManyTries", "Too many tries. Wait a minute and try again."));
+      // WP11: the code is right and this person may still not come in.
+      else if (err.status === 403 && /full/i.test(err.message)) {
+        setError(t("group.full", "This conversation is full. Ask the person who invited you."));
+      } else if (err.status === 403) {
+        setError(t("group.removedCannotJoin", "The host removed you from this conversation, so you cannot join it again."));
+      }
       else setError(err.message);
     }
   };

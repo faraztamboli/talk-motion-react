@@ -122,7 +122,8 @@
 .conv-partial {
   font-size: var(--conv-caption-size);
   font-style: italic;
-  color: var(--color-neutral-600, #595959);
+  /* Was --color-neutral-600, which is #7a7a7a without a chosen theme: 4.29:1 on a caption. */
+  color: var(--tm-text-muted, #555d69);
 }
 
 .conv-turn {
@@ -1287,5 +1288,220 @@
 @media (max-width: 767px) and (max-height: 700px) {
   .conv-root:has(.conv-dock--portrait.conv-dock--writing) .conv-ready-to-listen {
     display: none;
+  }
+}
+
+/* ---- Group conversations (Deaf-first WP11) ---- */
+
+/* A person's number on their colour. Six colours in turn; the number and the name are always
+   there too, so colour is never the only way to tell people apart (TM-INV-009). */
+.conv-person-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.35em;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tm-speaker-number-fg, #ffffff);
+  background: var(--tm-speaker-1, #0b57d0);
+}
+.conv-person-number[data-colour="2"] { background: var(--tm-speaker-2, #9a4a00); }
+.conv-person-number[data-colour="3"] { background: var(--tm-speaker-3, #1e6b3a); }
+.conv-person-number[data-colour="4"] { background: var(--tm-speaker-4, #6a3fb5); }
+.conv-person-number[data-colour="5"] { background: var(--tm-speaker-5, #00696b); }
+.conv-person-number[data-colour="6"] { background: var(--tm-speaker-6, #a3195b); }
+
+.conv-hand-icon {
+  flex: none;
+  font-size: 1.15em;
+  vertical-align: -0.15em;
+}
+
+/* The line under the header: People, Raise hand, and whose hand is up. */
+.conv-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.conv-group .ant-btn {
+  min-height: 44px;
+}
+/* A hand that is up: its own colours whatever the pointer is doing (the toolkit's colours for a
+   button under the pointer were 2.76:1 on this background). */
+.conv-group .ant-btn.conv-group__hand.is-up,
+.conv-group .ant-btn.conv-group__hand.is-up:not(:disabled):hover,
+.conv-group .ant-btn.conv-group__hand.is-up:not(:disabled):active,
+.conv-group .ant-btn.conv-group__hand.is-up:not(:disabled):focus-visible {
+  border-color: var(--tm-status-warning-fg, #8a3b00);
+  color: var(--tm-status-warning-fg, #8a3b00);
+  background: var(--tm-status-warning-bg, #fff5e5);
+  font-weight: 600;
+}
+/* One paragraph, so on a small phone whose hand is up and who just joined share the lines they
+   need and no more: every line here is a line the captions do not get. */
+.conv-group__line {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  color: var(--tm-text-primary, #16181d);
+}
+.conv-group__line:empty {
+  display: none;
+}
+.conv-group__hands {
+  font-weight: 600;
+}
+.conv-group__hands + .conv-group__event::before {
+  content: " ";
+}
+.conv-group__event {
+  color: var(--tm-text-secondary, #3f4651);
+}
+
+/* The list of people (a dialog). */
+.conv-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conv-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tm-border-subtle, #d7dce3);
+}
+.conv-person__who {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.conv-person__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.conv-person__facts {
+  flex-basis: 100%;
+  color: var(--tm-text-secondary, #3f4651);
+  font-size: 0.95rem;
+}
+.conv-person__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conv-person__actions .ant-btn {
+  min-height: 44px;
+}
+.conv-person__confirm {
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--tm-border-strong, #6b7280);
+  border-radius: 8px;
+}
+.conv-person__confirm p {
+  margin: 0 0 10px;
+}
+.conv-people__heading {
+  margin: 16px 0 0;
+  font-size: 1rem;
+}
+.conv-people--gone .conv-person__name {
+  font-weight: 400;
+}
+.conv-people__note,
+.conv-share-group {
+  margin: 14px 0 0;
+  color: var(--tm-text-secondary, #3f4651);
+}
+.conv-removed__title {
+  margin: 0;
+  font-size: 1.4rem;
+}
+/* This page is read by people with no account, so with no chosen theme: its own colours, not the
+   toolkit's (3.36:1 for the smaller words, 4.1:1 for the link). */
+.conv-removed .ant-result-subtitle {
+  color: var(--tm-text-secondary, #3f4651);
+  font-size: 1rem;
+}
+.conv-removed .ant-result-extra a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 10px 4px;
+  color: var(--tm-action-secondary-fg, #0b57d0);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* A guest has no account, so no chosen theme: without these the list's Done button would be the
+   toolkit's blue with white words (4.1:1). */
+.conv-people-dialog .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled) {
+  background: var(--tm-action-primary-bg, #0b57d0);
+  border-color: var(--tm-action-primary-bg, #0b57d0);
+  color: var(--tm-action-primary-fg, #ffffff);
+}
+.conv-people-dialog .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):hover,
+.conv-people-dialog .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):active {
+  background: var(--tm-action-hover, #0842a0);
+  border-color: var(--tm-action-hover, #0842a0);
+  color: var(--tm-action-primary-fg, #ffffff);
+}
+
+/* A small upright phone in a group (320 x 568, or a 375 x 667 phone with the browser's bars
+   showing): the group bar takes two or three lines, and with someone talking the line that says
+   who was cut off under the captions. The captions keep their 7rem; the line that says who is
+   talking gets its room under them; the room comes from the dock, which scrolls by itself and
+   keeps the typing box and Speak in view. Measured in desktop Chrome with phone emulation only
+   (e2e/journeys/journey-c.mjs): awaiting a real small phone. */
+@media (max-width: 767px) and (max-height: 620px) {
+  html .conv-root:has(.conv-group):not(:has(.conv-body-split)):not(:has(.conv-avatar)) {
+    gap: 6px;
+  }
+  /* Captions (7rem), the line that says who is talking (44 px) and the microphone switch. */
+  .conv-root:has(.conv-group):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
+    min-height: 12.5rem;
+  }
+  .conv-root:has(.conv-group):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-main {
+    gap: 6px;
+  }
+  .conv-root:has(.conv-group) .conv-dock {
+    max-height: max(30%, 9.5rem);
+    gap: 6px;
+  }
+  .conv-root:has(.conv-group) .conv-dock:has(.conv-requests--open) {
+    max-height: 70%;
+  }
+  .conv-root:has(.conv-group) .conv-modes {
+    margin: 0;
+  }
+  /* The band of page colour around the typing box is as wide as the gap here, or it would cover
+     the lower edge of the row above it. */
+  .conv-root:has(.conv-group) .conv-dock--portrait .conv-tray--portrait > :first-child {
+    box-shadow: 0 -6px 0 0 var(--tm-bg-app, #f5f5f5), 0 6px 0 0 var(--tm-bg-app, #f5f5f5);
+  }
+  .conv-group {
+    gap: 4px 8px;
+  }
+  /* Two lines at most here; every name is in the list behind People. */
+  .conv-group__line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 0.9rem;
+    line-height: 1.3;
   }
 }
