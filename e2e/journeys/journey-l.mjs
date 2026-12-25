@@ -99,6 +99,7 @@ async function highContrast(browser) {
     for (const entry of PAGES) {
       await openPage(page, server, entry);
       const theme = await page.evaluate(() => document.documentElement.dataset.theme);
+      // R48-W3: the scan itself waits until a change of theme has finished (lib.mjs, axe).
       const broken = await axe(page, { rules: { "color-contrast-enhanced": { enabled: true } } });
       record(`contrast ${width}`, `${entry[0]}: high contrast is on, no axe-core violation, text at 7:1`, theme === "high-contrast" && broken.length === 0, `${theme}; ${axeText(broken)}`);
       await page.screenshot({ path: path.join(OUT, `L-contrast-${width}-${entry[0]}.png`), fullPage: true });

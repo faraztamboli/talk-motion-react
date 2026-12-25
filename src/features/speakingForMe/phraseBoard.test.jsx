@@ -315,7 +315,10 @@ describe("quick requests", () => {
     ]);
     // the visible word starts the name (so speech control can press what it sees)
     expect(buttons[1].querySelector(".conv-requests__label").textContent).toBe("Slower");
-    expect(buttons[1].getAttribute("title")).toBe("Please speak more slowly.");
+    // R48-W1: the words are written on the request (not hidden, not only under a pointer)
+    expect(buttons[1].querySelector(".conv-requests__words").textContent).toBe("Say: Please speak more slowly.");
+    expect(buttons[1].querySelector(".conv-requests__words").className).toBe("conv-requests__words");
+    expect(buttons[1].getAttribute("title")).toBeNull();
     fireEvent.click(buttons[1]);
     expect(onSpeak).toHaveBeenCalledTimes(1);
     expect(onSpeak.mock.calls[0][0]).toMatchObject({ id: "r2", text: "Please speak more slowly." });

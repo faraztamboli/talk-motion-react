@@ -9,9 +9,10 @@ import { useTranslation } from "react-i18next";
  * they could not follow. Say it again, slower, face me, write it down, one moment, I want to
  * answer, interpreter, and any request the person added themselves.
  *
- * One tap says the request: the person chose these words, as with their phrases. On a wide
- * screen the requests are a row that is always there. On a phone the captions need the room, so
- * one button opens them, each with the words that will be said, and saying one closes them again.
+ * One tap says the request, as with the person's phrases; every request shows the words that
+ * will be said, on every screen. On a wide screen the requests are a row that is always there.
+ * On a phone the captions need the room, so one button opens them, and saying one closes them
+ * again.
  *
  * @param {object} props
  * @param {Array<{id: string, text: string, label?: string|null}>} props.phrases  the 'repair' set
@@ -82,14 +83,15 @@ export default function QuickRequests({ phrases = [], onSpeak, disabled = false,
               className="conv-requests__item"
               disabled={disabled}
               onClick={() => say(p)}
-              // a mouse shows the words on hover; on a phone they are written on the tile
-              title={!small && p.label ? p.text : undefined}
             >
               {p.label ? (
                 <span>
                   <span className="conv-requests__label">{p.label}</span>
                   <span className="tm-visually-hidden">. </span>
-                  <span className={small ? "conv-requests__words" : "tm-visually-hidden"}>
+                  {/* The words that will be said are written on the request on every screen: a
+                      person must be able to read them before the tap, also where there is no
+                      pointer to hover with (R48-W1). */}
+                  <span className="conv-requests__words">
                     {t("speaking.say", "Say")}: {p.text}
                   </span>
                 </span>

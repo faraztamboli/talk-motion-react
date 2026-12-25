@@ -9,7 +9,7 @@ import {
   apiAuthUnavailable,
 } from "../app/features/apiAuthSlice";
 import { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
-import { claimDevice } from "../features/account/deviceOwner";
+import { claimDevice, clearAccountCopies } from "../features/account/deviceOwner";
 
 /** Load the API user and their flags into the store. Flags first, so routes never see a
  * signed-in user with stale flags.
@@ -41,6 +41,7 @@ async function establishSession(dispatch) {
 function handleSessionError(dispatch, err) {
   if (err?.status === 401 || err?.status === 403) {
     clearTokens();
+    clearAccountCopies();
     dispatch(clearServerFlags());
     dispatch(apiAuthUnavailable());
   } else {
@@ -61,6 +62,7 @@ export function useApiAuthBootstrap() {
     }
 
     const onExpired = () => {
+      clearAccountCopies();
       dispatch(clearServerFlags());
       dispatch(apiAuthUnavailable());
     };

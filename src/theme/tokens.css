@@ -16,6 +16,7 @@
   --tm-action-secondary-bg: #ffffff;
   --tm-action-secondary-fg: #0b57d0;
   --tm-action-secondary-border: #0b57d0;
+  --tm-action-hover: #0842a0;
   --tm-action-destructive-bg: #b42318;
   --tm-action-destructive-fg: #ffffff;
   --tm-status-success-fg: #166534;
@@ -58,6 +59,7 @@
   --tm-action-secondary-bg: #181b21;
   --tm-action-secondary-fg: #8ab4f8;
   --tm-action-secondary-border: #8ab4f8;
+  --tm-action-hover: #aecbfa;
   --tm-action-destructive-bg: #f28b82;
   --tm-action-destructive-fg: #2b0b08;
   --tm-status-success-fg: #81c995;
@@ -100,6 +102,7 @@
   --tm-action-secondary-bg: #000000;
   --tm-action-secondary-fg: #ffff00;
   --tm-action-secondary-border: #ffff00;
+  --tm-action-hover: #ffff66;
   --tm-action-destructive-bg: #ff9b9b;
   --tm-action-destructive-fg: #000000;
   --tm-status-success-fg: #7dff7d;

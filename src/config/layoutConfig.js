@@ -39,6 +39,8 @@ const noAuthLayoutPages = [
   "show",
   // Deaf-first WP9: the phrase board's own page (flag `phrase_board`).
   "phrases",
+  // Deaf-first WP10: the Communication Pass (flag `communication_pass`).
+  "pass",
 ];
 
 // Pages that work without the RemotePy socket (they use the TalkMotion 2.0 API, or only this
@@ -59,6 +61,8 @@ const remotePyOptionalPages = [
   "show",
   // The phrase board asks the API only.
   "phrases",
+  // The Communication Pass asks the API only.
+  "pass",
 ];
 
 function isRemotePyOptionalPath(pathname = "") {

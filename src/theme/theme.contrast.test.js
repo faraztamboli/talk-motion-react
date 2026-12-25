@@ -47,4 +47,21 @@ describe("design tokens", () => {
     expect(antdTokens("dark").colorBgContainer).toBe(COLOR_TOKENS["surface-primary"].dark);
     expect(antdTokens("high-contrast").controlOutlineWidth).toBe(3);
   });
+
+  // antd derives a paler colour for what is under the pointer or pressed (in the light theme
+  // 4.31:1 for a button's words, 2.24:1 for a link's). The theme sets those from a token whose
+  // pairs are checked above.
+  it.each(THEMES)("%s: what is under the pointer or pressed takes the checked hover colour", (theme) => {
+    const tokens = antdTokens(theme);
+    const hover = COLOR_TOKENS["action-hover"][theme];
+    ["colorPrimaryHover", "colorPrimaryActive", "colorPrimaryTextHover", "colorPrimaryTextActive", "colorLinkHover", "colorLinkActive"].forEach((name) => {
+      expect(tokens[name], name).toBe(hover);
+    });
+    // and it is not the resting colour, so the pointer still shows
+    expect(hover).not.toBe(COLOR_TOKENS["action-primary-bg"][theme]);
+    ["bg-app", "surface-primary", "surface-secondary", "selected-bg"].forEach((bg) => {
+      expect(CONTRAST_PAIRS).toContainEqual(["action-hover", bg, "text"]);
+    });
+    expect(CONTRAST_PAIRS).toContainEqual(["action-primary-fg", "action-hover", "text"]);
+  });
 });

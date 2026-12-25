@@ -12,6 +12,7 @@ import {
   HeartOutlined,
   HistoryOutlined,
   HomeOutlined,
+  IdcardOutlined,
   LineChartOutlined,
   MailOutlined,
   MessageOutlined,
@@ -68,6 +69,7 @@ const ICONS = {
   audio: <AudioOutlined />,
   home: <HomeOutlined />,
   cart: <ShoppingCartOutlined />,
+  pass: <IdcardOutlined />,
 };
 
 export function featureIcon(key) {

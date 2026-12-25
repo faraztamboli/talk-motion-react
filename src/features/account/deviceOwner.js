@@ -21,16 +21,21 @@
  *
  * Feature ids and setup choices, and since WP9 (flag phrase_board) the copy of the person's
  * phrase board that lets it be read without a connection (tm_phrases_cache): that one holds
- * phrases they wrote. Nothing said or typed in a conversation is kept here.
+ * phrases they wrote; and since WP10 (flag communication_pass) the copy of their Communication
+ * Pass (tm_pass_cache), which holds what they wrote on it. Nothing said or typed in a
+ * conversation is kept here.
  */
 import { RECENT_KEY } from "../home/recent";
 import { LAST_SETUP_KEY } from "../conversation/setup";
 import { PHRASES_CACHE_KEY } from "../speakingForMe/phraseCache";
+import { PASS_CACHE_KEY } from "../pass/passCache";
 import { getAccessToken } from "../../api/http";
 import { decodeJwtPayload } from "../../api/remotepyLogin";
 
 export const OWNER_KEY = "tm_device_owner";
-export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY, PHRASES_CACHE_KEY];
+export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY, PHRASES_CACHE_KEY, PASS_CACHE_KEY];
+/** The copies of what the account holds (what the person wrote), as opposed to this device's own choices. */
+export const ACCOUNT_COPY_KEYS = [PHRASES_CACHE_KEY, PASS_CACHE_KEY];
 const KINDS = ["api", "classic"];
 
 function storage() {
@@ -60,6 +65,21 @@ export function clearPersonalDeviceData(store = storage()) {
   }
   // Pages already open (Home's Used recently) read the list again.
   window.dispatchEvent(new Event("tm:recent"));
+}
+
+/**
+ * The server ended the session (a refused or expired sign-in, not a sign-out by the person).
+ * The copies of what the account holds are removed at once: nobody is signed in to read them,
+ * and they would otherwise stay on the disk until the next sign-in or sign-out (R48-W2). The
+ * device's own choices stay for the same person signing in again; another person signing in
+ * removes them (claimDevice).
+ */
+export function clearAccountCopies(store = storage()) {
+  try {
+    ACCOUNT_COPY_KEYS.forEach((key) => store?.removeItem(key));
+  } catch {
+    // storage unavailable: nothing was kept
+  }
 }
 
 const classicName = (name) => (typeof name === "string" && name ? name.toLowerCase() : undefined);

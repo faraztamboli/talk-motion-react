@@ -1,12 +1,22 @@
 import React from "react";
-import { Button, Modal, Typography } from "antd";
+import { Button, Modal, QRCode, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
 import { CopyOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import { useFlag } from "../../../hooks/useFlag";
 
-/** Shows the join code big enough to read across a counter, plus a link to send. */
+// A QR code is read by a phone camera: dark on white in every theme.
+const QR_INK = "#000000";
+const QR_PAPER = "#ffffff";
+
+/**
+ * Shows the join code big enough to read across a counter, plus a link to send. With the flag
+ * `communication_pass` (Deaf-first WP10) the same link is also a QR code to scan: it is this
+ * conversation's ordinary code, good for as long as the code is, and opens nothing else.
+ */
 export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
   const { t } = useTranslation();
+  const qr = useFlag("communication_pass");
   if (!code) return null;
   const link = `${window.location.origin}/c/${code}`;
   const until = expiresAt ? new Date(expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
@@ -40,7 +50,15 @@ export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
           "Ask the other person to open {{site}}/join and enter this code, or send them the link.",
           { site: window.location.host }
         )}
+        {qr && ` ${t("conversation.shareQr", "They can also point their phone camera at the square below.")}`}
       </Typography.Paragraph>
+      {qr && (
+        <div className="conv-qr">
+          <div role="img" aria-label={`${t("conversation.qrIs", "QR code for the link")} ${link}`}>
+            <QRCode type="svg" value={link} size={184} color={QR_INK} bgColor={QR_PAPER} bordered={false} errorLevel="M" />
+          </div>
+        </div>
+      )}
       <div className="conv-code" aria-label={t("conversation.codeIs", "Code {{code}}", { code: code.split("").join(" ") })}>
         {code}
       </div>

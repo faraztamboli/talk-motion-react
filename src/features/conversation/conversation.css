@@ -62,7 +62,8 @@
 }
 
 .conv-empty {
-  color: var(--color-neutral-600, #595959);
+  /* Was --color-neutral-600, which is #7a7a7a without a chosen theme: 4.11:1 on this box. */
+  color: var(--tm-text-muted, #555d69);
   font-size: 1.05rem;
   text-align: center;
   margin-top: 2rem;
@@ -219,6 +220,13 @@
   text-align: left;
 }
 
+/* The same code as a QR code (Deaf-first WP10, flag communication_pass). Dark on white in every
+   theme: that is what a phone camera reads. */
+.conv-qr {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
 .conv-code {
   margin: 12px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1187,7 +1195,7 @@
 
 /* ---------- Quick requests (Deaf-first WP9, flag phrase_board) ----------
  * Theme tokens only. On wide screens a row that is always there; on phones one button that opens
- * the requests, each with the words that will be said. */
+ * the requests. Each request shows the words that will be said, on every screen. */
 .conv-requests {
   display: flex;
   flex-direction: column;
@@ -1223,6 +1231,18 @@
 .conv-requests__label {
   font-weight: 600;
 }
+/* The words that will be said, under the request's short name, on every screen. */
+.conv-requests__words {
+  display: block;
+  font-weight: 400;
+  font-size: var(--tm-font-14);
+  color: var(--tm-text-primary);
+}
+.conv-requests__item.ant-btn {
+  max-width: 100%;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
 .conv-requests__note {
   margin: 0;
   color: var(--tm-text-primary);
@@ -1242,10 +1262,7 @@
   font-size: var(--tm-font-17);
 }
 .conv-requests--small .conv-requests__words {
-  display: block;
-  font-weight: 400;
   font-size: var(--tm-font-15);
-  color: var(--tm-text-primary);
 }
 /* Two columns where a phone is wide enough for the words (large phones, phones on their side). */
 @media (min-width: 560px) {

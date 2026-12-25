@@ -79,23 +79,66 @@ function isTypingField(el) {
   return false;
 }
 
-/** True while a text box has focus: the on-screen keyboard is up, so the tab bar steps aside. */
+/**
+ * True while a text box has focus: the on-screen keyboard is up, so the tab bar steps aside.
+ *
+ * The bar never comes back in the middle of a press. Pressing a button or a checkbox takes the
+ * focus out of the text box as the finger goes down; if the bar came back at that moment it
+ * would be under the finger when it lifts, and the press would land on the bar, not on what was
+ * pressed (found by journey Q on the Communication Pass form; Show text had its own way round
+ * it). So while a finger or a mouse button is down the bar stays away, and it comes back just
+ * after the press is over.
+ */
 function useTyping() {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     let timer = 0;
-    const onIn = (e) => setTyping(isTypingField(e.target));
+    let pressed = false; // a finger or a mouse button is down
+    let waiting = false; // the focus left a text box during that press
+    const look = () => {
+      if (pressed) {
+        waiting = true;
+        return;
+      }
+      setTyping(isTypingField(document.activeElement));
+    };
     // focusout fires before the next field's focusin; look once focus has settled.
-    const onOut = () => {
+    const settle = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setTyping(isTypingField(document.activeElement)), 50);
+      timer = setTimeout(look, 50);
+    };
+    const onIn = (e) => {
+      if (!isTypingField(e.target)) {
+        settle();
+        return;
+      }
+      clearTimeout(timer);
+      waiting = false;
+      setTyping(true);
+    };
+    const onDown = () => {
+      pressed = true;
+    };
+    const onUp = () => {
+      pressed = false;
+      if (!waiting) return;
+      waiting = false;
+      settle();
     };
     document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
+    document.addEventListener("focusout", settle);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("pointercancel", onUp, true);
+    window.addEventListener("blur", onUp);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
+      document.removeEventListener("focusout", settle);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("blur", onUp);
     };
   }, []);
   return typing;

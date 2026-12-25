@@ -14,6 +14,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NameModal } from "../../features/teach/CoursesPage";
 import ModelFormModal from "../../features/models/ModelFormModal";
 import ShareCodeModal from "../../features/conversation/components/ShareCodeModal";
+import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 
 const escape = (el) => fireEvent.keyDown(el, { key: "Escape", keyCode: 27 });
 function clickOutside(baseElement) {
@@ -78,8 +79,20 @@ describe("model: Create a model", () => {
 describe("read-only dialogs keep predictable Escape", () => {
   it("conversation: the join-code dialog closes on Escape", async () => {
     const onClose = vi.fn();
-    render(<ShareCodeModal open onClose={onClose} code="ABC123" expiresAt={null} />);
+    // The dialog reads a flag (WP10: the code as a QR code), so it needs the store.
+    renderWithProviders(<ShareCodeModal open onClose={onClose} code="ABC123" expiresAt={null} />);
     await screen.findByText("ABC123");
+    escape(dialogBox());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("conversation: with the QR code there too, the join-code dialog still closes on Escape", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<ShareCodeModal open onClose={onClose} code="ABC123" expiresAt={null} />, {
+      preloadedState: { flags: flagsState({ communication_pass: true }) },
+    });
+    await screen.findByText("ABC123");
+    expect(screen.getByRole("img", { name: /^QR code for the link / })).toBeTruthy();
     escape(dialogBox());
     expect(onClose).toHaveBeenCalledTimes(1);
   });

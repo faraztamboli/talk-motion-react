@@ -19,7 +19,8 @@
  * Fields: id, name, description, route, destination (see DESTINATIONS), icon (key in
  * launcher/icons.jsx), kind ("feature" | "setting" | "help"), flag (optional), synonyms,
  * intents, hint (optional), nav (false: not a menu item, e.g. a second way into a page the
- * menu already lists), home (optional: Home card { order, label, hint, color }), variants
+ * menu already lists), menu (optional: the name for the narrow desktop menu, the same words with
+ * a soft hyphen where a long word may break), home (optional: Home card { order, label, hint, color }), variants
  * (optional: [{ flag, ...fields }], the fields this feature has instead while that flag is on;
  * the first variant whose flag is on wins. See resolveFeature).
  */
@@ -221,6 +222,27 @@ export const FEATURES = [
       "tap a phrase to show it",
       "phrases without a conversation",
       "ask someone to write it down",
+    ],
+  },
+  {
+    id: "communication-pass",
+    name: "Communication Pass",
+    // "Communication" is a few px wider than the menu's column; where the browser has no
+    // hyphenation of its own the word broke as "Communicatio" + "n" (seen in journey Q).
+    menu: "Communi\u00adcation Pass",
+    description: "A card that tells someone how to communicate with you. Show it large, copy it or save it as a picture.",
+    route: "/pass",
+    destination: "communicate",
+    icon: "pass",
+    kind: "feature",
+    flag: "communication_pass",
+    synonyms: ["pass", "communication pass", "communication card", "card", "badge", "id card", "about me card"],
+    intents: [
+      "show how to communicate with me",
+      "tell someone how to talk to me",
+      "my communication card",
+      "make a card to show people",
+      "explain how i communicate",
     ],
   },
   {

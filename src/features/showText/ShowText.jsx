@@ -36,10 +36,21 @@ const keepFocus = (event) => event.preventDefault();
  * Two states: writing (a box and "Show it large") and showing. It opens showing when there are
  * words already, writing when there are none.
  */
-export default function ShowText({ text, onTextChange, onClose, closeLabel = null, closeMore = null, notice = null }) {
+export default function ShowText({
+  text,
+  onTextChange,
+  onClose,
+  closeLabel = null,
+  closeMore = null,
+  notice = null,
+  // The words are somebody's finished text (a Communication Pass): shown, not rewritten here.
+  fixed = false,
+  // What the dialog is called when it is not the Show text page's own words.
+  label = null,
+}) {
   const { t } = useTranslation();
   const id = useId();
-  const [writing, setWriting] = useState(() => !String(text || "").trim());
+  const [writing, setWriting] = useState(() => !fixed && !String(text || "").trim());
   const [swapped, setSwapped] = useState(() => readShowPrefs().swapped);
   const [turned, setTurned] = useState(false);
   // The size chosen with Bigger or Smaller, in px; null = as large as fits the screen.
@@ -186,7 +197,7 @@ export default function ShowText({ text, onTextChange, onClose, closeLabel = nul
       className={`tm-show${swapped ? " tm-show--swapped" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label={t("showText.title", "Show text")}
+      aria-label={label || t("showText.title", "Show text")}
       ref={rootRef}
       onKeyDown={onKeyDown}
     >
@@ -195,7 +206,7 @@ export default function ShowText({ text, onTextChange, onClose, closeLabel = nul
           {closeLabel || t("showText.close", "Close")}
           {closeMore && <span className="tm-visually-hidden"> {closeMore}</span>}
         </Button>
-        {!writing && (
+        {!writing && !fixed && (
           <Button size="large" icon={<EditOutlined aria-hidden />} onClick={() => setWriting(true)}>
             {t("showText.change", "Change the words")}
           </Button>
