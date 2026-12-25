@@ -199,7 +199,11 @@ async function list(browser, { width, height, theme }) {
     record(where, "the question is inside the screen", Boolean(box) && box.x >= 0 && box.x + box.width <= width + 1 && box.y >= 0, JSON.stringify(box));
     await scan(page, where, "The question before deleting");
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
+    // The question closes with an animation and focus returns when it has gone. How long that
+    // takes depends on the machine, so this waits for both (the check below still fails when
+    // either never happens).
+    await question(page).waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    await page.waitForFunction((el) => el === document.activeElement, await deleteOne.elementHandle(), { timeout: 5000 }).catch(() => {});
     record(where, "Escape closes the question, deletes nothing, and focus is back on Delete", (await question(page).count()) === 0 && !server.historyCalls.some((c) => c[0] === "DELETE") && (await deleteOne.evaluate((el) => el === document.activeElement)));
 
     await row(page, "With Riley").getByRole("button", { name: "Remove from my list" }).click();
