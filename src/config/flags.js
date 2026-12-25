@@ -54,6 +54,10 @@ export const FLAG_NAMES = [
   // hand, the host can remove someone). In a conversation every device follows the flag of the
   // person who started it (hello.ack `group`); this flag is the host's own, for the share dialog.
   "group_conversation",
+  // Deaf-first WP12: presets for situations (health care, restaurant, work, travel, education,
+  // shopping), chosen when a conversation is started. Data only (features/conversation/presets.js);
+  // the choice stays on the device. A preset can switch speaking by itself off, never on.
+  "situation_presets",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -82,6 +86,7 @@ export function envDefaults(env = import.meta.env) {
     phrase_board: envBool(env.VITE_FLAG_PHRASE_BOARD, false),
     communication_pass: envBool(env.VITE_FLAG_COMMUNICATION_PASS, false),
     group_conversation: envBool(env.VITE_FLAG_GROUP_CONVERSATION, false),
+    situation_presets: envBool(env.VITE_FLAG_SITUATION_PRESETS, false),
   };
 }
 

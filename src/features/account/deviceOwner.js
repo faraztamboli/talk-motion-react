@@ -22,18 +22,21 @@
  * Feature ids and setup choices, and since WP9 (flag phrase_board) the copy of the person's
  * phrase board that lets it be read without a connection (tm_phrases_cache): that one holds
  * phrases they wrote; and since WP10 (flag communication_pass) the copy of their Communication
- * Pass (tm_pass_cache), which holds what they wrote on it. Nothing said or typed in a
- * conversation is kept here.
+ * Pass (tm_pass_cache), which holds what they wrote on it; and since WP12 (flag
+ * situation_presets) which situation a conversation was started for (tm_conv_situations: the
+ * conversation's id and the preset's id, for at most 20 conversations, removed when the
+ * conversation ends on this device). Nothing said or typed in a conversation is kept here.
  */
 import { RECENT_KEY } from "../home/recent";
 import { LAST_SETUP_KEY } from "../conversation/setup";
+import { SITUATIONS_KEY } from "../conversation/presets";
 import { PHRASES_CACHE_KEY } from "../speakingForMe/phraseCache";
 import { PASS_CACHE_KEY } from "../pass/passCache";
 import { getAccessToken } from "../../api/http";
 import { decodeJwtPayload } from "../../api/remotepyLogin";
 
 export const OWNER_KEY = "tm_device_owner";
-export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY, PHRASES_CACHE_KEY, PASS_CACHE_KEY];
+export const PERSONAL_DEVICE_KEYS = [RECENT_KEY, LAST_SETUP_KEY, PHRASES_CACHE_KEY, PASS_CACHE_KEY, SITUATIONS_KEY];
 /** The copies of what the account holds (what the person wrote), as opposed to this device's own choices. */
 export const ACCOUNT_COPY_KEYS = [PHRASES_CACHE_KEY, PASS_CACHE_KEY];
 const KINDS = ["api", "classic"];

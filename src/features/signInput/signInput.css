@@ -225,3 +225,14 @@
   background: var(--tm-selected-bg);
   color: var(--tm-action-secondary-fg);
 }
+
+/* WP12: a situation in which nothing is spoken by itself (health care). Words, with a bar at the
+   side as a second cue. */
+.tm-si-autospeak-off {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--tm-border-strong, #595959);
+  background: var(--tm-surface-secondary, #f5f5f5);
+  color: var(--tm-text-primary, #1f1f1f);
+  font-size: var(--tm-font-14, 0.875rem);
+}

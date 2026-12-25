@@ -49,6 +49,7 @@ import "../conversation.css";
 import Suggestion from "../../destinations/Suggestion";
 import useCompactLayout from "../useCompactLayout";
 import ModeSwitcher, { initialWorkMode } from "./ModeSwitcher";
+import { boardForPreset, forgetSituation, handsFreeAllowed, noticeEachTime, orderRequests, presetById } from "../presets";
 import { hasDraft, useDraftStore } from "../draftStore";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
@@ -136,6 +137,9 @@ function speechLang(spoken) {
  *   one-tap start (WP5-5): captions open ready to listen, with a large "Start listening" button
  *   that has focus (the microphone starts only from the person's own tap: R-2, D-27), phrases
  *   open the phrase board, signs open the sign tray where signing is available.
+ * @param {string|null} situation  the id of the preset this conversation was started for on this
+ *   device (WP12, flag situation_presets): phrases and quick requests in its order, the reminder
+ *   about interpreters, and whether a clear sign may be spoken by itself (never in health care).
  */
 export default function ConversationView({
   conversationId,
@@ -143,6 +147,7 @@ export default function ConversationView({
   guest = false,
   initialShare = null,
   startWith = null,
+  situation = null,
 }) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -173,6 +178,14 @@ export default function ConversationView({
   const [audioReady, setAudioReady] = useState(false);
   const [prefill, setPrefill] = useState(null);
   const [signOpen, setSignOpen] = useState(startWith === "signs");
+  // Deaf-first WP12 (flag situation_presets): the preset of this conversation, known to this
+  // device only. A person who joined by code has none.
+  const presetsOn = useFlag("situation_presets");
+  const preset = presetsOn && !guest ? presetById(situation) : null;
+  const noHandsFree = !handsFreeAllowed(preset);
+  // The reminder about interpreters, closed for this conversation (a preset that shows it whole
+  // each time does not use what was closed before on this device).
+  const [noticeFolded, setNoticeFolded] = useState(false);
   // Deaf-first WP7 (flag workspace): one way of taking part at a time under the captions, chosen
   // in one row, and the reply being written kept in one store so no change of mode loses it
   // (TM-INV-011). On when this person has the flag, or when the person who started the
@@ -198,6 +211,10 @@ export default function ConversationView({
       setShowLarge(null);
     }
   }, [over, clearDraft]);
+  // WP12: which situation it was for is not kept on the device once the conversation has ended.
+  useEffect(() => {
+    if (conv.ended) forgetSituation(conversationId);
+  }, [conv.ended, conversationId]);
   // WP11: removed by the host. A guest's pass for this conversation is no use any more: it is
   // forgotten, so a reload leads to the join page and not to a refused connection.
   useEffect(() => {
@@ -497,6 +514,13 @@ export default function ConversationView({
   };
 
   const onSpeak = ({ text, draft }) => {
+    // WP12: in a situation where nothing is spoken by itself (health care), words that arrive
+    // without a tap are not sent to be spoken. The sign tray does not offer them there; if they
+    // come all the same they go to the typing box, where the person decides.
+    if (draft?.autoSpoken && noHandsFree) {
+      setPrefill({ text, nonce: Date.now(), draft: { ...draft, autoSpoken: undefined } });
+      return;
+    }
     player.unlock(); // inside the tap, so mobile browsers allow the audio that follows
     clearTimeout(autoTimerRef.current);
     confirmSpeech({
@@ -516,7 +540,9 @@ export default function ConversationView({
   const onSpeakPhrase = (phrase) => {
     player.unlock();
     clearTimeout(autoTimerRef.current);
-    confirmSpeech({ text: phrase.text, modality: "quick_phrase", phrase_id: phrase.id, ...voiceField });
+    // A ready sentence of the situation (WP12) is this device's: its id says where the person is,
+    // so it is not sent. The words are, as with anything a person chooses to say.
+    confirmSpeech({ text: phrase.text, modality: "quick_phrase", ...(phrase.situation ? {} : { phrase_id: phrase.id }), ...voiceField });
     dispatch(suggestionsCleared());
   };
 
@@ -1074,6 +1100,9 @@ export default function ConversationView({
 
   const interpreterNotice = (
     <InterpreterNotice
+      eachTime={noticeEachTime(preset)}
+      folded={noticeFolded}
+      onFold={() => setNoticeFolded(true)}
       onAsk={() =>
         setPrefill({
           text: t("conversation.interpreterRequest", INTERPRETER_REQUEST_TEXT),
@@ -1288,6 +1317,7 @@ export default function ConversationView({
           onEdit={(draft) => setPrefill({ text: draft.text, nonce: Date.now(), draft })}
           onClose={() => (workspace ? changeMode("type") : setSignOpen(false))}
           onKeepDraft={workspace ? draftStore.hold : null}
+          noAutoSpeak={noHandsFree ? t(`situation.${preset.id}.name`, preset.name) : null}
         />
         </Suspense>
         </aside>
@@ -1323,7 +1353,7 @@ export default function ConversationView({
           caption and the typing box (W-4), and the requests are a set on the phrase board. */}
       {phraseBoard && !conv.ended && (!layout || !workspace || mode === "captions") && (
         <QuickRequests
-          phrases={repairPhrases(phrases.items)}
+          phrases={orderRequests(repairPhrases(phrases.items), preset)}
           onSpeak={onSpeakPhrase}
           disabled={status !== "open"}
           small={Boolean(layout)}
@@ -1359,7 +1389,8 @@ export default function ConversationView({
         onTogglePhrases={() => setPref("phrasesOpen", !prefs.phrasesOpen)}
         phraseBoard={
           <PhraseBoard
-            phrases={phrases.items}
+            phrases={boardForPreset(phrases.items, preset)}
+            openWith={preset ? preset.name : null}
             loading={phrases.loading}
             onSpeak={onSpeakPhrase}
             disabled={status !== "open"}

@@ -19,12 +19,22 @@ function readDismissed() {
  * closes it on this device it shrinks to one line, so the reminder and the one-tap request are
  * always there. "Ask for an interpreter" only fills the compose box: like every other reply,
  * nothing is spoken until the person presses Speak.
+ *
+ * `eachTime` (WP12, a preset such as health care): the notice is whole at the start of this
+ * conversation whatever was closed before on this device. Closing it shrinks it to the line for
+ * this conversation only (`folded` and `onFold` are the conversation's, so turning the phone
+ * does not bring it back) and is not remembered for other conversations.
  */
-export default function InterpreterNotice({ onAsk }) {
+export default function InterpreterNotice({ onAsk, eachTime = false, folded = false, onFold }) {
   const { t } = useTranslation();
-  const [dismissed, setDismissed] = useState(readDismissed);
+  const [closedBefore, setDismissed] = useState(readDismissed);
+  const dismissed = eachTime ? folded : closedBefore;
 
   const dismiss = () => {
+    if (eachTime) {
+      onFold?.();
+      return;
+    }
     setDismissed(true);
     try {
       localStorage.setItem(INTERPRETER_NOTICE_KEY, "1");

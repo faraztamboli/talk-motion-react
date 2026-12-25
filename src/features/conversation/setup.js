@@ -8,6 +8,7 @@
  * account. Only the choices are stored, never anything said.
  */
 import { createConversation } from "./api";
+import { presetById, presetStartMode, rememberSituation } from "./presets";
 
 export const LAST_SETUP_KEY = "tm_conv_last_setup";
 export const PERSONAL = "personal";
@@ -86,8 +87,14 @@ export function conversationRequest({ role, mode, plainLanguage, partnerLabel = 
 /**
  * Create the conversation and say where to go: its page, with the join code for a second phone
  * and, when given, what to show first (`startWith`, one of the preferences' start modes).
+ *
+ * `situation` (WP12, flag situation_presets) is the id of a preset for this conversation. It is
+ * kept on this device for this conversation and goes to the conversation's page; it is not in
+ * the request to the server and not in the remembered setup. A preset says what to show first
+ * unless `startWith` was given.
  */
-export async function startConversation(setup, { locations = [], startWith = null, remember = false } = {}) {
+export async function startConversation(setup, { locations = [], startWith = null, remember = false, situation = null } = {}) {
+  const preset = presetById(situation);
   const conversation = await createConversation(conversationRequest(setup, locations));
   // Kept for Home's one tap, which exists only with `destinations`; with it off nothing is written (R-7).
   if (remember) saveLastSetup({ ...setup, location: chosenLocationValue(setup.location, locations) });
@@ -96,6 +103,11 @@ export async function startConversation(setup, { locations = [], startWith = nul
     state.joinCode = conversation.join_code;
     state.expiresAt = conversation.join_code_expires_at;
   }
-  if (startWith) state.startWith = startWith;
+  const first = startWith || presetStartMode(preset);
+  if (first) state.startWith = first;
+  if (preset) {
+    state.situation = preset.id;
+    rememberSituation(String(conversation.id), preset.id);
+  }
   return { path: `/conversation/${conversation.id}`, state: Object.keys(state).length ? state : null };
 }
