@@ -55,12 +55,15 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null } = {}) {
   let doc = preferences;
   let tick = 0;
   // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
   // the built-in quick requests only when asked for, favourites, a set in the person's order.
   let board = phrases.map((x) => ({ label: null, favourite: false, ...x }));
+  // The Communication Pass (WP10): one card, or none.
+  let card = pass;
+  const EMPTY_CARD = { version: 1, name: "", methods: [], requests: [], lines: [] };
   const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
   const server = {
     flags, // also seeds this device's kept copy (openPerson)
@@ -69,6 +72,11 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } =
     socket: null,
     phraseCalls: [], // [method, path, body] of every call that changes the phrase board
     phrasesDown: false, // true: the phrase board cannot be loaded (the connection is gone)
+    passCalls: [], // [method, body] of every call about the Communication Pass
+    passDown: false, // true: the pass cannot be loaded (the connection is gone)
+    get pass() {
+      return card;
+    },
     get preferences() {
       return doc;
     },
@@ -98,8 +106,27 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } =
       }
       if (p === "/me") return json(me);
       if (p === "/me/flags") return json(flags);
+      if (p === "/me/pass") {
+        if (server.passDown) return route.abort("internetdisconnected");
+        const method = req.method();
+        server.passCalls.push([method, method === "PUT" ? req.postDataJSON() : null]);
+        if (method === "DELETE") {
+          card = null;
+          return route.fulfill({ status: 204, body: "" });
+        }
+        if (method === "PUT") {
+          const sent = req.postDataJSON();
+          card = sent.name || sent.methods.length || sent.requests.length || sent.lines.length ? sent : null;
+        }
+        return json({ card: card || EMPTY_CARD, updated_at: card ? "2026-12-24T12:00:00Z" : null, saved: Boolean(card) });
+      }
       if (p === "/conversations" && req.method() === "POST") {
-        server.created.push(req.postDataJSON());
+        const asked = req.postDataJSON();
+        server.created.push(asked);
+        // A conversation for two phones comes with its join code, as the API gives it.
+        if (asked.mode === "two_device") {
+          return json({ id: "c1", mode: "two_device", join_code: "ABC234", join_code_expires_at: "2026-12-24T12:30:00Z" }, 201);
+        }
         return json({ id: "c1", mode: "same_device" }, 201);
       }
       if (p === "/conversations") return json([]); // no past conversations

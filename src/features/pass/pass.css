@@ -1,0 +1,219 @@
+/* Communication Pass (Deaf-first WP10). Theme tokens only. */
+
+.tm-pass-page {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 12px 40px;
+}
+.tm-pass-page h1 {
+  margin: 0 0 8px;
+  font-size: var(--tm-font-28);
+}
+.tm-pass-page h1:focus-visible {
+  outline: 3px solid var(--tm-focus-ring);
+  outline-offset: 2px;
+}
+.tm-pass-page h2 {
+  margin: 0 0 8px;
+  font-size: var(--tm-font-20);
+}
+.tm-pass-page__lead,
+.tm-pass-page__account {
+  margin: 0 0 16px;
+  font-size: var(--tm-font-17);
+  color: var(--tm-text-secondary);
+}
+.tm-pass-page__notice {
+  margin-bottom: 16px;
+}
+
+.tm-pass-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.tm-pass-page .ant-btn {
+  min-height: 48px;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+}
+/* Hovering keeps the text and border of a resting button (the lighter blue the toolkit uses
+   there is below 4.5:1). */
+.tm-pass-page .ant-btn-default:not(:disabled):not(.ant-btn-dangerous):hover {
+  color: var(--tm-action-secondary-fg);
+  border-color: var(--tm-action-secondary-border);
+}
+.tm-pass-page .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):hover {
+  background: var(--tm-action-primary-bg);
+  color: var(--tm-action-primary-fg);
+}
+
+.tm-pass-page__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--tm-action-secondary-border);
+  border-radius: 8px;
+  background: var(--tm-action-secondary-bg);
+  color: var(--tm-action-secondary-fg);
+  font-size: var(--tm-font-17);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.tm-pass-page__link:focus-visible {
+  outline: 3px solid var(--tm-focus-ring);
+  outline-offset: 2px;
+}
+
+.tm-pass-page__status {
+  min-height: 1.5em;
+  margin: 12px 0 0;
+  font-size: var(--tm-font-17);
+  font-weight: 600;
+  color: var(--tm-text-primary);
+}
+.tm-pass-page__status:empty {
+  min-height: 0;
+  margin: 0;
+}
+.tm-pass-page__status--problem {
+  padding-left: 10px;
+  border-left: 4px solid var(--tm-border-strong);
+}
+.tm-pass-page__copybox.ant-input {
+  margin-top: 8px;
+  font-size: var(--tm-font-17);
+}
+
+.tm-pass-page__talk,
+.tm-pass-page__delete {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--tm-border-subtle);
+}
+.tm-pass-page__talk p,
+.tm-pass-page__confirm p {
+  margin: 0 0 12px;
+  font-size: var(--tm-font-17);
+  color: var(--tm-text-primary);
+}
+
+/* The card. */
+.tm-pass-card {
+  padding: 20px;
+  border: 2px solid var(--tm-border-strong);
+  border-radius: 12px;
+  background: var(--tm-surface-primary);
+  color: var(--tm-text-primary);
+  overflow-wrap: anywhere;
+}
+.tm-pass-card__title {
+  margin: 0;
+  font-size: var(--tm-font-26);
+  line-height: 1.2;
+}
+.tm-pass-card__name {
+  margin: 8px 0 0;
+  font-size: var(--tm-font-22);
+  font-weight: 600;
+}
+.tm-pass-card .tm-pass-card__heading {
+  margin: 20px 0 6px;
+  font-size: var(--tm-font-17);
+  font-weight: 700;
+  color: var(--tm-text-secondary);
+}
+.tm-pass-card__list {
+  margin: 0;
+  padding-left: 1.25em;
+  font-size: var(--tm-font-20);
+  line-height: 1.4;
+}
+.tm-pass-card__list li + li {
+  margin-top: 6px;
+}
+.tm-pass-card__line {
+  margin: 14px 0 0;
+  font-size: var(--tm-font-20);
+  line-height: 1.4;
+}
+
+/* The form. */
+.tm-pass-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.tm-pass-form__note {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--tm-border-subtle);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary);
+  font-size: var(--tm-font-17);
+  color: var(--tm-text-primary);
+}
+.tm-pass-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tm-pass-form__field label,
+.tm-pass-form__group legend {
+  font-size: var(--tm-font-18);
+  font-weight: 600;
+  color: var(--tm-text-primary);
+}
+.tm-pass-form__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tm-pass-form__group legend {
+  width: auto;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+}
+.tm-pass-form__group .ant-checkbox-wrapper {
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  font-size: var(--tm-font-17);
+  color: var(--tm-text-primary);
+}
+.tm-pass-form__hint {
+  margin: 0 0 4px;
+  font-size: var(--tm-font-16);
+  color: var(--tm-text-secondary);
+}
+.tm-pass-form__line {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tm-pass-form__line .ant-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tm-pass-form__line .ant-btn {
+  flex: 0 0 48px;
+}
+.tm-pass-form__group > .ant-btn {
+  align-self: flex-start;
+}
+.tm-pass-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

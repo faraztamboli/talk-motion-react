@@ -220,6 +220,13 @@
   text-align: left;
 }
 
+/* The same code as a QR code (Deaf-first WP10, flag communication_pass). Dark on white in every
+   theme: that is what a phone camera reads. */
+.conv-qr {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
 .conv-code {
   margin: 12px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

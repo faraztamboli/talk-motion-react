@@ -69,7 +69,7 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true })).toHaveLength(FEATURES.length);
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true })).toHaveLength(FEATURES.length);
     // WP9: the phrase board's page is offered only with its own flag
     expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true }).map((f) => f.id)).not.toContain("phrase-board");
     expect(availableFeatures({ phrase_board: true }).map((f) => f.id)).toContain("phrase-board");

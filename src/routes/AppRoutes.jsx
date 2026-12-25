@@ -86,6 +86,7 @@ const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/Spe
 const ExplainPage = React.lazy(() => import("../features/explain/ExplainPage"));
 const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"));
 const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPage"));
+const PassPage = React.lazy(() => import("../features/pass/PassPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
@@ -493,6 +494,19 @@ function AppRoutes(props) {
         element={
           <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
             <PhrasesPage />
+          </React.Suspense>
+        }
+      />
+
+      {/* Communication Pass (Deaf-first WP10, flag `communication_pass`): the page itself is the
+          404 page while the flag is off, and asks for an account when nobody is signed in (it
+          must also open from the copy kept on the device when the connection is gone, so no
+          PrivateRoute, which waits for the server). */}
+      <Route
+        path="/pass"
+        element={
+          <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+            <PassPage />
           </React.Suspense>
         }
       />

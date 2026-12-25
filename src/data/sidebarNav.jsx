@@ -136,7 +136,7 @@ export function buildDestinationItems(flags = {}) {
       { label: `Everything in ${destination.name}`, key: destination.route, icon: featureIcon(destination.icon) },
       ...features
         .filter((f) => f.destination === destination.id)
-        .map((f) => ({ label: f.name, key: f.route, icon: featureIcon(f.icon) })),
+        .map((f) => ({ label: f.menu || f.name, key: f.route, icon: featureIcon(f.icon) })),
     ];
     out.push({ label: destination.name, key: `d-${destination.id}`, icon: featureIcon(destination.icon), children });
   }
