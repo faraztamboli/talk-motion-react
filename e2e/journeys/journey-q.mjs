@@ -17,7 +17,7 @@
 // Usage: node journey-q.mjs <webUrl> <outDir>
 import fs from "node:fs";
 import path from "node:path";
-import { FLAGS, axe, axeText, goto, launch, makeRecorder, makeServer, openPerson, recordText, returningPerson, sideways } from "./lib.mjs";
+import { FLAGS, axe, axeText, goto, launch, makeRecorder, makeServer, openPerson, recordText, returningPerson, settledBox, sideways } from "./lib.mjs";
 
 const [WEB, OUT] = process.argv.slice(2);
 const recorder = makeRecorder("Q", OUT);
@@ -404,7 +404,7 @@ async function talk(browser, [width, height]) {
     await page.waitForTimeout(700);
     record(where, "it starts one new conversation for two phones, with nothing of the card in it", server.created.length === 1 && server.created[0].mode === "two_device" && server.created[0].owner_role === "primary" && !/Dana|shoulder/.test(JSON.stringify(server.created)), JSON.stringify(server.created));
     const qr = dialog.getByRole("img", { name: /^QR code for the link / });
-    const box = await qr.boundingBox();
+    const box = await settledBox(qr); // the dialog opens with an animation: measured once it is still (R57-T2)
     const label = await qr.getAttribute("aria-label");
     record(where, "the conversation opens with its code as a QR code that has a name", Boolean(box) && /\/c\/ABC234$/.test(label), label);
     record(where, "the QR code is at least 160 px, square and whole on the screen", Boolean(box) && box.width >= 160 && Math.abs(box.width - box.height) <= 2 && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, JSON.stringify(box));

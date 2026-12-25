@@ -185,7 +185,14 @@ async function thePage(browser, [width, height]) {
     // ---- the device is turned on its side (or upright again)
     await page.setViewportSize({ width: height, height: width });
     await page.waitForTimeout(500);
-    const rotated = await measure(page);
+    // The words are fitted again after the turn, in steps; under load that takes longer than any
+    // fixed wait (R57-T2). Measured when they fit at the largest size, or after five seconds as
+    // they are then, so the check below still fails when they never do.
+    let rotated = await measure(page);
+    for (const until = Date.now() + 5000; !(fits(rotated) && !rotated.largerFits) && Date.now() < until; ) {
+      await page.waitForTimeout(100);
+      rotated = await measure(page);
+    }
     record(where, "turning the device fits the words again", fits(rotated) && !rotated.largerFits, JSON.stringify(rotated));
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(500);

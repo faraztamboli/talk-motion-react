@@ -308,6 +308,22 @@ export function situationOf(conversationId, store = storage()) {
   return found ? found[1] : null;
 }
 
+/**
+ * The conversations the server just listed for this person: the situation of every one that has
+ * ended is not kept any longer (R57-W3: one that ended on another device, or by itself, and was
+ * never opened here again). Only what the list says has ended is dropped: a conversation that is
+ * not in the list (the list is the newest ones) keeps its situation, and with it its rule.
+ */
+export function forgetEndedSituations(conversations, store = storage()) {
+  const ended = new Set(
+    (Array.isArray(conversations) ? conversations : []).filter((c) => c && c.status === "ended").map((c) => String(c.id))
+  );
+  if (ended.size === 0) return;
+  const all = readAll(store);
+  const left = all.filter(([id]) => !ended.has(id));
+  if (left.length !== all.length) writeAll(store, left);
+}
+
 /** The conversation is over: its situation is not kept any longer. */
 export function forgetSituation(conversationId, store = storage()) {
   const all = readAll(store);

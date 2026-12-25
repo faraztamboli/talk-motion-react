@@ -232,7 +232,7 @@ export default function SignDraftTray({
           <strong>{noAutoSpeak}</strong>:{" "}
           {t(
             "signInput.autoSpeakOffHere",
-            "nothing is spoken by itself in this conversation. Tap Speak each time. Your own setting stays as it is for other conversations."
+            "on this device nothing is spoken by itself in this conversation. Tap Speak each time. Your own setting stays as it is for other conversations."
           )}
         </p>
       )}

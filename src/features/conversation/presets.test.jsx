@@ -12,7 +12,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
@@ -31,6 +31,7 @@ import {
   SITUATIONS_KEPT,
   SITUATIONS_KEY,
   boardForPreset,
+  forgetEndedSituations,
   forgetSituation,
   handsFreeAllowed,
   noticeEachTime,
@@ -121,11 +122,11 @@ const hello = {
 };
 
 /** A conversation on this device. `flags` are this person's; a guest has none. */
-async function open({ flags = {}, situation = null, startWith = null, guest = false } = {}) {
+async function open({ flags = {}, situation = null, startWith = null, guest = false, guestFlags = {} } = {}) {
   const store = configureStore({
     reducer: {
       conversationV2: reducer,
-      flags: () => ({ values: guest ? {} : flags }),
+      flags: () => ({ values: guest ? guestFlags : flags }),
       login: () => ({ isLoggedIn: !guest }),
     },
   });
@@ -255,7 +256,7 @@ describe("speaking by itself (hands-free)", () => {
     const toggle = within(tray).getByRole("switch");
     expect(toggle).not.toBeChecked();
     expect(toggle).toBeDisabled();
-    expect(within(tray).getByRole("note").textContent).toMatch(/^Health care: nothing is spoken by itself in this conversation\. Tap Speak each time\./);
+    expect(within(tray).getByRole("note").textContent).toMatch(/^Health care: on this device nothing is spoken by itself in this conversation\. Tap Speak each time\./);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     clearSign();
     expect(within(tray).queryByText(/Speaking in/)).toBeNull();
@@ -299,11 +300,33 @@ describe("speaking by itself (hands-free)", () => {
     }
   });
 
-  it("with the flag off a kept situation changes nothing", async () => {
+  it("health care holds when the flag is off or not known yet: nothing is spoken by itself, and the tray says so (R57-W1)", async () => {
+    // A situation is only kept by a device that had the flag when the conversation started. The
+    // flags may not have loaded (no connection), or the flag was turned off since: the rule the
+    // person was told about at the start does not go away without a word.
     localStorage.setItem("tm_conv_sign_autospeak", "1");
     const ws = await open({ flags: { sign_input: true }, situation: "healthcare" });
     const tray = await openTray();
+    const toggle = within(tray).getByRole("switch");
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(within(tray).getByRole("note").textContent).toMatch(/^Health care: on this device nothing is spoken by itself/);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clearSign();
+    tick(10);
+    expect(spoken(ws)).toHaveLength(0);
+    expect(localStorage.getItem("tm_conv_sign_autospeak")).toBe("1");
+    fireEvent.click(within(tray).getByRole("button", { name: /Speak/ }));
+    expect(spoken(ws)).toHaveLength(1);
+    expect(spoken(ws)[0].auto_spoken).toBeUndefined();
+  });
+
+  it("with the flag off another kept situation changes nothing", async () => {
+    localStorage.setItem("tm_conv_sign_autospeak", "1");
+    const ws = await open({ flags: { sign_input: true }, situation: "restaurant" });
+    const tray = await openTray();
     expect(within(tray).getByRole("switch")).toBeChecked();
+    expect(within(tray).queryByRole("note")).toBeNull();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     clearSign();
     tick(3);
@@ -410,6 +433,19 @@ describe("phrases and quick requests in the situation's order", () => {
     expect(screen.queryByRole("button", { name: "Health care" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Health care/);
   });
+
+  it("nor when the device they joined on has the flags of a person signed in there (R57-T1)", async () => {
+    // Someone with an account can join another person's conversation by its code. Their device
+    // has their flags; the conversation is still not one they started, so it has no situation.
+    const mine = { phrase_board: true, situation_presets: true };
+    localStorage.setItem(INTERPRETER_NOTICE_KEY, "1"); // the reminder was closed before on this device
+    await open({ flags: mine, situation: "healthcare" });
+    expect(screen.getByText(/does not replace one/i)).toBeTruthy(); // started here: whole all the same
+    cleanup();
+    await open({ guestFlags: mine, situation: "healthcare", guest: true });
+    expect(screen.queryByText(/does not replace one/i)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Health care/);
+  });
 });
 
 describe("the reminder about interpreters", () => {
@@ -484,6 +520,25 @@ describe("the situation stays on this device", () => {
     rememberSituation("c1", "healthcare");
     clearPersonalDeviceData();
     expect(localStorage.getItem(SITUATIONS_KEY)).toBeNull();
+  });
+
+  it("goes for a conversation the server lists as ended, and for no other (R57-W3)", () => {
+    rememberSituation("ended-elsewhere", "healthcare");
+    rememberSituation("still-open", "healthcare");
+    rememberSituation("not-in-the-list", "travel");
+    forgetEndedSituations([
+      { id: "ended-elsewhere", status: "ended" },
+      { id: "still-open", status: "open" },
+      { id: "never-had-one", status: "ended" },
+      null,
+    ]);
+    expect(situationOf("ended-elsewhere")).toBeNull();
+    expect(situationOf("still-open")).toBe("healthcare");
+    expect(situationOf("not-in-the-list")).toBe("travel");
+    // a list that could not be read changes nothing
+    forgetEndedSituations(undefined);
+    forgetEndedSituations({ items: [] });
+    expect(situationOf("still-open")).toBe("healthcare");
   });
 
   it("starting: the request to the server is the same with and without a situation", async () => {
@@ -564,7 +619,7 @@ describe("the setup page", () => {
     const about = screen.getByRole("status").textContent;
     expect(about).toMatch(/Health care: Doctor, hospital, dentist, pharmacy/);
     expect(about).toMatch(/The microphone starts only when you tap Start listening/);
-    expect(about).toMatch(/Nothing is spoken by itself in this conversation\. If you sign, you tap Speak each time\. Your own setting stays as it is/);
+    expect(about).toMatch(/On this device nothing is spoken by itself in this conversation\. If you sign, you tap Speak each time\. Your own setting stays as it is/);
     expect(about).toMatch(/The reminder about interpreters is shown whole at the start/);
     expect(about).toMatch(/The quick requests come in an order that fits/);
     expect(about).toMatch(/kept on this device only, for this conversation\. It is not sent to TalkMotion/);

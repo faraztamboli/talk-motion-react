@@ -182,8 +182,14 @@ export default function ConversationView({
   // Deaf-first WP12 (flag situation_presets): the preset of this conversation, known to this
   // device only. A person who joined by code has none.
   const presetsOn = useFlag("situation_presets");
-  const preset = presetsOn && !guest ? presetById(situation) : null;
-  const noHandsFree = !handsFreeAllowed(preset);
+  const startedAs = guest ? null : presetById(situation);
+  const preset = presetsOn ? startedAs : null;
+  // The one thing a situation does that protects the person does not wait for the flag (R57-W1).
+  // A situation is only ever kept by a device that had the flag when the conversation started,
+  // and the person was told then that nothing is spoken by itself. Flags are not known until
+  // they have loaded, cannot load without a connection, and can be turned off later: in each
+  // case the conversation stays one in which nothing is spoken by itself.
+  const noHandsFree = !handsFreeAllowed(startedAs);
   // The reminder about interpreters, closed for this conversation (a preset that shows it whole
   // each time does not use what was closed before on this device).
   const [noticeFolded, setNoticeFolded] = useState(false);
@@ -1340,7 +1346,7 @@ export default function ConversationView({
           onEdit={(draft) => setPrefill({ text: draft.text, nonce: Date.now(), draft })}
           onClose={() => (workspace ? changeMode("type") : setSignOpen(false))}
           onKeepDraft={workspace ? draftStore.hold : null}
-          noAutoSpeak={noHandsFree ? t(`situation.${preset.id}.name`, preset.name) : null}
+          noAutoSpeak={noHandsFree ? t(`situation.${startedAs.id}.name`, startedAs.name) : null}
         />
         </Suspense>
         </aside>
