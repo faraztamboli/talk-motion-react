@@ -170,7 +170,7 @@ describe("in a conversation that is not kept", () => {
   afterEach(() => restore());
 
   // The note has the sentence in two lengths; the styles show one of them (the short one on a
-  // small phone: journey H measures that). Here both are in the page, as there are no styles.
+  // small phone: journey N measures that). Here both are in the page, as there are no styles.
   const sentences = () => notes().map((n) => [...n.querySelectorAll("span")].map((s) => s.textContent));
 
   it("everyone is told, with the server's number of minutes", () => {

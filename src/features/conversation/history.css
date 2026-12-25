@@ -288,7 +288,7 @@
   background: var(--tm-status-warning-bg, #fff7e6);
   color: var(--tm-text-primary, #1f1f1f);
 }
-/* Found by journey H. A link inside a sentence is underlined: colour alone does not tell it from
+/* Found by journey N. A link inside a sentence is underlined: colour alone does not tell it from
    the words around it. Boxes to tick are 24 px, in a label of 44 px. */
 .hist-help a,
 .hist-empty a,

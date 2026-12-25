@@ -1,5 +1,7 @@
 /* eslint-env node */
-// Journey H: history and privacy (Deaf-first WP13, flag history_privacy on).
+// Journey N: delete a conversation, change what is kept: history and privacy (Deaf-first WP13,
+// flag history_privacy on). The program's journey N; it was first written as "H", which is the
+// program's letter for another journey.
 //   list     the person's conversations: who they were with, what is true of each in words; more
 //            are shown from where the page ended; search says where it found the words;
 //   mine     a title and a note only this person sees, a bookmark, "bookmarked only";
@@ -16,12 +18,12 @@
 // The server here is a stand-in (lib.mjs). Not covered: the real API and these pages together,
 // a real phone, a screen reader, and whether the sentences are the ones people want (Deaf and
 // hard of hearing reviewers).
-// Usage: node journey-h.mjs <webUrl> <outDir>
+// Usage: node journey-n.mjs <webUrl> <outDir>
 import path from "node:path";
 import { FLAGS, axe, axeText, goto, launch, makeRecorder, makeServer, openPerson, recordText, returningPerson, sideways } from "./lib.mjs";
 
 const [WEB, OUT] = process.argv.slice(2);
-const recorder = makeRecorder("H", OUT);
+const recorder = makeRecorder("N", OUT);
 const { record, note, finish } = recorder;
 
 const ON = { ...FLAGS, workspace: true, history_privacy: true };
@@ -131,7 +133,7 @@ async function list(browser, { width, height, theme }) {
     record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
     await recordText(recorder, where, "the list: no text is cut off", page);
     await scan(page, where, "The list");
-    await page.screenshot({ path: path.join(OUT, `H-list-${width}-${theme}.png`), fullPage: true });
+    await page.screenshot({ path: path.join(OUT, `N-list-${width}-${theme}.png`), fullPage: true });
 
     // ---- more
     await page.getByRole("button", { name: "Show more" }).click();
@@ -272,7 +274,7 @@ async function privacy(browser, { width, height, theme }) {
     record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
     await recordText(recorder, where, "no text is cut off", page);
     await scan(page, where, "The privacy page");
-    await page.screenshot({ path: path.join(OUT, `H-privacy-${width}-${theme}.png`), fullPage: true });
+    await page.screenshot({ path: path.join(OUT, `N-privacy-${width}-${theme}.png`), fullPage: true });
 
     // ---- how long
     const keep = section("How long my conversations are kept");
@@ -347,7 +349,7 @@ async function notKept(browser, { width, height, theme }) {
     record(where, "Start page: nothing scrolls sideways", (await sideways(page)) <= 1);
     await recordText(recorder, where, "Start page: no text is cut off", page);
     await scan(page, where, "Start page with the choice");
-    await page.screenshot({ path: path.join(OUT, `H-start-${width}-${theme}.png`), fullPage: true });
+    await page.screenshot({ path: path.join(OUT, `N-start-${width}-${theme}.png`), fullPage: true });
 
     // an ordinary conversation first: for the room the captions have without the note
     await page.getByRole("button", { name: "Start", exact: true }).click();
@@ -387,7 +389,7 @@ async function notKept(browser, { width, height, theme }) {
     record(where, "a caption is shown below the note", (await page.locator(".conv-caption").filter({ hasText: "Good morning." }).count()) >= 1);
     record(where, "Conversation: nothing scrolls sideways", (await sideways(page)) <= 1);
     await scan(page, where, "A conversation that is not kept");
-    await page.screenshot({ path: path.join(OUT, `H-notkept-${width}-${theme}.png`) });
+    await page.screenshot({ path: path.join(OUT, `N-notkept-${width}-${theme}.png`) });
 
     // ---- the end
     server.socket.send(JSON.stringify({ id: "end", type: "conversation.ended", conversation_id: "c1", payload: {} }));
