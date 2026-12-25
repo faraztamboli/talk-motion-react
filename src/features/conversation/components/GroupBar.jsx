@@ -158,7 +158,10 @@ export default function GroupBar({
       if (pid === meId) return;
       const old = was[pid];
       if (p.removed && !old?.removed) said = `${p.name}: ${t("group.wasRemoved", "removed from the conversation by the host")}`;
-      else if (!p.removed && p.online && !old?.online) said = `${p.name}: ${t("group.joined", "joined the conversation")}`;
+      // Someone already in the list whose connection came back is back, not joining again (R53-W1).
+      else if (!p.removed && p.online && !old?.online) {
+        said = `${p.name}: ${old ? t("group.back", "is back") : t("group.joined", "joined the conversation")}`;
+      }
       else if (!p.removed && !p.online && old?.online) said = `${p.name}: ${t("group.left", "is away")}`;
     });
     if (!said) return;

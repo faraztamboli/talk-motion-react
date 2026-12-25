@@ -302,7 +302,12 @@ describe("a group conversation", () => {
     expect(line()).toBe("");
     // someone who came back while this device was away is said once the list arrives
     act(() => ws.serverSend(hello("dana")));
-    expect(line()).toBe("2 Riley: joined the conversation");
+    expect(line()).toBe("2 Riley: is back");
+    // and the same when their device says so itself: back, not joined a second time (R53-W1)
+    act(() => vi.advanceTimersByTime(GROUP_EVENT_MS + 10));
+    from(ws, "participant.left", { participant_id: "sam", role: "partner", display_name: "Sam", online: false });
+    from(ws, "participant.joined", { ...person("sam", "Sam"), joined_at: PEOPLE[2].joined_at });
+    expect(line()).toBe("3 Sam: is back");
   });
 
   it("the host removes a person only after being asked twice, and is told the code stopped working", async () => {
@@ -431,11 +436,23 @@ describe("inviting people and joining", () => {
     expect(dialog.querySelector(".conv-share-group")).toBeNull();
   });
 
+  const FULL = "This conversation is full. Ask the person who invited you.";
+  const REMOVED = "The host removed you from this conversation, so you cannot join it again.";
+  const OTHER = "You cannot join this conversation. Ask the person who invited you.";
   it.each([
-    ["This conversation is full", "This conversation is full. Ask the person who invited you."],
-    ["You were removed from this conversation", "The host removed you from this conversation, so you cannot join it again."],
-  ])("a right code that is refused says why (%s)", async (detail, shown) => {
-    api.joinError = Object.assign(new Error(detail), { status: 403 });
+    // the server's word decides (R53-W2), whatever the sentence says
+    ["Diese Unterhaltung ist voll", "group_full", FULL],
+    ["Sie wurden entfernt", "removed", REMOVED],
+    ["This conversation is full", "removed", REMOVED],
+    // a server from before the word: its two sentences, exactly
+    ["This conversation is full", undefined, FULL],
+    ["You were removed from this conversation", undefined, REMOVED],
+    // any other refusal is not called a removal, and a sentence that only contains "full" is not "full"
+    ["Forbidden", undefined, OTHER],
+    ["Your account is not in full standing", undefined, OTHER],
+    ["Something new", "a_new_reason", OTHER],
+  ])("a right code that is refused says why (%s, %s)", async (detail, code, shown) => {
+    api.joinError = Object.assign(new Error(detail), { status: 403, body: { detail, ...(code ? { code } : {}) } });
     renderWithProviders(<JoinPage />, { route: "/join" });
     fireEvent.change(screen.getByLabelText("Code from the other phone"), { target: { value: "ABC234" } });
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Riley" } });

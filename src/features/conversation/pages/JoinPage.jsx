@@ -8,6 +8,18 @@ import { roleWording } from "../roleWording";
 import { useFlag } from "../../../hooks/useFlag";
 import "../conversation.css";
 
+const REFUSALS_BEFORE_CODES = {
+  "This conversation is full": "group_full",
+  "You were removed from this conversation": "removed",
+};
+
+/** Why a right code was refused: "group_full", "removed", or null when the server did not say. */
+export function refusalReason(err) {
+  const code = err?.body?.code;
+  if (code === "group_full" || code === "removed") return code;
+  return REFUSALS_BEFORE_CODES[err?.message] || null;
+}
+
 /**
  * /join and /c/:code. Public: the person joining (a pharmacist, a bank clerk) needs no
  * account, only the code shown on the other phone.
@@ -41,11 +53,15 @@ export default function JoinPage() {
       setBusy(false);
       if (err.status === 404) setError(t("conversation.badCode", "That code is not valid or has expired."));
       else if (err.status === 429) setError(t("conversation.tooManyTries", "Too many tries. Wait a minute and try again."));
-      // WP11: the code is right and this person may still not come in.
-      else if (err.status === 403 && /full/i.test(err.message)) {
-        setError(t("group.full", "This conversation is full. Ask the person who invited you."));
-      } else if (err.status === 403) {
-        setError(t("group.removedCannotJoin", "The host removed you from this conversation, so you cannot join it again."));
+      // WP11: the code is right and this person may still not come in. The server says why as
+      // a word (R53-W2), so the sentence can change or be translated; a server from before that
+      // word sends one of two sentences. Any other refusal is not called a removal.
+      else if (err.status === 403) {
+        const reason = refusalReason(err);
+        if (reason === "group_full") setError(t("group.full", "This conversation is full. Ask the person who invited you."));
+        else if (reason === "removed") {
+          setError(t("group.removedCannotJoin", "The host removed you from this conversation, so you cannot join it again."));
+        } else setError(t("group.cannotJoin", "You cannot join this conversation. Ask the person who invited you."));
       }
       else setError(err.message);
     }
