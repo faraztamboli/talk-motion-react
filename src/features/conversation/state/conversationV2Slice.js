@@ -33,6 +33,9 @@ const initialState = {
   hostId: null, // the participant who started the conversation (sent only for a group)
   // The host removed this person: the page stops, shows why, and keeps none of the words.
   removed: false,
+  // R56-A1: this person was away, their place in the group went to someone else, and every place
+  // is taken. Not an end: what was said stays on the page, and nothing reconnects until they ask.
+  noPlace: false,
   listeningStates: {}, // participantId -> { state, reason } other devices reported
   soundEvent: null, // { participantId, reasons, seq } the last sound that was not words
 };
@@ -97,6 +100,7 @@ export const conversationV2Slice = createSlice({
       state.workspace = Boolean(p.workspace);
       state.phraseBoard = Boolean(p.phrase_board);
       state.group = Boolean(p.group);
+      state.noPlace = false; // let in
       state.hostId = p.host_participant_id || null;
       state.participants = {};
       (p.participants || []).forEach((participant) => upsertParticipant(state, participant));
@@ -199,7 +203,19 @@ export const conversationV2Slice = createSlice({
         state.error = null;
         return;
       }
+      if (action.payload?.code === "group_full") {
+        // R56-A1: the server let this device in nowhere and closed it. The page says so itself.
+        state.noPlace = true;
+        state.partials = {};
+        state.typing = {};
+        state.error = null;
+        return;
+      }
       state.error = action.payload;
+    },
+    // The person asks to come back in: the connection is tried once more.
+    placeRetried: (state) => {
+      state.noPlace = false;
     },
     errorCleared: (state) => {
       state.error = null;
@@ -228,6 +244,7 @@ export const {
   speakingEnded,
   conversationEnded,
   serverError,
+  placeRetried,
   errorCleared,
 } = conversationV2Slice.actions;
 

@@ -38,6 +38,7 @@ import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from ".
 import {
   conversationOpened,
   errorCleared,
+  placeRetried,
   socketChanged,
   speakingEnded,
   speakingStarted,
@@ -374,7 +375,8 @@ export default function ConversationView({
     conversationId,
     getToken,
     canRefresh: !guest,
-    enabled: !over,
+    // R56-A1: with no place in a full group nothing reconnects until the person asks.
+    enabled: !over && !conv.noPlace,
     onMessage,
     onBinary: player.chunk,
     onStatus: (next) => dispatch(socketChanged(next)),
@@ -1124,7 +1126,7 @@ export default function ConversationView({
         <ParticipantsBar
           participants={conv.participants}
           meId={meId}
-          connection={workspace && !conv.ended ? status : null}
+          connection={workspace && !conv.ended ? (conv.noPlace ? "closed" : status) : null}
           group={group}
         />
         <Space wrap>
@@ -1202,7 +1204,28 @@ export default function ConversationView({
           }
         />
       )}
-      <ConnectionBanner status={status} ended={conv.ended} />
+      {conv.noPlace ? (
+        // R56-A1: this person was away for longer than a place is kept, and every place is taken
+        // now. Not an end and not a removal: what was said stays, and they can ask again.
+        <Alert
+          type="warning"
+          showIcon
+          role="alert"
+          className="conv-no-place"
+          message={t("group.noPlaceTitle", "This conversation is full right now")}
+          description={t(
+            "group.noPlaceText",
+            "You were away, and your place went to someone else. What was said before is still here. You can come back in when someone has left."
+          )}
+          action={
+            <Button type="primary" onClick={() => dispatch(placeRetried())}>
+              {t("group.noPlaceRetry", "Try again")}
+            </Button>
+          }
+        />
+      ) : (
+        <ConnectionBanner status={status} ended={conv.ended} />
+      )}
       {isPrivate && (
         <div className="conv-private-line" role="note">
           {t("conversation.privateNote", {
