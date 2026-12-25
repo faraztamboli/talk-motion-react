@@ -295,6 +295,10 @@ export default function ConversationView({
   // Private mode (pharmacy and clinic locations): nothing said leaves TalkMotion's servers
   // and these phones. No browser recognizer, and only the phone's own on-device voice.
   const isPrivate = Boolean(conv.info?.settings?.private);
+  // Deaf-first WP13: a conversation that is not kept. The server says so, to everyone in it, and
+  // how long after the end it is deleted; without the flag history_privacy none is.
+  const notKept = Boolean(conv.info?.temporary);
+  const notKeptMinutes = conv.info?.delete_after_minutes;
   const graceMinutes = conv.info?.words_grace_minutes;
 
   const player = useTTSPlayer({
@@ -868,7 +872,18 @@ export default function ConversationView({
                     "Private mode: save a copy now if you want one. The words of this conversation are deleted {{n}} minutes after it ends.",
                   n: graceMinutes ?? 15,
                 })
-              : undefined
+              : notKept
+                ? notKeptMinutes
+                  ? t("conversation.notKeptEnded", {
+                      defaultValue:
+                        "This conversation is not kept. It is deleted for everyone in it {{n}} minutes after it ended. Save a transcript now if you want one.",
+                      n: notKeptMinutes,
+                    })
+                  : t(
+                      "conversation.notKeptEndedSoon",
+                      "This conversation is not kept. It is deleted for everyone in it a few minutes after it ended. Save a transcript now if you want one."
+                    )
+                : undefined
           }
           extra={[
             <Button key="dl" icon={<DownloadOutlined />} onClick={onDownload}>
@@ -1239,6 +1254,25 @@ export default function ConversationView({
               "Private mode: what is said stays on TalkMotion's servers and these phones. Its words are deleted {{n}} minutes after the conversation ends.",
             n: graceMinutes ?? 15,
           })}
+        </div>
+      )}
+      {notKept && (
+        <div className="conv-private-line conv-not-kept" role="note">
+          {/* Two lengths, one shown (history.css): on a small phone the long sentence takes two
+              lines from the captions (measured in journey H), so there the short one is used. */}
+          <span className="conv-not-kept__long">
+            {notKeptMinutes
+              ? t("conversation.notKeptNote", {
+                  defaultValue: "Not kept: this conversation is deleted for everyone in it {{n}} minutes after it ends.",
+                  n: notKeptMinutes,
+                })
+              : t("conversation.notKeptNoteSoon", "Not kept: this conversation is deleted for everyone in it a few minutes after it ends.")}
+          </span>
+          <span className="conv-not-kept__short">
+            {notKeptMinutes
+              ? t("conversation.notKeptShort", { defaultValue: "Not kept: deleted {{n}} minutes after it ends.", n: notKeptMinutes })
+              : t("conversation.notKeptShortSoon", "Not kept: deleted soon after it ends.")}
+          </span>
         </div>
       )}
       {conv.error && (

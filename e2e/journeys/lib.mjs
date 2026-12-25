@@ -34,15 +34,16 @@ export const launch = (args = []) => chromium.launch({ executablePath: findChrom
 export const FLAGS = { conversation_v2: true, theme_choice: true, launcher: true, destinations: true, preferences: true, legacy_models_visible: false };
 
 const envelope = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
-const HELLO = envelope("hello.ack", {
+const hello = (conversation = {}) => envelope("hello.ack", {
   participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
-  conversation: { mode: "same_device", settings: {}, spoken_language: "en" },
+  conversation: { mode: "same_device", settings: {}, spoken_language: "en", ...conversation },
   asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true, audio_intent: false,
   participants: [
     { participant_id: "me", role: "primary", display_name: "Me", online: true },
     { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
   ],
 });
+const HELLO = hello();
 
 const setPath = (obj, dotted, value) => {
   const keys = dotted.split(".");
@@ -55,9 +56,15 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null } = {}) {
   let doc = preferences;
   let tick = 0;
+  // History and privacy (WP13). `history`: the person's conversations, newest first, each
+  // { conversation, mine: { title, note, bookmarked }, is_owner, words: [what was said] }.
+  // `privacy`: what GET /me/privacy answers, or null for an account without the flag (404).
+  // A small stand-in for the API's rules; the API's own tests hold the real ones.
+  let past = history.map((x) => ({ words: [], ...x, mine: { title: null, note: null, bookmarked: false, ...x.mine } }));
+  let facts = privacy;
   // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
   // the built-in quick requests only when asked for, favourites, a set in the person's order.
   let board = phrases.map((x) => ({ label: null, favourite: false, ...x }));
@@ -74,8 +81,17 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     phrasesDown: false, // true: the phrase board cannot be loaded (the connection is gone)
     passCalls: [], // [method, body] of every call about the Communication Pass
     passDown: false, // true: the pass cannot be loaded (the connection is gone)
+    historyCalls: [], // ["GET", query] | ["DELETE", ids] | ["MARK", id, changes]
+    historyDown: false, // true: the list of conversations cannot be loaded
+    privacyCalls: [], // [method, path after /me/privacy, body]
     get pass() {
       return card;
+    },
+    get history() {
+      return past;
+    },
+    get privacy() {
+      return facts;
     },
     get preferences() {
       return doc;
@@ -119,6 +135,91 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
           card = sent.name || sent.methods.length || sent.requests.length || sent.lines.length ? sent : null;
         }
         return json({ card: card || EMPTY_CARD, updated_at: card ? "2026-12-24T12:00:00Z" : null, saved: Boolean(card) });
+      }
+      if (p === "/conversations/history" && req.method() === "GET") {
+        const ask = new URL(req.url()).searchParams;
+        server.historyCalls.push(["GET", Object.fromEntries(ask)]);
+        if (server.historyDown) return route.abort("internetdisconnected");
+        const q = (ask.get("q") || "").toLowerCase();
+        const from = ask.get("from") ? new Date(ask.get("from")) : null;
+        const before = ask.get("before") ? new Date(ask.get("before")) : null;
+        const found = (x) => {
+          if (!q) return null;
+          const where = [];
+          if ((x.mine.title || "").toLowerCase().includes(q)) where.push("title");
+          if ((x.mine.note || "").toLowerCase().includes(q)) where.push("note");
+          if ((x.conversation.participants || []).some((who) => (who.display_name || "").toLowerCase().includes(q))) where.push("people");
+          const said = x.words.find((w) => w.toLowerCase().includes(q));
+          if (said) where.push("words");
+          return where.length ? { found_in: where, words: said || null } : false;
+        };
+        const rows = past
+          .filter((x) => !ask.get("bookmarked") || x.mine.bookmarked)
+          .filter((x) => (!from || new Date(x.conversation.started_at) >= from) && (!before || new Date(x.conversation.started_at) < before))
+          .map((x) => ({ x, match: found(x) }))
+          .filter((r) => r.match !== false);
+        const start = Number(ask.get("cursor") || 0);
+        const limit = Number(ask.get("limit") || 20);
+        return json({
+          items: rows.slice(start, start + limit).map(({ x, match }) => ({ conversation: x.conversation, mine: x.mine, is_owner: x.is_owner, match })),
+          next_cursor: start + limit < rows.length ? String(start + limit) : null,
+        });
+      }
+      if (p === "/conversations/history/delete" && req.method() === "POST") {
+        const { ids } = req.postDataJSON();
+        server.historyCalls.push(["DELETE", ids]);
+        const out = { deleted: [], removed_from_list: [], not_found: [] };
+        for (const id of ids) {
+          const x = past.find((y) => y.conversation.id === id);
+          if (!x) out.not_found.push(id);
+          else (x.is_owner ? out.deleted : out.removed_from_list).push(id);
+        }
+        past = past.filter((x) => !ids.includes(x.conversation.id));
+        return json(out);
+      }
+      const mark = p.match(/^\/conversations\/([^/]+)\/mark$/);
+      if (mark && req.method() === "PUT") {
+        const changes = req.postDataJSON();
+        server.historyCalls.push(["MARK", mark[1], changes]);
+        const x = past.find((y) => y.conversation.id === mark[1]);
+        if (!x) return json({ detail: "Not Found" }, 404);
+        const text = (key) => (key in changes ? String(changes[key] || "").trim() || null : x.mine[key]);
+        x.mine = { title: text("title"), note: text("note"), bookmarked: "bookmarked" in changes ? Boolean(changes.bookmarked) : x.mine.bookmarked };
+        return json(x.mine);
+      }
+      if (p === "/me/privacy" || p.startsWith("/me/privacy/")) {
+        if (!facts) return json({ detail: "Not Found" }, 404);
+        const method = req.method();
+        server.privacyCalls.push([method, p.replace("/me/privacy", "") || "/", method === "PUT" ? req.postDataJSON() : null]);
+        if (p === "/me/privacy/export") {
+          return json({
+            what_this_is: "A copy of what TalkMotion's conversation service keeps for your account.",
+            not_in_this_copy: ["Copies in backups."],
+            conversations_left_out_because_there_are_too_many: false,
+            conversations: past.map((x) => ({ id: x.conversation.id, my_title: x.mine.title, said: x.words })),
+          });
+        }
+        if (p === "/me/privacy/deletion-request") {
+          if (method === "DELETE") {
+            facts = { ...facts, deletion_request: null };
+            return route.fulfill({ status: 204, body: "" });
+          }
+          const again = Boolean(facts.deletion_request);
+          facts = { ...facts, deletion_request: facts.deletion_request || { requested_at: "2026-12-25T09:30:00Z" } };
+          return json(facts.deletion_request, again ? 200 : 201);
+        }
+        if (method === "PUT") {
+          // A shorter time deletes what is older than it (bookmarked ones are not counted here).
+          const days = req.postDataJSON().keep_conversations_days;
+          const gone = days == null ? 0 : facts.older_than[String(days)] || 0;
+          facts = {
+            ...facts,
+            keep_conversations_days: days,
+            covered: facts.covered - gone,
+            older_than: Object.fromEntries(Object.entries(facts.older_than).map(([k, v]) => [k, days != null && Number(k) >= days ? 0 : Math.max(0, v - gone)])),
+          };
+        }
+        return json(facts);
       }
       if (p === "/conversations" && req.method() === "POST") {
         const asked = req.postDataJSON();
@@ -175,7 +276,10 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
         server.sent.push(m);
-        if (m.type === "hello") ws.send(HELLO);
+        // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
+        if (m.type === "hello") {
+          ws.send(server.created.at(-1)?.temporary ? hello({ temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 }) : HELLO);
+        }
         if (m.type === "speak.confirm") {
           ws.send(envelope("utterance.final", { id: 900 + server.sent.length, participant_id: "me", source: "typed", modality: "text", text: m.payload.text, spoken_ts: "2026-12-24T10:01:00Z" }));
         }

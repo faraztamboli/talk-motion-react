@@ -171,10 +171,12 @@ async function thePage(browser, [width, height]) {
     server.phrasesDown = true;
     // leave the page and come back without loading the app again, as a person does with the menu
     await page.evaluate(() => { history.pushState({}, "", "/show"); dispatchEvent(new PopStateEvent("popstate")); });
-    await page.waitForTimeout(400);
+    // Wait for what happens, not for a time (REVIEW-R59, R59-T3: with every journey running at once
+    // 400 ms was sometimes too short): the board has gone, then it is back and its notice is there.
+    await tiles(page).first().waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     await page.evaluate(() => { history.pushState({}, "", "/phrases"); dispatchEvent(new PopStateEvent("popstate")); });
     await tiles(page).first().waitFor({ timeout: 15000 });
-    await page.waitForTimeout(400);
+    await page.locator(".sfm-board-note", { hasText: "kept on this device" }).first().waitFor({ timeout: 15000 }).catch(() => {});
     const line = await page.locator(".sfm-board-note").first().innerText().catch(() => "");
     record(where, "when it cannot be loaded, the kept board is shown and the page says so", /kept on this device/.test(line) && (await texts(tiles(page))).length === 2, line);
     await page.getByRole("button", { name: "Show: Thank you." }).click();

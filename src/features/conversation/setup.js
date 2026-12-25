@@ -69,8 +69,11 @@ export function isPrivate(locationValue, locations) {
   return Boolean(chosen) && chosen.private_mode !== false;
 }
 
-/** The POST /conversations body for a setup. Private mode leaves out plain language. */
-export function conversationRequest({ role, mode, plainLanguage, partnerLabel = "", location }, locations = []) {
+/**
+ * The POST /conversations body for a setup. Private mode leaves out plain language. `notKept`
+ * (WP13, flag history_privacy) asks for a conversation that is deleted shortly after it ends.
+ */
+export function conversationRequest({ role, mode, plainLanguage, partnerLabel = "", location, notKept = false }, locations = []) {
   const locationValue = chosenLocationValue(location, locations);
   const settings = isPrivate(locationValue, locations) ? {} : { plain_language: Boolean(plainLanguage) };
   if (mode === "same_device" && partnerLabel.trim()) settings.partner_label = partnerLabel.trim();
@@ -81,6 +84,9 @@ export function conversationRequest({ role, mode, plainLanguage, partnerLabel = 
     // otherwise the browser's own recognition). The screen adapts after hello.ack.
     settings,
     ...(locationValue !== PERSONAL ? { location_id: locationValue } : {}),
+    // WP13: "do not keep this conversation". Never for a location (it counts its conversations;
+    // the server refuses it), and never from the remembered setup: saveLastSetup does not store it.
+    ...(notKept && locationValue === PERSONAL ? { temporary: true } : {}),
   };
 }
 

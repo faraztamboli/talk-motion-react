@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { PERSONAL, chosenLocationValue, isPrivate, readLastSetup, startConversation, venueLocations } from "../setup";
 import { roleWording } from "../roleWording";
 import "../conversation.css";
+import "../history.css";
 import RelatedActions from "../../destinations/RelatedActions";
 import SituationPicker from "../components/SituationPicker";
 
@@ -24,6 +25,10 @@ export default function ConversationStart() {
   const presets = useFlag("situation_presets");
   const quickRequests = useFlag("phrase_board");
   const [situation, setSituation] = useState(null);
+  // Deaf-first WP13: "do not keep this conversation". Asked each time: never taken from last
+  // time, and Home's one tap never starts one.
+  const historyPrivacy = useFlag("history_privacy");
+  const [notKept, setNotKept] = useState(false);
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [role, setRole] = useState("primary");
   const [mode, setMode] = useState("same_device");
@@ -56,6 +61,8 @@ export default function ConversationStart() {
   // Staff at one location start conversations for it unless they choose otherwise.
   const locationValue = chosenLocationValue(location, locations);
   const privateMode = isPrivate(locationValue, locations);
+  // A conversation at a location is counted there and cannot be one that is not kept.
+  const canNotKeep = Boolean(historyPrivacy) && locationValue === PERSONAL;
 
   const start = async () => {
     setBusy(true);
@@ -64,7 +71,7 @@ export default function ConversationStart() {
       // Remembered as this device's last setup: for Home's one-tap start (`destinations`) and for
       // this page the next time (`workspace`). With both off nothing is written (R-7).
       const next = await startConversation(
-        { role, mode, plainLanguage, partnerLabel, location: locationValue },
+        { role, mode, plainLanguage, partnerLabel, location: locationValue, notKept: canNotKeep && notKept },
         { locations, remember: Boolean(destinations || workspace), situation: presets ? situation : null }
       );
       navigate(next.path, { state: next.state });
@@ -180,6 +187,28 @@ export default function ConversationStart() {
                 {t("conversation.plainToggleHelp", "(adds a simpler version of what is said, when available)")}
               </span>
             </Space>
+          )}
+
+          {canNotKeep && (
+            <div className="conv-not-kept-choice">
+              <label className="conv-check" htmlFor="conv-not-kept">
+                <input
+                  id="conv-not-kept"
+                  type="checkbox"
+                  checked={notKept}
+                  onChange={(e) => setNotKept(e.target.checked)}
+                  aria-describedby="conv-not-kept-help"
+                />
+                <strong>{t("conversation.notKeptChoice", "Do not keep this conversation")}</strong>
+              </label>
+              <div id="conv-not-kept-help" className="conv-not-kept-choice__help">
+                {t(
+                  "conversation.notKeptChoiceHelp",
+                  "It is deleted for everyone in it a few minutes after it ends, with everything that was said. It will not be in your conversations afterwards. The other person is told too."
+                )}{" "}
+                <Link to="/me/privacy">{t("conversation.notKeptMore", "How long conversations are kept")}</Link>
+              </div>
+            </div>
           )}
 
           <Typography.Text type="secondary">

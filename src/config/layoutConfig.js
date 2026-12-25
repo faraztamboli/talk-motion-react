@@ -63,6 +63,8 @@ const remotePyOptionalPages = [
   "phrases",
   // The Communication Pass asks the API only.
   "pass",
+  // Deaf-first WP13: the privacy page asks the API only.
+  "me/privacy",
 ];
 
 function isRemotePyOptionalPath(pathname = "") {

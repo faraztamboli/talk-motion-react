@@ -1,0 +1,314 @@
+/* The list of a person's conversations (Deaf-first WP13, flag history_privacy). Colours come from
+   the theme where it is there (flag theme_choice), with a fallback for everyone else. */
+.hist-root .hist-help,
+.hist-root .hist-hint {
+  color: var(--tm-text-secondary, #4a4a4a);
+  margin: 0 0 12px;
+}
+.hist-root .hist-hint {
+  display: block;
+  font-size: 0.875rem;
+  margin: 4px 0 0;
+}
+.hist-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  padding: 12px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary, #fafafa);
+}
+.hist-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+.hist-field--wide {
+  flex: 1 1 260px;
+}
+.hist-field label,
+.hist-edit label {
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.hist-date {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--tm-border-strong, #8c8c8c);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--tm-text-primary, #1f1f1f);
+  background: var(--tm-bg-app, #fff);
+}
+.hist-date:focus-visible,
+.hist-check input:focus-visible,
+.hist-link:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+.hist-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.hist-check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.hist-search__buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hist-search__buttons .ant-btn,
+.hist-item__actions .ant-btn,
+.hist-bulk .ant-btn,
+.hist-edit__buttons .ant-btn {
+  min-height: 44px;
+}
+.hist-status {
+  min-height: 1.5em;
+  margin: 12px 0 8px;
+  color: var(--tm-text-secondary, #4a4a4a);
+}
+.hist-empty {
+  padding: 24px 0;
+  text-align: center;
+}
+.hist-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--tm-border-subtle, #d9d9d9);
+}
+.hist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hist-item {
+  display: flex;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--tm-border-subtle, #d9d9d9);
+}
+.hist-item--selected {
+  background: var(--tm-selected-bg, #eef4ff);
+}
+.hist-item__pick {
+  align-self: flex-start;
+  padding: 0 6px;
+}
+.hist-item__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hist-item__title {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  margin: 8px 0 2px;
+  overflow-wrap: anywhere;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.hist-star {
+  color: var(--tm-status-warning-fg, #8a5a00);
+}
+.hist-item__meta,
+.hist-item__tags,
+.hist-item__note,
+.hist-item__match {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.hist-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--tm-text-secondary, #4a4a4a);
+}
+.hist-item__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hist-item__tags:empty {
+  display: none;
+}
+.hist-item__note {
+  white-space: pre-wrap;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.hist-item__match q {
+  display: block;
+  margin-top: 2px;
+  padding-left: 10px;
+  border-left: 3px solid var(--tm-border-strong, #8c8c8c);
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.hist-item__actions,
+.hist-edit__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.hist-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+.hist-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+}
+.hist-edit label {
+  margin-top: 8px;
+}
+.hist-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 4px;
+}
+
+/* The privacy page (/me/privacy). */
+.priv-root {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.priv-root h1 {
+  font-size: 1.5rem;
+  margin: 0 0 8px;
+}
+.priv-section {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-bg-app, #fff);
+}
+.priv-section h2 {
+  font-size: 1.2rem;
+  margin: 0 0 8px;
+}
+.priv-section p,
+.priv-section li {
+  color: var(--tm-text-primary, #1f1f1f);
+  overflow-wrap: anywhere;
+}
+.priv-section ul {
+  padding-left: 20px;
+  margin: 0 0 8px;
+}
+.priv-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+}
+.priv-choice legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.priv-choice label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.priv-choice input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.priv-choice input:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+.priv-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.priv-buttons .ant-btn {
+  min-height: 44px;
+}
+.priv-note {
+  color: var(--tm-text-secondary, #4a4a4a);
+}
+/* "Do not keep this conversation" on the start page. */
+.conv-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.conv-check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.conv-check input:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+.conv-not-kept-choice__help {
+  color: var(--tm-text-secondary, #4a4a4a);
+  padding-left: 32px;
+}
+.priv-warning {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--tm-status-warning-fg, #8a5a00);
+  background: var(--tm-status-warning-bg, #fff7e6);
+  color: var(--tm-text-primary, #1f1f1f);
+}
+/* Found by journey N. A link inside a sentence is underlined: colour alone does not tell it from
+   the words around it. Boxes to tick are 24 px, in a label of 44 px. */
+.hist-help a,
+.hist-empty a,
+.priv-note a,
+.priv-section p a,
+.priv-section li a,
+.conv-not-kept-choice__help a {
+  text-decoration: underline;
+}
+.hist-check input,
+.priv-choice input,
+.conv-check input {
+  width: 24px;
+  height: 24px;
+}
+.hist-item__pick {
+  justify-content: center;
+  min-width: 44px;
+  padding: 0;
+}
+.hist-more .ant-btn {
+  min-height: 44px;
+}

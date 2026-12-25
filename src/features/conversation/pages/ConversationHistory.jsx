@@ -8,6 +8,8 @@ import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { deleteConversation, downloadTranscript, listConversations } from "../api";
 import { forgetEndedSituations } from "../presets";
+import { useFlag } from "../../../hooks/useFlag";
+import HistoryList from "./HistoryList";
 import "../conversation.css";
 
 function minutesBetween(a, b) {
@@ -20,7 +22,7 @@ function minutesBetween(a, b) {
  * text file or deleted (owner only). Private-mode conversations lose their words shortly after
  * they end; the row stays so the location's counts are right.
  */
-export default function ConversationHistory() {
+function KeptTranscripts() {
   const { t } = useTranslation();
   const meId = useSelector((state) => state.apiAuth?.user?.id);
   const [items, setItems] = useState(null);
@@ -131,4 +133,14 @@ export default function ConversationHistory() {
       </Card>
     </div>
   );
+}
+
+/**
+ * /conversation/history. With the flag history_privacy (Deaf-first WP13) it is the person's own
+ * list with search, dates, titles, notes, bookmarks and deleting several at once; without it,
+ * the list of kept transcripts as before.
+ */
+export default function ConversationHistory() {
+  const history = useFlag("history_privacy");
+  return history ? <HistoryList /> : <KeptTranscripts />;
 }

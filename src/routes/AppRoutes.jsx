@@ -73,6 +73,7 @@ const ContactUs = React.lazy(() => import("../pages/ContactUs"));
 const HubPage = React.lazy(() => import("../features/destinations/HubPage"));
 const AccessibilityPage = React.lazy(() => import("../features/preferences/AccessibilityPage"));
 const HomeSetupPage = React.lazy(() => import("../features/home/HomeSetupPage"));
+const PrivacyPage = React.lazy(() => import("../features/privacy/PrivacyPage"));
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
 // TalkMotion 2.0 Conversation Mode
 const ConversationStart = React.lazy(() =>
@@ -438,6 +439,18 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <AccessibilityPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      {/* Deaf-first WP13: what is kept and for how long, a copy of my data, asking to delete my
+          account. The API only, so an API session; without the flag the page is not there. */}
+      <Route path="/me/privacy" element={<FlagRoute flag="history_privacy" auth="api" fallback="404" />}>
+        <Route
+          path="/me/privacy"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <PrivacyPage />
             </React.Suspense>
           }
         />

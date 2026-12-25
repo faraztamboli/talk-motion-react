@@ -14,6 +14,7 @@ import {
   HomeOutlined,
   IdcardOutlined,
   LineChartOutlined,
+  LockOutlined,
   MailOutlined,
   MessageOutlined,
   PlayCircleOutlined,
@@ -70,6 +71,7 @@ const ICONS = {
   home: <HomeOutlined />,
   cart: <ShoppingCartOutlined />,
   pass: <IdcardOutlined />,
+  privacy: <LockOutlined />,
 };
 
 export function featureIcon(key) {
