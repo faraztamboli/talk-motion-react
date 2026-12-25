@@ -31,7 +31,10 @@ import useQuickPhrases, { repairPhrases } from "../../speakingForMe/useQuickPhra
 import QuickRequests from "./QuickRequests";
 import { isFromOtherPerson, useSpeakPrefs } from "../../speakingForMe/prefs";
 import { dispatchEnvelope, newId } from "../protocol";
-import { endConversation, fetchTranscript, listUtterances, shareConversation, transcriptToText } from "../api";
+import { endConversation, fetchTranscript, listUtterances, removeParticipant, shareConversation, transcriptToText } from "../api";
+import { clearGuestSession } from "../guestSession";
+import GroupBar from "./GroupBar";
+import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from "../group";
 import {
   conversationOpened,
   errorCleared,
@@ -144,6 +147,9 @@ export default function ConversationView({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const conv = useSelector((state) => state.conversationV2);
+  // Over for this device: the conversation ended, or the host removed this person (WP11). Either
+  // way the connection is not tried again and the microphone is closed.
+  const over = conv.ended || conv.removed;
   // Never on by itself (R-2, D-27): not even when the person chose to start with captions.
   const [listen, setListen] = useState(false);
   const [readyToListen, setReadyToListen] = useState(startWith === "captions");
@@ -187,11 +193,16 @@ export default function ConversationView({
   // Nothing written is left behind when the conversation ends.
   const clearDraft = draftStore.clear;
   useEffect(() => {
-    if (conv.ended) {
+    if (over) {
       clearDraft();
       setShowLarge(null);
     }
-  }, [conv.ended, clearDraft]);
+  }, [over, clearDraft]);
+  // WP11: removed by the host. A guest's pass for this conversation is no use any more: it is
+  // forgotten, so a reload leads to the join page and not to a refused connection.
+  useEffect(() => {
+    if (conv.removed && guest) clearGuestSession(conversationId);
+  }, [conv.removed, guest, conversationId]);
   // AUD-3: how this device listens (kept on the device), and "listen anyway" for this
   // conversation in signing-only mode. AUD-4: what the reader decided about unclear captions.
   const [listenMode, setListenModeState] = useState(readListenMode);
@@ -346,7 +357,7 @@ export default function ConversationView({
     conversationId,
     getToken,
     canRefresh: !guest,
-    enabled: !conv.ended,
+    enabled: !over,
     onMessage,
     onBinary: player.chunk,
     onStatus: (next) => dispatch(socketChanged(next)),
@@ -379,12 +390,12 @@ export default function ConversationView({
     signing: signAvailableNow && signOpen,
     selfSpeaking: selfMuted,
     blocked: refused,
-    ended: conv.ended,
+    ended: over,
   });
   // A pause for this device's own speech keeps the microphone open and holds back what it hears
   // (#72); a pause for signing, or off, closes it.
   const micOpen = audioIntent ? captureMic.state === "listening" || captureMic.reason === "self_speech" : listen;
-  const wantMic = micOpen && !conv.ended && serverAsr;
+  const wantMic = micOpen && !over && serverAsr;
   const streaming = wantMic && status === "open";
   // Read by the recogniser callbacks: a late result from a microphone that has been paused or
   // turned off since is dropped here too, not only by the recogniser hook (AUDIO-INV-06).
@@ -417,7 +428,7 @@ export default function ConversationView({
   });
 
   const asr = useBrowserASR({
-    enabled: micOpen && !conv.ended && !serverAsr && !isPrivate && !selfMuted,
+    enabled: micOpen && !over && !serverAsr && !isPrivate && !selfMuted,
     lang,
     onPartial: (text) => {
       if (!selfMutedRef.current && micLiveRef.current) {
@@ -604,6 +615,20 @@ export default function ConversationView({
     }
   };
 
+  // WP11: the host removes a person. The join code is withdrawn with them, so a code this page
+  // still shows is put away: the host makes a new one to let anyone else in.
+  const onRemovePerson = async (person) => {
+    try {
+      await removeParticipant(conversationId, person.participantId);
+      setShare(null);
+      notices.success(
+        `${person.displayName}: ${t("group.removedDone", "removed. The join code no longer works; make a new one to invite anyone else.")}`
+      );
+    } catch (err) {
+      notices.error(err.message);
+    }
+  };
+
   const onDownload = async () => {
     try {
       const res = await fetchTranscript(conversationId, { token: guest ? getToken() : undefined });
@@ -683,12 +708,25 @@ export default function ConversationView({
     alertTimerRef.current = setTimeout(() => setAlerting(false), 1200);
   }, [liveFromThem, visualAlerts, vibration]);
   useEffect(() => () => clearTimeout(alertTimerRef.current), []);
-  const talkingNames = others.filter((p) => conv.partials[p.participantId]).map((p) => p.displayName);
-  const typingNames = others.filter((p) => conv.typing[p.participantId]).map((p) => p.displayName);
   const settings = conv.info?.settings || {};
   const isLesson = settings.kind === "lesson";
   const isTeacher = isLesson && Boolean(conv.me?.isOwner);
   const isStudent = isLesson && !conv.me?.isOwner;
+  // WP11: a group conversation (the owner's flag, said by the server; never a lesson). Each
+  // person has a number, by when they joined.
+  const group = conv.group && !isLesson;
+  const seats = useMemo(() => (group ? seatNumbers(conv.participants) : {}), [group, conv.participants]);
+  // What joining a group means, shown once to a person who did not start it.
+  const [groupNotice, setGroupNotice] = useState(() => !noticeSeen(conversationId));
+  // In a group a name comes with the person's number, and speech heard by the phone of someone
+  // who reads captions is nobody's in particular.
+  const nameOf = (p, spoken) => {
+    if (!group) return p.displayName;
+    if (isUnidentifiedSpeech(p, spoken)) return t("group.someone", "Someone");
+    return `${seats[p.participantId] || ""} ${p.displayName}`.trim();
+  };
+  const talkingNames = others.filter((p) => conv.partials[p.participantId]).map((p) => nameOf(p, true));
+  const typingNames = others.filter((p) => conv.typing[p.participantId]).map((p) => nameOf(p, false));
   // Students read from a distance: larger captions unless they chose otherwise.
   const textSize = chosenSize || (isStudent ? "l" : "m");
   const showPlain = plainChoice ?? Boolean(settings.plain_language);
@@ -757,6 +795,30 @@ export default function ConversationView({
       modality: "quick_phrase",
       ...voiceField,
     });
+  }
+
+  if (conv.removed) {
+    // WP11: the host removed this person. Said plainly, once, with a way on. The words of the
+    // conversation are gone from this page (the store dropped them), and nothing reconnects.
+    return (
+      <div className={`conv-root conv-removed${guest ? " conv-guest" : ""}`}>
+        <Result
+          status="warning"
+          title={<h1 className="conv-removed__title">{t("group.removedTitle", "You were removed from this conversation")}</h1>}
+          subTitle={t(
+            "group.removedHelp",
+            "The person who started it removed you. You can no longer read or send anything in it, and its words are no longer on this page."
+          )}
+          extra={
+            guest ? (
+              <Link to="/join">{t("group.joinAnother", "Join another conversation")}</Link>
+            ) : (
+              <Link to="/conversation">{t("conversation.startAnother", "Start another conversation")}</Link>
+            )
+          }
+        />
+      </div>
+    );
   }
 
   if (conv.ended) {
@@ -1030,7 +1092,12 @@ export default function ConversationView({
       <h1 className="tm-visually-hidden">{t("conversation.pageTitle", "Conversation")}</h1>
       <div className="conv-header">
         {/* WP7: the connection is in words all the time, "Online" included, where "You (here)" stood (TM-INV-009). */}
-        <ParticipantsBar participants={conv.participants} meId={meId} connection={workspace && !conv.ended ? status : null} />
+        <ParticipantsBar
+          participants={conv.participants}
+          meId={meId}
+          connection={workspace && !conv.ended ? status : null}
+          group={group}
+        />
         <Space wrap>
           {!compactHeader && (
             <Button
@@ -1055,7 +1122,7 @@ export default function ConversationView({
           )}
           {conv.me?.isOwner && !isLesson && (
             <Button icon={<ShareAltOutlined />} onClick={onShare}>
-              {t("conversation.share", "Add a phone")}
+              {group ? t("group.invite", "Invite people") : t("conversation.share", "Add a phone")}
             </Button>
           )}
           </div>
@@ -1067,6 +1134,45 @@ export default function ConversationView({
         </Space>
       </div>
 
+      {/* WP11: the people of a group, raise hand, and who just joined. With one person here there
+          is nothing to list yet. */}
+      {group && Object.keys(conv.participants).length > 1 && (
+        <GroupBar
+          participants={conv.participants}
+          seats={seats}
+          meId={meId}
+          hostId={conv.hostId}
+          isOwner={Boolean(conv.me?.isOwner)}
+          connected={status === "open"}
+          talking={conv.partials}
+          typing={conv.typing}
+          onHand={(raised) => send("hand.state", { raised }, { queue: false })}
+          onLowerHand={(person) => send("hand.state", { raised: false, participant_id: person.participantId }, { queue: false })}
+          onRemove={onRemovePerson}
+        />
+      )}
+      {group && groupNotice && conv.me && !conv.me.isOwner && (
+        <Alert
+          type="info"
+          showIcon
+          className="conv-group-notice"
+          message={t("group.noticeTitle", "You joined a group conversation")}
+          description={t(
+            "group.noticeText",
+            "Everyone here sees your name, and what you say or type, as captions. It is kept with the conversation, and the people in it can save a copy. You can read what was said before you came. Your microphone is off until you turn it on."
+          )}
+          action={
+            <Button
+              onClick={() => {
+                markNoticeSeen(conversationId);
+                setGroupNotice(false);
+              }}
+            >
+              {t("group.noticeOk", "I understand")}
+            </Button>
+          }
+        />
+      )}
       <ConnectionBanner status={status} ended={conv.ended} />
       {isPrivate && (
         <div className="conv-private-line" role="note">
@@ -1127,6 +1233,7 @@ export default function ConversationView({
         // settings are known).
         tapWords={!guest && !(isPrivate || !conv.info)}
         workspace={workspace}
+        group={group ? { seats } : null}
         review={
           audioIntent
             ? {

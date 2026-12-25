@@ -4,6 +4,8 @@
 // the same time:
 //   A      a returning person starts a conversation with one press
 //   B      type words and show them large (flag show_text on): the page and inside a conversation
+//   C      a guest joins a group by the link in the QR code (flag group_conversation on): people
+//          with numbers, raise hand, a dropped connection, the host removes someone
 //   K      "make captions bigger" in the search opens the setting, and it is kept
 //   L      keyboard only, text at 200%, high contrast
 //   P      quick requests and the phrase board (flag phrase_board on): the page, a conversation, My phrases
@@ -30,6 +32,7 @@ const MOCK_PORT = Number(process.env.E2E_MOCK_PORT || 8798);
 const FILES = {
   A: "journey-a.mjs",
   B: "journey-b.mjs",
+  C: "journey-c.mjs",
   K: "journey-k.mjs",
   L: "journey-l.mjs",
   P: "journey-p.mjs",

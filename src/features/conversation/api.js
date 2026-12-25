@@ -35,6 +35,14 @@ export function shareConversation(conversationId) {
   return apiFetch(`/conversations/${conversationId}/join-code`, { method: "POST" });
 }
 
+/**
+ * The host removes a person (WP11). Their token stops working and the join code is withdrawn:
+ * the answer is the conversation, without a code.
+ */
+export function removeParticipant(conversationId, participantId) {
+  return apiFetch(`/conversations/${conversationId}/participants/${participantId}`, { method: "DELETE" });
+}
+
 export function endConversation(conversationId) {
   return apiFetch(`/conversations/${conversationId}/end`, { method: "POST" });
 }

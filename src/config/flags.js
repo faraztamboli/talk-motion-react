@@ -50,6 +50,10 @@ export const FLAG_NAMES = [
   // Deaf-first WP10: the Communication Pass (/pass), a card a person writes to show someone how
   // to communicate with them; and the code of a new conversation as a QR code to scan.
   "communication_pass",
+  // Deaf-first WP11: group conversations (people list with a number and a colour each, raise
+  // hand, the host can remove someone). In a conversation every device follows the flag of the
+  // person who started it (hello.ack `group`); this flag is the host's own, for the share dialog.
+  "group_conversation",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -77,6 +81,7 @@ export function envDefaults(env = import.meta.env) {
     show_text: envBool(env.VITE_FLAG_SHOW_TEXT, false),
     phrase_board: envBool(env.VITE_FLAG_PHRASE_BOARD, false),
     communication_pass: envBool(env.VITE_FLAG_COMMUNICATION_PASS, false),
+    group_conversation: envBool(env.VITE_FLAG_GROUP_CONVERSATION, false),
   };
 }
 

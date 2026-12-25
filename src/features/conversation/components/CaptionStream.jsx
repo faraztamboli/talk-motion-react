@@ -4,6 +4,8 @@ import { AudioOutlined, DownOutlined, EditOutlined, QuestionCircleOutlined } fro
 import { useTranslation } from "react-i18next";
 import SignWord from "./SignWord";
 import { normaliseWord } from "../dictionaryApi";
+import { isUnidentifiedSpeech } from "../group";
+import { PersonNumber } from "./GroupBar";
 import { isUncertain, uncertainReasons, uncertainWhy } from "../../audio/acceptance";
 import "../../audio/audio.css";
 
@@ -28,7 +30,15 @@ export function fromOtherPerson(device, spoken) {
   return device.role === "partner" && !spoken && device.isOwner && device.mode === "same_device";
 }
 
-function speakerName(participants, pid, meId, t, device, spoken) {
+function speakerName(participants, pid, meId, t, device, spoken, group = null) {
+  // In a group (WP11), speech heard by the phone of a person who reads captions was said by
+  // someone near that phone: nobody can be named for it, and it never gets the owner's name.
+  if (group && isUnidentifiedSpeech(pid === meId ? device : participants[pid], spoken)) {
+    const nobody = t("group.unidentified", "Speaker not identified");
+    if (pid === meId) return nobody;
+    const owner = participants[pid]?.displayName;
+    return owner ? `${nobody} (${t("group.heardNear", "heard near")} ${owner})` : nobody;
+  }
   if (pid === meId) {
     if (fromOtherPerson(device, spoken)) {
       return device.partnerLabel || t("conversation.otherPerson", "Other person");
@@ -247,6 +257,9 @@ export default function CaptionStream({
   // can be scrolled with the keyboard, and whenever the newest caption is not being followed a
   // button leads back to it.
   workspace = false,
+  // Deaf-first WP11 (a group conversation): { seats } gives each person's number, shown on their
+  // colour before the name; speech nobody can be named for says so. Without it, as before.
+  group = null,
 }) {
   const { t } = useTranslation();
   const endRef = useRef(null);
@@ -374,7 +387,10 @@ export default function CaptionStream({
             <div key={u.id} className={`conv-caption${mine ? " conv-mine" : ""}${unclear ? " conv-uncertain" : ""}`}>
               <div className="conv-speaker">
                 {spoken ? <AudioOutlined aria-hidden /> : <EditOutlined aria-hidden />}
-                <span>{speakerName(participants, u.participant_id, meId, t, device, spoken)}</span>
+                {group && !isUnidentifiedSpeech(u.participant_id === meId ? device : participants[u.participant_id], spoken) && (
+                  <PersonNumber number={group.seats[u.participant_id]} />
+                )}
+                <span>{speakerName(participants, u.participant_id, meId, t, device, spoken, group)}</span>
                 <span className="sr-only">
                   {spoken ? t("conversation.said", "said") : t("conversation.wrote", "wrote")}
                 </span>
@@ -403,7 +419,10 @@ export default function CaptionStream({
           <div key={pid} className="conv-caption">
             <div className="conv-speaker">
               <AudioOutlined aria-hidden />
-              <span>{speakerName(participants, pid, meId, t, device, true)}</span>
+              {group && !isUnidentifiedSpeech(pid === meId ? device : participants[pid], true) && (
+                <PersonNumber number={group.seats[pid]} />
+              )}
+              <span>{speakerName(participants, pid, meId, t, device, true, group)}</span>
               {/* On the speaker's line, so the words keep their height (W-4). Words, not only
                   the italic grey: these may still change (TM-COMM-005). */}
               {workspace && <span className="conv-provisional-tag">{t("conversation.notFinalYet", "Not final yet")}</span>}

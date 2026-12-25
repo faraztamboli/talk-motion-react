@@ -62,6 +62,16 @@ export const COLOR_TOKENS = {
   "speaker-other-bg": { light: "#fff3e0", dark: "#3a2a12", "high-contrast": "#000000" },
   "speaker-other-fg": { light: "#6b3300", dark: "#fde2b8", "high-contrast": "#00ffff" },
   "speaker-other-border": { light: "#c06a00", dark: "#d79a4a", "high-contrast": "#00ffff" },
+  // People in a group conversation (WP11): the square that carries a person's number. Six
+  // colours, used in turn; the number and the name are always there too, so two people who share
+  // a colour (the seventh and the first) are still told apart (TM-INV-009).
+  "speaker-1": { light: "#0b57d0", dark: "#aecbfa", "high-contrast": "#ffff00" },
+  "speaker-2": { light: "#9a4a00", dark: "#fdc98a", "high-contrast": "#00ffff" },
+  "speaker-3": { light: "#1e6b3a", dark: "#a8dab5", "high-contrast": "#7dff7d" },
+  "speaker-4": { light: "#6a3fb5", dark: "#d3bdf5", "high-contrast": "#ffffff" },
+  "speaker-5": { light: "#00696b", dark: "#8ed6d8", "high-contrast": "#ffb000" },
+  "speaker-6": { light: "#a3195b", dark: "#f5b0cf", "high-contrast": "#ff9bdc" },
+  "speaker-number-fg": { light: "#ffffff", dark: "#101418", "high-contrast": "#000000" },
   // Video stages and captions over video: the same in every theme
   "video-stage": { light: "#000000", dark: "#000000", "high-contrast": "#000000" },
   "video-caption-bg": { light: "#000000", dark: "#000000", "high-contrast": "#000000" },
@@ -71,6 +81,9 @@ export const COLOR_TOKENS = {
 
 /** Opacity of the caption box and control scrims over video (composited over the picture). */
 export const VIDEO_CAPTION_OPACITY = { light: 0.8, dark: 0.8, "high-contrast": 1 };
+
+/** The colours people in a group conversation get, in turn (WP11). */
+export const SPEAKER_COLOURS = ["speaker-1", "speaker-2", "speaker-3", "speaker-4", "speaker-5", "speaker-6"];
 
 /** Pairs the contrast test checks: [foreground, background, kind]. */
 export const CONTRAST_PAIRS = [
@@ -97,6 +110,13 @@ export const CONTRAST_PAIRS = [
   ["caption-text", "caption-bg", "caption"],
   ["speaker-self-fg", "speaker-self-bg", "text"],
   ["speaker-other-fg", "speaker-other-bg", "text"],
+  // A person's number on their colour, and the coloured square on everything it stands on.
+  ...SPEAKER_COLOURS.map((name) => ["speaker-number-fg", name, "text"]),
+  ...SPEAKER_COLOURS.flatMap((name) =>
+    ["surface-primary", "surface-secondary", "bg-app", "caption-bg", "speaker-self-bg", "speaker-other-bg", "selected-bg"].map(
+      (bg) => [name, bg, "non-text"]
+    )
+  ),
   ["video-caption-text", "video-caption-bg", "caption"],
   ["focus-ring", "surface-primary", "non-text"],
   ["focus-ring", "bg-app", "non-text"],

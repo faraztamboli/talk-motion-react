@@ -118,6 +118,12 @@ describe("what a card says", () => {
     expect(tidy("a\tb\u0000c", 60)).toBe("a b c");
     expect(Array.from(tidy("\u{1F44B}".repeat(70), 60))).toHaveLength(60);
     expect(tidy(7, 60)).toBe("");
+    // R51-A1: the Arabic letter mark and a byte-order mark are not text; a line that shows
+    // nothing is no line, and a joiner inside a word stays.
+    expect(tidy("Dana\u061cR", 60)).toBe("Dana R");
+    expect(tidy("\ufeffDana", 60)).toBe("Dana");
+    expect(tidy("\u200b\u200b \u2060\u00ad", 200)).toBe("");
+    expect(tidy("a\u200db", 60)).toBe("a\u200db");
   });
 
   it("has no health field and no sentence about why", () => {
@@ -459,11 +465,15 @@ describe("the page", () => {
     const first = page();
     expect(await screen.findByText("Your card could not be loaded.")).toBeTruthy();
     expect(screen.queryByRole("article")).toBeNull();
+    // R51-W4: the server answered no; the page does not blame the connection.
+    expect(screen.getByText(/The server answered, but did not give your card/)).toBeTruthy();
+    expect(screen.queryByText("Check your connection and try again.")).toBeNull();
     first.unmount();
 
     api.fail = { status: 0 };
     page({ apiAuth: { status: "authenticated", user: { id: "u-2", orgs: [] } } });
     expect(await screen.findByText("Your card could not be loaded.")).toBeTruthy();
+    expect(screen.getByText("Check your connection and try again.")).toBeTruthy();
     expect(screen.queryByRole("article")).toBeNull();
     expect(screen.queryByText(/Dana/)).toBeNull();
   });

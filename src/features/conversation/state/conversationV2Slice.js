@@ -15,7 +15,8 @@ const initialState = {
   asrServerSide: false,
   ttsProvider: null,
   llmAvailable: false,
-  participants: {}, // participantId -> { participantId, role, displayName, online }
+  // participantId -> { participantId, role, displayName, online, joinedAt, removed, handRaised }
+  participants: {},
   utterances: [], // final utterances, oldest first
   partials: {}, // participantId -> text still being recognised
   typing: {}, // participantId -> true
@@ -27,17 +28,34 @@ const initialState = {
   workspace: false,
   // WP9 (flag phrase_board, the conversation owner's): quick requests and the larger board.
   phraseBoard: false,
+  // WP11 (flag group_conversation, the conversation owner's): people list, raise hand, remove.
+  group: false,
+  hostId: null, // the participant who started the conversation (sent only for a group)
+  // The host removed this person: the page stops, shows why, and keeps none of the words.
+  removed: false,
   listeningStates: {}, // participantId -> { state, reason } other devices reported
   soundEvent: null, // { participantId, reasons, seq } the last sound that was not words
 };
 
 function upsertParticipant(state, p) {
+  const known = state.participants[p.participant_id];
   state.participants[p.participant_id] = {
     participantId: p.participant_id,
     role: p.role,
     displayName: p.display_name,
-    online: p.online ?? state.participants[p.participant_id]?.online ?? false,
+    online: p.online ?? known?.online ?? false,
+    // WP11. When they joined gives each person their number, the same on every device.
+    joinedAt: p.joined_at ?? known?.joinedAt ?? null,
+    removed: p.removed ?? known?.removed ?? false,
+    handRaised: p.hand_raised ?? known?.handRaised ?? false,
   };
+}
+
+/** A person is no longer here (left, or removed): nothing of theirs stays "in progress". */
+function clearLive(state, pid) {
+  delete state.partials[pid];
+  delete state.typing[pid];
+  if (state.participants[pid]) state.participants[pid].handRaised = false;
 }
 
 function addUtterances(state, list) {
@@ -78,6 +96,8 @@ export const conversationV2Slice = createSlice({
       state.audioIntent = Boolean(p.audio_intent);
       state.workspace = Boolean(p.workspace);
       state.phraseBoard = Boolean(p.phrase_board);
+      state.group = Boolean(p.group);
+      state.hostId = p.host_participant_id || null;
       state.participants = {};
       (p.participants || []).forEach((participant) => upsertParticipant(state, participant));
     },
@@ -86,8 +106,22 @@ export const conversationV2Slice = createSlice({
     },
     participantLeft: (state, action) => {
       upsertParticipant(state, { ...action.payload, online: false });
-      delete state.partials[action.payload.participant_id];
-      delete state.typing[action.payload.participant_id];
+      clearLive(state, action.payload.participant_id);
+    },
+    // WP11: the host removed someone. They stay in the list (their earlier lines keep a name).
+    participantRemoved: (state, action) => {
+      const pid = action.payload.participant_id;
+      const known = state.participants[pid];
+      if (known) {
+        known.removed = true;
+        known.online = false;
+      }
+      clearLive(state, pid);
+    },
+    // WP11: someone raised or lowered a hand ("I would like a turn").
+    handChanged: (state, action) => {
+      const { participant_id: pid, raised } = action.payload;
+      if (state.participants[pid]) state.participants[pid].handRaised = Boolean(raised);
     },
     utterancePartial: (state, action) => {
       const { participant_id: pid, text } = action.payload;
@@ -155,6 +189,16 @@ export const conversationV2Slice = createSlice({
       state.typing = {};
     },
     serverError: (state, action) => {
+      if (action.payload?.code === "removed") {
+        // WP11: the host removed this person. Nothing of the conversation stays on this page.
+        state.removed = true;
+        state.utterances = [];
+        state.partials = {};
+        state.typing = {};
+        state.suggestions = null;
+        state.error = null;
+        return;
+      }
       state.error = action.payload;
     },
     errorCleared: (state) => {
@@ -169,6 +213,8 @@ export const {
   helloAck,
   participantJoined,
   participantLeft,
+  participantRemoved,
+  handChanged,
   utterancePartial,
   utteranceFinal,
   utteranceRejected,

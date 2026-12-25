@@ -93,7 +93,7 @@ export default function PassPage() {
     setBusy("picture");
     const done = await downloadCardImage(sections);
     setBusy(null);
-    if (done) say("ok", t("pass.downloaded", "The picture was saved to this device as communication-pass.png."));
+    if (done) say("ok", t("pass.downloaded", "The picture communication-pass.png was made and given to your browser. Some phones save it, others open it: look in your downloads or photos."));
     else say("problem", t("pass.notDownloaded", "The picture could not be made on this device. You can still show or copy your card."));
   };
 
@@ -193,7 +193,11 @@ export default function PassPage() {
           type="warning"
           showIcon
           message={t("pass.notLoaded", "Your card could not be loaded.")}
-          description={t("pass.notLoadedMore", "Check your connection and try again.")}
+          description={
+            pass.refused
+              ? t("pass.notLoadedRefused", "The server answered, but did not give your card. This is not your connection. Try again later.")
+              : t("pass.notLoadedMore", "Check your connection and try again.")
+          }
           action={<Button onClick={() => pass.reload()}>{t("pass.retry", "Try again")}</Button>}
         />
       </div>

@@ -253,7 +253,7 @@ async function writeAndUse(browser, [width, height]) {
     record(where, "Save as a picture gives a PNG file named communication-pass.png, 1080 px wide", Boolean(size) && size.width === 1080 && saved.suggested === "communication-pass.png", JSON.stringify({ size, name: saved.suggested }));
     const ink = await inkOf(page, saved.to);
     record(where, "the picture is dark words on white, inside its frame", ink.corner.every((c) => c >= 250) && ink.share > 0.01 && ink.share < 0.3 && ink.rightmost <= ink.width - 80 && ink.lowest <= ink.height - 60, JSON.stringify(ink));
-    record(where, "and the page says where it went", /saved to this device/.test(await status(page).innerText()), await status(page).innerText());
+    record(where, "and the page says what happened, without saying it was saved (the page cannot know: R51-W2)", /was made and given to your browser/.test(await status(page).innerText()) && !/was saved/.test(await status(page).innerText()), await status(page).innerText());
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("tm_pass_cache") || "null"));
     record(where, "the card is kept on this device for when the connection is gone", kept?.v === 1 && kept.card?.name === "Dana");
 

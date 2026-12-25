@@ -16,7 +16,11 @@ const QR_PAPER = "#ffffff";
  */
 export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
   const { t } = useTranslation();
-  const qr = useFlag("communication_pass");
+  // Deaf-first WP11: only the person who started a conversation opens this dialog, so their own
+  // flag says whether it is a group: the code as a QR code too, and what inviting people means.
+  const group = useFlag("group_conversation");
+  const pass = useFlag("communication_pass");
+  const qr = pass || group;
   if (!code) return null;
   const link = `${window.location.origin}/c/${code}`;
   const until = expiresAt ? new Date(expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
@@ -34,7 +38,7 @@ export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
     <Modal
       open={open}
       onCancel={onClose}
-      title={t("conversation.shareTitle", "Join on another phone")}
+      title={group ? t("group.shareTitle", "Invite people") : t("conversation.shareTitle", "Join on another phone")}
       footer={[
         <Button key="copy" icon={<CopyOutlined />} onClick={copy}>
           {t("conversation.copyLink", "Copy link")}
@@ -68,6 +72,14 @@ export default function ShareCodeModal({ open, onClose, code, expiresAt }) {
       {until && (
         <Typography.Paragraph type="secondary" style={{ textAlign: "center" }}>
           {t("conversation.codeExpires", "The code works until {{time}}.", { time: until })}
+        </Typography.Paragraph>
+      )}
+      {group && (
+        <Typography.Paragraph className="conv-share-group">
+          {t(
+            "group.shareNote",
+            "Several people can join with this code, each on their own phone, without an account. Everyone who joins sees what is said from then on, and can read what was said before they came. You can remove a person under People."
+          )}
         </Typography.Paragraph>
       )}
     </Modal>
