@@ -75,6 +75,7 @@ export default function SignDraftTray({
   onKeepDraft = null,
   disabled = false,
   signedIn = true,
+  noAutoSpeak = null,
 }) {
   const { t } = useTranslation();
   const spellFlag = useFlag("fingerspelling");
@@ -93,9 +94,13 @@ export default function SignDraftTray({
   const prefsOn = useFlag("preferences");
   const [userPrefs] = usePreferences();
   const [legacyAutoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
-  const autoSpeak = prefsOn ? autoSpeakOn(userPrefs) : legacyAutoSpeak;
+  // WP12: `noAutoSpeak` is the name of a situation in which nothing is spoken by itself (health
+  // care). The person's own setting is neither used nor changed there; the switch says so.
+  const blocked = Boolean(noAutoSpeak);
+  const autoSpeak = !blocked && (prefsOn ? autoSpeakOn(userPrefs) : legacyAutoSpeak);
   const [countdown, setCountdown] = useState(null); // seconds left before a clear draft is spoken
   const setAutoSpeak = (on) => {
+    if (blocked) return;
     if (!on) setCountdown(null);
     if (prefsOn) {
       setPreference("communication.auto_speak_signs", on);
@@ -219,9 +224,18 @@ export default function SignDraftTray({
         <Button type="text" icon={<CloseOutlined />} onClick={onClose} aria-label={t("signInput.close", "Close signing")} />
       </div>
       <label className="tm-si-autospeak">
-        <Switch size="small" checked={autoSpeak} onChange={setAutoSpeak} />
+        <Switch size="small" checked={autoSpeak} onChange={setAutoSpeak} disabled={blocked} />
         <span>{t("signInput.autoSpeak", "Speak automatically when my signs are clear")}</span>
       </label>
+      {blocked && (
+        <p className="tm-si-autospeak-off" role="note">
+          <strong>{noAutoSpeak}</strong>:{" "}
+          {t(
+            "signInput.autoSpeakOffHere",
+            "nothing is spoken by itself in this conversation. Tap Speak each time. Your own setting stays as it is for other conversations."
+          )}
+        </p>
+      )}
       {autoSpeak && (
         <Typography.Text type="secondary" className="tm-si-autospeak-note">
           {t(

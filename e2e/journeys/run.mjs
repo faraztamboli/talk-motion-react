@@ -10,6 +10,8 @@
 //   L      keyboard only, text at 200%, high contrast
 //   P      quick requests and the phrase board (flag phrase_board on): the page, a conversation, My phrases
 //   Q      the Communication Pass (flag communication_pass on): write it, show it large, copy, picture, QR
+//   S      presets for situations (flag situation_presets on): the choice on the start page, a
+//          health-care conversation (nothing spoken by itself), a restaurant one, the flag off
 //   W      the conversation workspace (flag workspace on): modes, the kept reply, caption room
 //   sweep  the main pages from 320 to 1440 px
 //
@@ -37,6 +39,7 @@ const FILES = {
   L: "journey-l.mjs",
   P: "journey-p.mjs",
   Q: "journey-q.mjs",
+  S: "journey-s.mjs",
   W: "journey-w.mjs",
   sweep: "sweep.mjs",
 };

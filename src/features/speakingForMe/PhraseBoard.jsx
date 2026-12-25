@@ -22,6 +22,8 @@ const FAVOURITES = "\u0000favourites"; // not a name a set can have
  * @param {React.ReactNode} props.icon  the icon on each tile
  * @param {string|null} props.notice  a line above the board (e.g. that this is the copy kept on
  *                                    the device)
+ * @param {string|null} props.openWith  the set to show until the person chooses one (WP12: the
+ *                                    set of the conversation's situation); the first otherwise
  */
 export default function PhraseBoard({
   phrases = [],
@@ -34,6 +36,7 @@ export default function PhraseBoard({
   action,
   icon,
   notice = null,
+  openWith = null,
 }) {
   const { t } = useTranslation();
   const searchId = useId();
@@ -53,7 +56,7 @@ export default function PhraseBoard({
   );
 
   if (!large) {
-    const current = groups.find((g) => g.key === chosen) || groups[0];
+    const current = groups.find((g) => g.key === chosen) || groups.find((g) => g.key === openWith) || groups[0];
     return (
       <div className="sfm-board" role="region" aria-label={t("speaking.phrases", "Phrases")}>
         {groups.length > 1 && (
@@ -93,7 +96,7 @@ export default function PhraseBoard({
     ...(favourites.length > 0 ? [{ key: FAVOURITES, label: t("speaking.favourites", "Favourites"), items: favourites }] : []),
     ...groups.map((g) => ({ ...g, label: t(`speaking.set.${g.key}`, g.label) })),
   ];
-  const current = tabs.find((tab) => tab.key === chosen) || tabs[0];
+  const current = tabs.find((tab) => tab.key === chosen) || tabs.find((tab) => tab.key === openWith) || tabs[0];
   const searching = Boolean(query.trim());
   const shown = searching ? searchPhrases(phrases, query) : current?.items || [];
   const found =

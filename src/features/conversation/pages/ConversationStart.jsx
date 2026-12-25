@@ -9,6 +9,7 @@ import { PERSONAL, chosenLocationValue, isPrivate, readLastSetup, startConversat
 import { roleWording } from "../roleWording";
 import "../conversation.css";
 import RelatedActions from "../../destinations/RelatedActions";
+import SituationPicker from "../components/SituationPicker";
 
 /** /conversation: start a conversation on this phone, or one a second phone can join. */
 export default function ConversationStart() {
@@ -18,6 +19,11 @@ export default function ConversationStart() {
   const destinations = useFlag("destinations");
   // Deaf-first WP7: functional wording, and the page opens on this device's last choices.
   const workspace = useFlag("workspace");
+  // Deaf-first WP12: what the conversation is for (optional). Never taken from last time: a
+  // conversation has a situation only when the person chose it for this one.
+  const presets = useFlag("situation_presets");
+  const quickRequests = useFlag("phrase_board");
+  const [situation, setSituation] = useState(null);
   const locations = useMemo(() => venueLocations(orgs), [orgs]);
   const [role, setRole] = useState("primary");
   const [mode, setMode] = useState("same_device");
@@ -59,7 +65,7 @@ export default function ConversationStart() {
       // this page the next time (`workspace`). With both off nothing is written (R-7).
       const next = await startConversation(
         { role, mode, plainLanguage, partnerLabel, location: locationValue },
-        { locations, remember: Boolean(destinations || workspace) }
+        { locations, remember: Boolean(destinations || workspace), situation: presets ? situation : null }
       );
       navigate(next.path, { state: next.state });
     } catch (err) {
@@ -133,6 +139,8 @@ export default function ConversationStart() {
               </Typography.Text>
             </div>
           )}
+
+          {presets && <SituationPicker value={situation} onChange={setSituation} requests={quickRequests} />}
 
           {locations.length > 0 && (
             <div>

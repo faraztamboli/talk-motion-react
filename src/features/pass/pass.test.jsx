@@ -346,7 +346,9 @@ describe("the page", () => {
     expect(screen.getByRole("textbox", { name: "Your name, if you want it on the card" }).value).toBe("Dana");
     expect(localStorage.getItem(PASS_CACHE_KEY)).toBeNull();
     api.fail = null;
-    fireEvent.click(screen.getByRole("button", { name: "Save my card" }));
+    // The button's name has "loading" in it until its busy mark is gone, which can be a moment
+    // after the message: wait for the button, do not look for it at once.
+    fireEvent.click(await screen.findByRole("button", { name: "Save my card" }));
     await waitFor(() => expect(card()).toBeTruthy());
   });
 
