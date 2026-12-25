@@ -446,6 +446,27 @@ describe("phrases and quick requests in the situation's order", () => {
     expect(screen.queryByText(/does not replace one/i)).toBeNull();
     expect(document.body.textContent).not.toMatch(/Health care/);
   });
+
+  it("with the flag off a kept situation is not applied: the usual order, the reminder as it was left, no sentences of the place (R61-T1)", async () => {
+    // Without the flag one thing of a kept situation holds: in health care nothing is spoken by
+    // itself (R57-W1, tested above). Nothing else a situation changes may come with it.
+    const labels = () =>
+      within(screen.getByRole("group", { name: "Quick requests" }))
+        .getAllByRole("button")
+        .map((b) => b.querySelector(".conv-requests__label")?.textContent);
+    localStorage.setItem(INTERPRETER_NOTICE_KEY, "1"); // the reminder was closed before on this device
+    await open({ flags: { phrase_board: true }, situation: "healthcare" });
+    expect(labels()).toEqual(REQUEST_LABELS);
+    expect(screen.queryByText(/does not replace one/i)).toBeNull();
+    expect(screen.getByText(/interpreter is best/i)).toBeTruthy();
+    cleanup();
+    await open({ flags: { workspace: true, phrase_board: true }, situation: "restaurant", startWith: "phrases" });
+    const sets = within(screen.getByRole("group", { name: "Phrase sets" })).getAllByRole("button").map((b) => b.textContent.trim());
+    expect(sets).toContain("My phrases");
+    expect(sets).not.toContain("Restaurant");
+    expect(screen.queryByRole("button", { name: "Say: A table, please." })).toBeNull();
+    expect(screen.getByRole("button", { name: "Say: My name is Dana." })).toBeTruthy();
+  });
 });
 
 describe("the reminder about interpreters", () => {

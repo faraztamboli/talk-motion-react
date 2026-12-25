@@ -362,6 +362,19 @@ describe("/conversation/history", () => {
     expect(screen.queryByRole("link", { name: /How long they are kept/ })).toBeNull();
   });
 
+  it("without the flag it also drops the kept situation of a conversation it shows as ended (R61-T2)", async () => {
+    rememberSituation("c1", "healthcare");
+    rememberSituation("c3", "restaurant");
+    const kept = (id, status) => ({ id, status, started_at: "2026-12-20T10:00:00Z", ended_at: status === "ended" ? "2026-12-20T10:12:00Z" : null, owner_id: ME, settings: {}, participants: [] });
+    api.listConversations.mockResolvedValue([kept("c1", "ended"), kept("c3", "open")]);
+    render({ conversation_v2: true });
+    // both are shown (each row of the old list has a "Save as text" button)
+    await waitFor(() => expect(document.querySelectorAll(".ant-list-item")).toHaveLength(2));
+    expect(api.listHistory).not.toHaveBeenCalled();
+    expect(situationOf("c1")).toBeNull();
+    expect(situationOf("c3")).toBe("restaurant");
+  });
+
   it("with the flag is the new list", async () => {
     api.listHistory.mockResolvedValue(page([]));
     render({ conversation_v2: true, history_privacy: true });
