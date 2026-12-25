@@ -63,6 +63,11 @@ export const FLAG_NAMES = [
   // conversation" when starting one; the privacy page (/me/privacy: how long conversations are
   // kept, a copy of my data, asking for the account to be deleted).
   "history_privacy",
+  // Deaf-first WP14: "Understand a document" (/explain). Several pages or a PDF, a notice that
+  // names who the document is sent to before anything is sent, the original beside the
+  // explanation, and "Check the original" on every date, time, amount of money and long number
+  // in the explanation that is not in the document's text.
+  "document_check",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -93,6 +98,7 @@ export function envDefaults(env = import.meta.env) {
     group_conversation: envBool(env.VITE_FLAG_GROUP_CONVERSATION, false),
     situation_presets: envBool(env.VITE_FLAG_SITUATION_PRESETS, false),
     history_privacy: envBool(env.VITE_FLAG_HISTORY_PRIVACY, false),
+    document_check: envBool(env.VITE_FLAG_DOCUMENT_CHECK, false),
   };
 }
 

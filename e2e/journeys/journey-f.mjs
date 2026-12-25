@@ -1,0 +1,476 @@
+/* eslint-env node */
+// Journey F: understand a document (Deaf-first WP14, flag document_check on).
+//   notice   before anything is chosen the page says who the document is sent to, by the name
+//            the server gives; when the server cannot be asked, nothing can be chosen or sent;
+//   pages    a real PDF of two pages is opened by the real pdf.js in this browser and becomes two
+//            pictures on the device, with a photo as a third; choosing them sends nothing;
+//   send     each page is sent to be read, in order, as a JPEG that fits the limit, then one text
+//            with both pages is sent to be explained; one photo alone is sent as a photo;
+//   result   the explanation with the original: side by side on a wide screen, one at a time on
+//            a narrow one; what the server names as not in the document is marked "Check the
+//            original" in words beside the part it is in; an answer to a question is marked the
+//            same way; the saved text carries the marks;
+//   limits   more pages than the server takes, a file that is not a PDF, a file that is neither;
+//   off      with the flag off the page is the one from before.
+// The server here is a stand-in (lib.mjs): it decides nothing about what is in a document. It
+// answers with marks that this journey gave it, so that the page's handling of them is seen.
+// Whether a detail is in a document is the API's check (server/api/tests/test_document_check.py).
+// Not covered: the real API and a real language service, whether a real letter is read rightly,
+// a real phone and its camera, a screen reader, and whether the sentences are the ones people
+// want (Deaf and hard of hearing reviewers).
+// Usage: node journey-f.mjs <webUrl> <outDir>
+import fs from "node:fs";
+import path from "node:path";
+import { FLAGS, axe, axeText, goto, launch, makePdf, makeRecorder, makeServer, openPerson, recordText, returningPerson, sideways, tabTo } from "./lib.mjs";
+
+const [WEB, OUT] = process.argv.slice(2);
+const recorder = makeRecorder("F", OUT);
+const { record, note, finish } = recorder;
+
+const ON = { ...FLAGS, document_check: true };
+const THEME_PREFS = { light: {}, dark: { theme: "dark" }, "high-contrast": { contrast: "high" } };
+const Q = (s) => `\u201c${s}\u201d`;
+
+const INFO = { available: true, provider: "OpenAI", outside: true, max_pages: 6, max_page_bytes: 921600, max_chars: 20000, checks: ["date", "time", "amount", "number"] };
+const PAGE_1 = ["City Water", "Account 12345678", "Your balance of $42.10", "is due December 5, 2026."];
+const PAGE_2 = ["Pay before 5 pm.", "Questions: (555) 123-4567"];
+const READ = [
+  "City Water\nAccount 12345678\nYour balance of $42.10 is due December 5, 2026.",
+  "Pay before 5 pm.\nQuestions: (555) 123-4567",
+];
+const JOINED = `[Page 1]\n${READ[0]}\n\n[Page 2]\n${READ[1]}`;
+const EXPLAINED = {
+  title: "Bill from City Water",
+  summary: "You owe $42.10 for water. Pay it by December 9, 2026.",
+  actions: [
+    { what: "Pay $42.10", when: "by December 5, 2026, before 6 pm" },
+    { what: "Call (555) 123-4567 if you have questions", when: null },
+  ],
+  key_facts: ["Account 12345678", "Amount due: $42.10"],
+  hard_words: [{ word: "balance", meaning: "the money you still owe" }],
+  important: true,
+  unreadable: null,
+  model: "stand-in",
+};
+// What the stand-in names as not in the document: a date in the summary, a time in the first
+// thing to do. A photo alone is answered with nothing named.
+const NAMED = [
+  { part: "summary", index: null, kind: "date", value: "December 9, 2026" },
+  { part: "action", index: 0, kind: "time", value: "6 pm" },
+];
+/** Something the stand-in waits for before it answers, so the page is seen while it waits. */
+const hold = () => {
+  let open;
+  const promise = new Promise((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+};
+// `firstRead`: the first page is not answered until it opens. `text`: the same for pasted text.
+const documents = ({ firstRead = null, text = null } = {}) => ({
+  info: INFO,
+  read: async (n) => {
+    if (n === 1 && firstRead) await firstRead.promise;
+    return READ[n - 1] ? { text: READ[n - 1], unreadable: n === 2 ? "The bottom line is cut off." : null, model: "stand-in" } : { text: `Page ${n}.`, unreadable: null, model: "stand-in" };
+  },
+  explain: async (sent) => {
+    if (!sent.image && text) await text.promise;
+    return { ...EXPLAINED, text: sent.text ?? READ[0], checked: true, unsupported: sent.image ? [] : NAMED };
+  },
+  ask: () => ({ answer: "Pay by December 9.", model: "stand-in", checked: true, unsupported: [{ kind: "date", value: "December 9" }] }),
+});
+
+// Words inside the summary can be tapped and are narrower than 24 px; WCAG 2.5.8 excepts a
+// target inside a sentence and axe-core applies that to links only (as in journeys S, W, C, N).
+// A control partly under the bar at the top at the moment of the scan is noted, not counted.
+const sift = (violations, where, what) => violations
+  .map((v) => {
+    if (v.id !== "target-size") return v;
+    const under = v.nodes.filter((n) => /partially obscured/.test(n.why));
+    if (under.length) note(where, `${what}: a control partly under the top bar was not counted`, under.map((n) => n.target).join(", "));
+    return { ...v, nodes: v.nodes.filter((n) => !/\.conv-word/.test(n.target) && !/partially obscured/.test(n.why)) };
+  })
+  .filter((v) => v.id !== "target-size" || v.nodes.length > 0);
+const scan = async (page, where, what) => {
+  const found = sift(await axe(page), where, what);
+  record(where, `${what}: no axe-core WCAG A/AA violation`, found.length === 0, axeText(found));
+};
+const squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
+// A browser's form sends each line break as two characters (CR LF): that is what a server gets.
+const lines = (s) => String(s ?? "").replace(/\r\n/g, "\n");
+// What is going on is said in the part of the page that was used: "pages" or "text".
+const status = async (page, part = "pages") => squash(await page.locator(`.ud-status[data-part=${part}]`).innerText());
+const statusIs = async (page, text, part = "pages") => {
+  await page.waitForFunction(([want, where]) => (document.querySelector(`.ud-status[data-part=${where}]`)?.textContent || "").replace(/\s+/g, " ").trim() === want, [text, part], { timeout: 30000 }).catch(() => {});
+  return status(page, part);
+};
+/** Where the line of a part is, against the button of that part: how far above it, and whether it is inside the screen's width. */
+const besideButton = async (page, part, button) => {
+  await page.getByRole("button", { name: button }).scrollIntoViewIfNeeded();
+  return page.evaluate(([where, name]) => {
+    const line = document.querySelector(`.ud-status[data-part=${where}]`);
+    const b = [...document.querySelectorAll(".ud-root button")].find((el) => el.innerText.trim() === name);
+    if (!line || !b) return null;
+    const l = line.getBoundingClientRect();
+    const r = b.getBoundingClientRect();
+    return { same: line.closest("section") === b.closest("section"), above: Math.round(r.top - l.bottom), height: Math.round(l.height), left: Math.round(l.left), right: Math.round(l.right), wide: innerWidth };
+  }, [part, button]);
+};
+/** Is the line of a part inside the screen, and is it what is seen there (nothing lies over it)? */
+const onScreen = async (page, part) => {
+  // The browser brings a button that takes focus onto the screen, and that movement can be a
+  // smooth one: the line is looked at once the page has stopped moving (the same place twice, a
+  // quarter of a second apart).
+  await page.waitForFunction(() => {
+    const now = document.scrollingElement.scrollTop;
+    const still = window.udLastTop === now;
+    window.udLastTop = now;
+    return still;
+  }, null, { polling: 250, timeout: 8000 }).catch(() => {});
+  return page.evaluate((where) => {
+  const line = document.querySelector(`.ud-status[data-part=${where}]`);
+  const r = line.getBoundingClientRect();
+  const seen = [[r.left + 4, r.top + 3], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 4, r.bottom - 3]].map(([x, y]) => document.elementFromPoint(x, y));
+  const s = document.scrollingElement;
+  const bar = document.querySelector(".tm-tabbar")?.getBoundingClientRect();
+  return { scroll: [Math.round(s.scrollTop), s.scrollHeight, s.clientHeight], bar: bar ? Math.round(bar.top) : null, rootBottom: Math.round(document.querySelector(".ud-root").getBoundingClientRect().bottom), top: Math.round(r.top), bottom: Math.round(r.bottom), high: innerHeight, inside: r.top >= 0 && r.bottom <= innerHeight && r.height > 0, uncovered: seen.every((el) => el && (el === line || line.contains(el) || el.contains(line) && el.closest(".ud-section"))), over: seen.map((el) => el?.className || el?.tagName).join(" | ") };
+  }, part);
+};
+const nearButton = (at) => Boolean(at) && at.same && at.above >= 0 && at.above <= 120 && at.height > 0 && at.left >= 0 && at.right <= at.wide + 1;
+const kinds = (server) => server.documentCalls.map((c) => c[0]).join(" ");
+/** Everything a finger presses on the page that is smaller than 44 px or outside the screen. */
+const targets = (page) => page.locator(".ud-root button:not(.conv-word), .ud-root a, .ud-root textarea, .ud-root input:not([type=file])").evaluateAll((els) => els
+  .filter((el) => el.checkVisibility())
+  .map((el) => {
+    const r = el.getBoundingClientRect();
+    return { name: (el.innerText || el.getAttribute("aria-label") || el.tagName).trim().slice(0, 30), h: Math.round(r.height), w: Math.round(r.width), on: r.left >= -1 && r.right <= innerWidth + 1 };
+  })
+  .filter((b) => b.h < 44 || b.w < 44 || !b.on));
+/** A photo of a page, made in the browser: black words on white, as a PNG. */
+const photoBytes = async (page) => Buffer.from(await page.evaluate(() => {
+  const c = document.createElement("canvas");
+  c.width = 900;
+  c.height = 1200;
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = "#000";
+  x.font = "48px sans-serif";
+  x.fillText("Pay $42.10 by December 5", 60, 200);
+  return c.toDataURL("image/png").split(",")[1];
+}), "base64");
+/** For each picture: its size, and how many of its points are dark (words were drawn on it). */
+const ink = (page, selector) => page.locator(selector).evaluateAll((imgs) => Promise.all(imgs.map(async (img) => {
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext("2d");
+  x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let dark = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) dark += 1;
+  return { w: c.width, h: c.height, dark };
+})));
+const shown = (page, selector) => page.locator(selector).first().evaluate((el) => el.checkVisibility()).catch(() => false);
+const PDF = () => ({ name: "letter.pdf", mimeType: "application/pdf", buffer: makePdf([PAGE_1, PAGE_2]) });
+
+async function letter(browser, { width, height, theme }) {
+  const where = `${width} ${theme}`;
+  const wide = width >= 992;
+  const firstRead = hold();
+  const server = makeServer({ flags: ON, preferences: returningPerson(THEME_PREFS[theme]), documents: documents({ firstRead }) });
+  const { context, page } = await openPerson(browser, { width, height, theme, server });
+  try {
+    // ---- the notice
+    await goto(page, WEB, "/explain", ".ud-notice");
+    const inTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+    record(where, `the page is in the ${theme} theme`, inTheme === theme, String(inTheme));
+    record(where, "one level 1 heading: Understand a document", (await page.locator("h1").count()) === 1 && /Understand a document/.test(await page.locator("h1").innerText()));
+    const notice = squash(await page.locator(".ud-notice").innerText());
+    record(where, "before anything is chosen the page says who the document is sent to, by name, and that nothing leaves the device until then",
+      notice.includes(`When you press ${Q("Explain")}, the pages or the text you chose are sent to OpenAI, an outside company`) && notice.includes("Until you press it, nothing you choose here leaves this device.") && notice.includes("TalkMotion does not keep the pages, the text or the explanation."), notice.slice(0, 300));
+    const noticeBox = await page.locator(".ud-notice").boundingBox();
+    const noticeFont = await page.locator(".ud-notice li").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    record(where, "the notice is above the buttons, whole on the page, at 14 px or larger", noticeBox.y < (await page.getByRole("button", { name: "Explain this page" }).boundingBox()).y && noticeBox.x >= 0 && noticeBox.x + noticeBox.width <= width + 1 && noticeFont >= 14, `${JSON.stringify(noticeBox)} ${noticeFont}px`);
+    record(where, "the server was asked who, and nothing else", kinds(server) === "INFO", kinds(server));
+    record(where, "with nothing chosen neither Explain button can be pressed", (await page.getByRole("button", { name: "Explain this page" }).isDisabled()) && (await page.getByRole("button", { name: "Explain this text" }).isDisabled()));
+    record(where, "everything a finger presses is at least 44 px and inside the screen", (await targets(page)).length === 0, JSON.stringify(await targets(page)).slice(0, 400));
+    record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "the page before anything is chosen: no text is cut off", page);
+    await scan(page, where, "Before anything is chosen");
+    await page.screenshot({ path: path.join(OUT, `F-notice-${width}-${theme}.png`), fullPage: true });
+
+    // ---- a PDF of two pages and a photo
+    await page.setInputFiles("[data-testid=ud-files]", [PDF(), { name: "photo.png", mimeType: "image/png", buffer: await photoBytes(page) }]);
+    const said = await statusIs(page, "3 pages added. 3 pages ready; nothing has been sent.");
+    record(where, "a PDF of two pages and a photo become three pages, and the page says nothing has been sent", (await page.locator(".ud-pages li").count()) === 3 && said === "3 pages added. 3 pages ready; nothing has been sent.", said);
+    record(where, "choosing them sent nothing to the server", kinds(server) === "INFO", kinds(server));
+    const saidAt = await besideButton(page, "pages", "Explain these 3 pages");
+    record(where, "that line is in the part with the pages, just above its buttons, and the line of the other part is empty", nearButton(saidAt) && (await status(page, "text")) === "", JSON.stringify(saidAt));
+    const small = await ink(page, ".ud-pages img");
+    record(where, "pdf.js drew the PDF's pages on this device: 1600 px on the long side, with words on each", small.length === 3 && small.slice(0, 2).every((p) => Math.max(p.w, p.h) === 1600 && p.dark > 2000) && small[2].dark > 500, JSON.stringify(small));
+    record(where, "the first page has more words on it than the second, as in the PDF", small[0].dark > small[1].dark, JSON.stringify(small.map((p) => p.dark)));
+    record(where, "with pages chosen: everything a finger presses is at least 44 px and inside the screen", (await targets(page)).length === 0, JSON.stringify(await targets(page)).slice(0, 400));
+    record(where, "with pages chosen: nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "with pages chosen: no text is cut off", page);
+    await scan(page, where, "Pages chosen");
+    await page.screenshot({ path: path.join(OUT, `F-pages-${width}-${theme}.png`), fullPage: true });
+
+    await page.getByRole("button", { name: "Remove page 3" }).click();
+    const removed = await statusIs(page, "Page removed. 2 pages ready; nothing has been sent.");
+    record(where, "a page is removed, and the page says what is left", (await page.locator(".ud-pages li").count()) === 2 && removed === "Page removed. 2 pages ready; nothing has been sent.", removed);
+
+    // ---- send
+    await page.getByRole("button", { name: "Explain these 2 pages" }).click();
+    // The stand-in does not answer for the first page yet: the page is seen while it waits.
+    const reading = "Reading page 1 of 2. Each page can take up to half a minute.";
+    const waiting = await statusIs(page, reading);
+    const waitingAt = await besideButton(page, "pages", "Explain these 2 pages");
+    const inView = await onScreen(page, "pages");
+    record(where, "while the first page is read the page says which page, just above the button that was pressed", waiting === reading && nearButton(waitingAt), `${waiting} ${JSON.stringify(waitingAt)}`);
+    record(where, "that line is on the screen, with nothing over it (not the bar at the bottom of a phone either)", inView.inside && inView.uncovered, JSON.stringify(inView));
+    record(where, "while it waits nothing can be pressed twice: both Explain buttons and Remove are off", (await page.getByRole("button", { name: "Explain these 2 pages" }).isDisabled()) && (await page.getByRole("button", { name: "Explain this text" }).isDisabled()) && (await page.getByRole("button", { name: "Remove page 1" }).isDisabled()));
+    await page.screenshot({ path: path.join(OUT, `F-reading-${width}-${theme}.png`) });
+    firstRead.open();
+    await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
+    const sent = server.documentCalls.slice(1);
+    const pictures = sent.filter((c) => c[0] === "READ").map((c) => c[1].image || {});
+    record(where, "each page was sent to be read, then one text to be explained, and nothing else", sent.map((c) => c[0]).join(" ") === "READ READ EXPLAIN", sent.map((c) => c[0]).join(" "));
+    record(where, "each page went as a JPEG of 1600 px on the long side that fits the server's limit", pictures.length === 2 && pictures.every((p) => p.jpeg && Math.max(p.width, p.height) === 1600 && p.bytes <= INFO.max_page_bytes), JSON.stringify(pictures));
+    record(where, "the text sent to be explained is both pages in order, each under its page number", lines(sent[2]?.[1].text) === JOINED && !sent[2][1].image, JSON.stringify(sent[2]?.[1]).slice(0, 200));
+
+    // ---- the explanation
+    record(where, "focus is on the heading of the explanation", await page.evaluate(() => document.activeElement?.tagName === "H2" && /Bill from City Water/.test(document.activeElement.textContent)));
+    const check = squash(await page.getByRole("note", { name: "How this explanation was checked" }).innerText());
+    record(where, "the page says how many details are not in the text read from the pages, that the check does not show the explanation is right, and that the reading can be wrong",
+      check.includes(`2 details in this explanation are not in the text read from your pages. They are marked ${Q("Check the original")}.`) && check.includes("This check does not show that the explanation is right.") && check.includes("That text was read from your pages by OpenAI. The reading can be wrong too: compare it with the page."), check);
+    const marks = (await page.locator(".ud-explained .ud-mark").allInnerTexts()).map(squash);
+    record(where, "each one is marked in words: what, of what kind, and not in which text", marks.length === 2 && marks[0] === `Check the original. ${Q("December 9, 2026")} (date) is not in the text read from your pages.` && marks[1] === `Check the original. ${Q("6 pm")} (time) is not in the text read from your pages.`, marks.join(" | "));
+    record(where, "the mark is beside the part it is about: after the summary, and inside the first thing to do",
+      (await page.locator(".ud-explained .ex-summary + .ud-mark").count()) === 1 && (await page.locator(".ud-explained .ud-list").first().locator("li").first().locator(".ud-mark").count()) === 1 && (await page.locator(".ud-explained .ud-list").first().locator("li").nth(1).locator(".ud-mark").count()) === 0);
+    const explained = squash(await page.locator(".ud-explained").innerText());
+    record(where, "important, and what could not be read on page 2, are said in words", /Important\. This looks important/.test(explained) && explained.includes("Some parts could not be read. Page 2: The bottom line is cut off."), explained.slice(0, 200));
+
+    if (wide) {
+      const a = await page.locator(".ud-explained").boundingBox();
+      const b = await page.locator(".ud-original").boundingBox();
+      record(where, "wide screen: the explanation and the document are side by side, both on the screen, with no switch", Boolean(a && b) && b.x >= a.x + a.width - 1 && Math.abs(a.y - b.y) <= 2 && b.x + b.width <= width + 1 && !(await shown(page, ".ud-switch")), JSON.stringify([a, b]));
+    } else {
+      record(where, "narrow screen: the explanation is shown, the document is not, and two buttons say which", (await shown(page, ".ud-explained")) && !(await shown(page, ".ud-original")) && (await page.locator(".ud-switch button").count()) === 2 && (await page.locator(".ud-switch button[aria-pressed=true]").innerText()).includes("Explanation"));
+    }
+    const askButton = await page.getByRole("button", { name: "Ask", exact: true }).evaluate((b) => {
+      // the lines the word itself takes: its text, not the boxes around it
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      let word = walker.nextNode();
+      while (word && !word.textContent.trim()) word = walker.nextNode();
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      return { rows: range.getClientRects().length, h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width), box: Math.round(b.closest(".ex-row").querySelector("input").getBoundingClientRect().width) };
+    });
+    record(where, "the Ask button's word is on one line, and the question box beside it is at least 150 px wide", askButton.rows === 1 && askButton.h <= 48 && askButton.box >= 150, JSON.stringify(askButton));
+    record(where, "the explanation: everything a finger presses is at least 44 px and inside the screen", (await targets(page)).length === 0, JSON.stringify(await targets(page)).slice(0, 400));
+    record(where, "the explanation: nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "the explanation: no text is cut off", page);
+    await scan(page, where, "The explanation");
+    await page.screenshot({ path: path.join(OUT, `F-explained-${width}-${theme}.png`), fullPage: true });
+
+    // ---- the original
+    if (!wide) {
+      await page.locator(".ud-switch").getByRole("button", { name: "Your document" }).click();
+      record(where, "narrow screen: Your document shows the document and not the explanation, and the button says so", (await shown(page, ".ud-original")) && !(await shown(page, ".ud-explained")) && (await page.locator(".ud-switch button[aria-pressed=true]").innerText()).includes("Your document"));
+    }
+    const pictureAlts = await page.locator(".ud-original img").evaluateAll((imgs) => imgs.map((i) => i.alt));
+    const big = await page.locator(".ud-original img").evaluateAll((imgs) => imgs.map((i) => { const r = i.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width) }; }));
+    record(where, "the document's pages are shown as pictures with their page numbers, inside the screen", pictureAlts.join("|") === "Page 1 of 2 of your document|Page 2 of 2 of your document" && big.every((r) => r.left >= 0 && r.right <= width + 1 && r.w >= Math.min(width, 280) - 60), JSON.stringify(big));
+    const original = squash(await page.locator(".ud-original").innerText());
+    record(where, "with the text that was read, and a line that says who read it and that it can be wrong", original.includes("The text read from your pages") && original.includes("Read by OpenAI. The reading can be wrong: compare it with the page.") && original.includes("[Page 1] City Water") && original.includes("[Page 2] Pay before 5 pm."), original.slice(0, 260));
+    record(where, "the document: nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "the document: no text is cut off", page);
+    await scan(page, where, "The document");
+    await page.screenshot({ path: path.join(OUT, `F-original-${width}-${theme}.png`), fullPage: true });
+    if (!wide) await page.locator(".ud-switch").getByRole("button", { name: "Explanation" }).click();
+
+    // ---- a question
+    await page.getByLabel("Your question").fill("When do I pay?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await page.locator(".ex-qa .ud-mark").waitFor({ timeout: 15000 }).catch(() => {});
+    const asked = server.documentCalls.at(-1);
+    record(where, "a question is sent with the text of the document, and nothing else", asked[0] === "ASK" && lines(asked[1].document_text) === JOINED && asked[1].question === "When do I pay?" && Object.keys(asked[1]).length === 2, JSON.stringify(asked).slice(0, 200));
+    const answer = squash(await page.locator(".ex-qa").innerText());
+    record(where, "the answer is marked like the explanation", answer.includes("Pay by December 9.") && answer.includes(`Check the original. ${Q("December 9")} (date) is not in the text read from your pages.`), answer);
+    record(where, "the box for a question says where the question goes", squash(await page.locator(".ud-ask .ud-hint").innerText()).includes("Your question and the document's text are sent to OpenAI."));
+    await scan(page, where, "The explanation with an answer");
+
+    // ---- saved
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.getByRole("button", { name: "Save the explanation" }).click()]);
+    const saved = fs.readFileSync(await download.path(), "utf8");
+    record(where, "the saved text carries the marks, the answer's mark, and what the check does not do",
+      saved.includes(`[Check the original. ${Q("December 9, 2026")} (date) is not in the text read from your pages.]`) && saved.includes(`A: Pay by December 9.\n  [Check the original. ${Q("December 9")} (date) is not in the text read from your pages.]`) && saved.includes("This check does not show that the explanation is right."), saved.slice(0, 300));
+
+    // ---- another document
+    await page.getByRole("button", { name: "Another document" }).click();
+    await page.locator(".ud-notice").waitFor({ timeout: 15000 });
+    record(where, "Another document: the pages and the explanation are gone from the page", (await page.locator(".ud-pages li").count()) === 0 && (await page.locator(".ud-explained").count()) === 0 && (await page.getByLabel("Text of the document").inputValue()) === "");
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    firstRead.open();
+    await context.close();
+  }
+}
+
+/** One photo alone is sent as a photo; pasted text is sent as text, with the keyboard only. */
+async function photoAndText(browser, { width, height, theme }) {
+  const where = `${width} ${theme} one photo, then text`;
+  const text = hold();
+  const server = makeServer({ flags: ON, preferences: returningPerson(THEME_PREFS[theme]), documents: documents({ text }) });
+  const { context, page } = await openPerson(browser, { width, height, theme, server });
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "photo.png", mimeType: "image/png", buffer: await photoBytes(page) }]);
+    await statusIs(page, "1 page added. 1 page ready; nothing has been sent.");
+    record(where, "one photo chosen: nothing sent yet", kinds(server) === "INFO", kinds(server));
+    await page.getByRole("button", { name: "Explain this page" }).click();
+    await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
+    const sent = server.documentCalls.slice(1);
+    record(where, "one photo is sent once, as a JPEG photo to be explained, not read first", sent.length === 1 && sent[0][0] === "EXPLAIN" && Boolean(sent[0][1].image?.jpeg) && sent[0][1].image.bytes <= INFO.max_page_bytes && !("text" in sent[0][1]), JSON.stringify(sent).slice(0, 200));
+    const check = squash(await page.getByRole("note", { name: "How this explanation was checked" }).innerText());
+    record(where, "nothing named: the page says what was compared, and still not that the explanation is right", check.includes("Checked: every date, time, amount of money and long number in this explanation is also in the text read from your photo.") && check.includes("This check does not show that the explanation is right.") && (await page.locator(".ud-mark").count()) === 0, check);
+    await scan(page, where, "The explanation of one photo");
+    await page.getByRole("button", { name: "Another document" }).click();
+    await page.locator(".ud-notice").waitFor({ timeout: 15000 });
+
+    // ---- pasted text, keyboard only
+    const before = server.documentCalls.length;
+    const box = await tabTo(page, "Text of the document");
+    record(where, "Tab reaches the box for pasted text", box, "not reached in 80 stops");
+    await page.keyboard.type("  Your balance of $42.10 is due December 5, 2026.  ");
+    const button = await tabTo(page, "Explain this text");
+    record(where, "Tab reaches Explain this text", button, "not reached in 80 stops");
+    await page.keyboard.press("Enter");
+    const reading = "Reading it. This can take up to half a minute.";
+    const waiting = await statusIs(page, reading, "text");
+    const waitingAt = await besideButton(page, "text", "Explain this text");
+    record(where, "while the text is read the page says so just above Explain this text, and the line of the pages part is empty", waiting === reading && nearButton(waitingAt) && (await status(page, "pages")) === "", `${waiting} ${JSON.stringify(waitingAt)}`);
+    const textInView = await onScreen(page, "text");
+    record(where, "that line is on the screen, with nothing over it", textInView.inside && textInView.uncovered, JSON.stringify(textInView));
+    await page.screenshot({ path: path.join(OUT, `F-reading-text-${width}-${theme}.png`) });
+    text.open();
+    await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
+    const pasted = server.documentCalls.slice(before);
+    record(where, "Enter sends the text once, trimmed, as text", pasted.length === 1 && pasted[0][0] === "EXPLAIN" && pasted[0][1].text === "Your balance of $42.10 is due December 5, 2026." && !pasted[0][1].image, JSON.stringify(pasted).slice(0, 200));
+    const original = squash(await page.locator(".ud-original").evaluate((el) => el.textContent));
+    record(where, "the original is the text that was pasted, with no line about a reading", original.includes("The text you pasted") && original.includes("Your balance of $42.10 is due December 5, 2026.") && !original.includes("Read by"), original.slice(0, 200));
+    record(where, "the marks name the pasted text", squash(await page.locator(".ud-explained .ud-mark").first().innerText()) === `Check the original. ${Q("December 9, 2026")} (date) is not in the text you pasted.`);
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    text.open();
+    await context.close();
+  }
+}
+
+/** More pages than the server takes; files that cannot become pages. */
+async function limits(browser, { width, height }) {
+  const where = `${width} limits`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const { context, page } = await openPerson(browser, { width, height, server });
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    const nine = Array.from({ length: 9 }, (_, i) => [`Page ${i + 1} of nine`]);
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "long.pdf", mimeType: "application/pdf", buffer: makePdf(nine) }]);
+    const want = `6 pages added. 6 pages ready; nothing has been sent. ${Q("long.pdf")} has 9 pages: only the first 6 were added.`;
+    const said = await statusIs(page, want);
+    record(where, "a PDF of nine pages: the first six are added and the page says so", (await page.locator(".ud-pages li").count()) === 6 && said === want, said);
+    record(where, "no more can be added, and the page says why", (await page.getByRole("button", { name: "Add another page" }).isDisabled()) && squash(await page.locator(".ud-root").innerText()).includes("6 pages at most. Remove one to add another."));
+    await scan(page, where, "Six pages chosen");
+    await page.getByRole("button", { name: "Remove page 6" }).click();
+    await page.getByRole("button", { name: "Remove page 5" }).click();
+    await statusIs(page, "Page removed. 4 pages ready; nothing has been sent.");
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("this is not a PDF at all") }]);
+    await page.locator(".ud-root [role=alert]").waitFor({ timeout: 30000 }).catch(() => {});
+    const alert = squash(await page.locator(".ud-root [role=alert]").innerText().catch(() => ""));
+    record(where, "a file that is not a PDF inside: the page says it could not be opened and what to do; the pages chosen stay", alert.includes(`${Q("broken.pdf")} could not be opened as a PDF. Take photos of the pages instead.`) && (await page.locator(".ud-pages li").count()) === 4, alert);
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }]);
+    const refused = `${Q("notes.txt")} was not added: it is not a photo or a PDF.`;
+    record(where, "a file that is neither a photo nor a PDF is refused by name", (await statusIs(page, refused)) === refused, await status(page));
+    record(where, "none of this sent anything to the server", kinds(server) === "INFO", kinds(server));
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
+/** The server cannot be asked who the document goes to: nothing can be chosen or sent. */
+async function down(browser, { width, height }) {
+  const where = `${width} no connection`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  server.documentsDown = true;
+  const { context, page } = await openPerson(browser, { width, height, server });
+  try {
+    await goto(page, WEB, "/explain", ".ud-root [role=alert]");
+    const alert = squash(await page.locator(".ud-root [role=alert]").innerText());
+    record(where, "the page says it could not be loaded, so nothing can be sent", alert.includes("This page could not be loaded, so nothing can be sent."), alert);
+    record(where, "there is nothing to choose a file with, no box for text and no Explain button", (await page.locator("[data-testid=ud-files]").count()) === 0 && (await page.locator(".ud-root textarea").count()) === 0 && (await page.getByRole("button", { name: /Explain/ }).count()) === 0);
+    await scan(page, where, "The page that could not be loaded");
+    server.documentsDown = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator(".ud-notice").waitFor({ timeout: 15000 }).catch(() => {});
+    record(where, "Try again loads it, with the notice", (await page.locator(".ud-notice").count()) === 1 && (await page.locator("[data-testid=ud-files]").count()) === 1);
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Where the page is listed, by its name with the flag; the page from before without it. */
+async function names(browser, { width, height }) {
+  const where = `${width} names`;
+  const on = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const first = await openPerson(browser, { width, height, server: on });
+  try {
+    await goto(first.page, WEB, "/communicate", "h1");
+    await first.page.getByRole("link", { name: /Understand a document/ }).first().waitFor({ timeout: 15000 }).catch(() => {});
+    record(where, "flag on: Communicate lists Understand a document, and not the name from before", (await first.page.getByRole("link", { name: /Understand a document/ }).count()) >= 1 && (await first.page.getByRole("link", { name: /Understand a letter or form/ }).count()) === 0);
+  } catch (ex) {
+    record(where, "the journey ran to its end (flag on)", false, ex.message.split("\n")[0]);
+  } finally {
+    await first.context.close();
+  }
+  const off = makeServer({ flags: FLAGS, preferences: returningPerson(), documents: null });
+  const second = await openPerson(browser, { width, height, server: off });
+  try {
+    await goto(second.page, WEB, "/explain", ".ex-page");
+    await second.page.waitForTimeout(1500);
+    record(where, "flag off: the page is the one from before, with its button for one photo, and no notice of the new kind", /Understand a letter or form/.test(await second.page.locator(".ex-page").innerText()) && (await second.page.locator("[data-testid=ex-photo]").count()) === 1 && (await second.page.locator(".ud-notice").count()) === 0);
+    record(where, "flag off: the server is not asked the new question", off.documentCalls.length === 0, kinds(off));
+    await goto(second.page, WEB, "/communicate", "h1");
+    await second.page.getByRole("link", { name: /Understand a letter or form/ }).first().waitFor({ timeout: 15000 }).catch(() => {});
+    record(where, "flag off: Communicate lists the name from before", (await second.page.getByRole("link", { name: /Understand a letter or form/ }).count()) >= 1 && (await second.page.getByRole("link", { name: /Understand a document/ }).count()) === 0);
+  } catch (ex) {
+    record(where, "the journey ran to its end (flag off)", false, ex.message.split("\n")[0]);
+  } finally {
+    await second.context.close();
+  }
+}
+
+const browser = await launch();
+try {
+  await Promise.all([
+    letter(browser, { width: 320, height: 568, theme: "light" }),
+    letter(browser, { width: 390, height: 844, theme: "dark" }),
+    letter(browser, { width: 390, height: 844, theme: "high-contrast" }),
+    letter(browser, { width: 1440, height: 900, theme: "light" }),
+    photoAndText(browser, { width: 1440, height: 900, theme: "light" }),
+    photoAndText(browser, { width: 390, height: 844, theme: "dark" }),
+    limits(browser, { width: 390, height: 844 }),
+    down(browser, { width: 390, height: 844 }),
+    names(browser, { width: 390, height: 844 }),
+  ]);
+} finally {
+  await browser.close();
+}
+process.exit(finish());

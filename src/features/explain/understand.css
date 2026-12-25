@@ -1,0 +1,283 @@
+/* "Understand a document" (Deaf-first WP14, flag document_check). Colours come from the theme
+   where it is there (flag theme_choice), with a fallback for everyone else. */
+.ud-root {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 16px;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.ud-root--result {
+  max-width: 1280px;
+}
+.ud-h1 {
+  font-size: 1.5rem;
+  margin: 0 0 8px;
+}
+.ud-root h2 {
+  font-size: 1.25rem;
+  margin: 0 0 8px;
+}
+.ud-root h3 {
+  font-size: 1.0625rem;
+  margin: 20px 0 6px;
+}
+.ud-intro {
+  margin: 0 0 16px;
+  font-size: 1.0625rem;
+}
+.ud-hint {
+  color: var(--tm-text-secondary, #4a4a4a);
+  font-size: 0.875rem;
+  margin: 4px 0 8px;
+}
+.ud-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* Who the document is sent to: read before anything is sent, so it is not small print. */
+.ud-notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--tm-border-strong, #8c8c8c);
+  border-left: 4px solid var(--tm-status-warning-fg, #8a5a00);
+  border-radius: 8px;
+  background: var(--tm-status-warning-bg, #fff7e6);
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.ud-notice ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.ud-notice li {
+  margin: 4px 0;
+}
+
+.ud-section {
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary, #fafafa);
+}
+.ud-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ud-root .ant-btn {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.ud-root .ant-btn:focus-visible,
+.ud-switch button:focus-visible,
+.ud-text:focus-visible,
+.ud-root h2:focus-visible {
+  outline: 3px solid var(--tm-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.ud-pages {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ud-pages li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-bg-app, #fff);
+}
+.ud-pages img {
+  width: 56px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 4px;
+  background: #fff;
+}
+.ud-pages__name {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+/* What is going on, said just above the buttons of the part of the page that was used. Room for
+   one line is always kept, so the button does not move under the finger when the line fills. */
+.ud-said {
+  margin-top: 8px;
+}
+.ud-said + .ud-buttons {
+  margin-top: 8px;
+}
+.ud-status {
+  min-height: 1.5rem;
+  font-weight: 600;
+}
+.ud-error {
+  margin-top: 4px;
+}
+
+/* The explanation and the original. Wide screens: side by side. Narrow: one at a time. */
+.ud-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.ud-switch {
+  display: flex;
+  gap: 8px;
+}
+.ud-switch button {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--tm-text-primary, #1f1f1f);
+  background: var(--tm-bg-app, #fff);
+  border: 1px solid var(--tm-border-strong, #8c8c8c);
+  border-radius: 8px;
+  cursor: pointer;
+}
+/* Chosen: a thick line under it and a tick before it, not a colour alone. */
+.ud-switch button[aria-pressed="true"] {
+  background: var(--tm-selected-bg, #eef4ff);
+  box-shadow: inset 0 -4px 0 var(--tm-focus-ring, #1d4ed8);
+}
+.ud-switch button[aria-pressed="true"]::before {
+  content: "\2713\00a0";
+}
+.ud-result[data-show="explained"] .ud-original,
+.ud-result[data-show="original"] .ud-explained {
+  display: none;
+}
+.ud-explained,
+.ud-original {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-bg-app, #fff);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 992px) {
+  .ud-result {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .ud-switch {
+    display: none;
+  }
+  .ud-result[data-show] .ud-original,
+  .ud-result[data-show] .ud-explained {
+    display: block;
+  }
+}
+
+.ud-figure {
+  margin: 0 0 12px;
+}
+.ud-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 4px;
+  background: #fff;
+}
+.ud-figure figcaption {
+  color: var(--tm-text-secondary, #4a4a4a);
+  font-size: 0.875rem;
+  margin-top: 4px;
+}
+.ud-text {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 1rem;
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--tm-border-subtle, #d9d9d9);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary, #fafafa);
+  color: var(--tm-text-primary, #1f1f1f);
+}
+
+/* "Check the original": a line with an icon and words beside what it is about. */
+.ud-mark,
+.ud-important,
+.ud-unreadable,
+.ud-check {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.ud-mark,
+.ud-important,
+.ud-check--marked {
+  border-left: 4px solid var(--tm-status-warning-fg, #8a5a00);
+  background: var(--tm-status-warning-bg, #fff7e6);
+}
+.ud-mark {
+  font-weight: 600;
+}
+.ud-unreadable,
+.ud-check--ok,
+.ud-check--none {
+  border-left: 4px solid var(--tm-border-strong, #8c8c8c);
+  background: var(--tm-surface-secondary, #fafafa);
+}
+.ud-check p {
+  margin: 0 0 4px;
+}
+.ud-check p:last-child {
+  margin-bottom: 0;
+}
+.ud-check__first {
+  font-weight: 600;
+}
+.ud-list {
+  margin: 0;
+  padding-left: 20px;
+}
+.ud-list li {
+  margin: 8px 0;
+}
+.ud-when {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--tm-border-strong, #8c8c8c);
+  border-radius: 4px;
+  font-weight: 600;
+}
+.ud-question {
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.ud-ask label {
+  display: block;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.ud-ask .ant-input {
+  min-height: 44px;
+}
+/* The question box gives way, the button does not: its word stays in one piece. */
+.ud-ask .ex-row .ant-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ud-ask .ex-row .ant-btn {
+  flex: none;
+  white-space: nowrap;
+}
