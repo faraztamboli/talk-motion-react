@@ -58,12 +58,17 @@ const setPath = (obj, dotted, value) => {
 export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } = {}) {
   let doc = preferences;
   let tick = 0;
+  // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
+  // the built-in quick requests only when asked for, favourites, a set in the person's order.
+  let board = phrases.map((x) => ({ label: null, favourite: false, ...x }));
   const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
   const server = {
     flags, // also seeds this device's kept copy (openPerson)
     created: [], // bodies of POST /conversations
     sent: [], // messages the page sent on the conversation socket
     socket: null,
+    phraseCalls: [], // [method, path, body] of every call that changes the phrase board
+    phrasesDown: false, // true: the phrase board cannot be loaded (the connection is gone)
     get preferences() {
       return doc;
     },
@@ -101,7 +106,40 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [] } =
       if (/^\/conversations\/[^/]+\/utterances/.test(p)) return json({ items: [] });
       if (p.startsWith("/learn/sets")) return json({ sets: [] });
       if (p.startsWith("/learn/progress")) return json({ words: [] });
-      if (p === "/phrases") return json({ items: phrases });
+      if (p === "/phrases" || p.startsWith("/phrases/")) {
+        if (server.phrasesDown) return route.abort("internetdisconnected");
+        const method = req.method();
+        if (p === "/phrases" && method === "GET") {
+          const repair = new URL(req.url()).searchParams.get("repair") === "true";
+          return json({ items: board.filter((x) => repair || x.own || x.phrase_set !== "repair") });
+        }
+        const body = method === "GET" || method === "DELETE" ? null : req.postDataJSON();
+        server.phraseCalls.push([method, p, body]);
+        const fav = p.match(/^\/phrases\/([^/]+)\/favourite$/);
+        const one = p.match(/^\/phrases\/([^/]+)$/);
+        if (fav) {
+          board = board.map((x) => (x.id === fav[1] ? { ...x, favourite: method === "PUT" } : x));
+          return json({}, 204);
+        }
+        if (p === "/phrases/order" && method === "PUT") {
+          const slots = board.map((x, i) => (body.ids.includes(x.id) ? i : -1)).filter((i) => i >= 0);
+          const moved = body.ids.map((id) => board.find((x) => x.id === id));
+          slots.forEach((slot, i) => { board[slot] = moved[i]; });
+          return json({}, 204);
+        }
+        if (p === "/phrases" && method === "POST") {
+          const item = { id: `own-${board.length + 1}`, phrase_set: body.phrase_set || "mine", text: body.text, own: true, label: null, favourite: false };
+          const at = board.findIndex((x) => x.phrase_set === item.phrase_set);
+          board.splice(at < 0 ? board.length : at, 0, item);
+          return json(item, 201);
+        }
+        if (one && method === "PATCH") {
+          board = board.map((x) => (x.id === one[1] ? { ...x, ...(body.text ? { text: body.text } : {}), ...(body.phrase_set ? { phrase_set: body.phrase_set } : {}) } : x));
+          return json(board.find((x) => x.id === one[1]));
+        }
+        if (one && method === "DELETE" && one[1] !== "order") board = board.filter((x) => x.id !== one[1]);
+        return json({}, 204);
+      }
       if (p.startsWith("/voices")) return json([]);
       return json({});
     },
@@ -199,12 +237,12 @@ export async function axe(page, { rules = {}, exclude = [] } = {}) {
     const res = await window.axe.run(ex.length ? { exclude: ex } : document, { runOnly: { type: "tag", values: tags }, rules: r, resultTypes: ["violations"] });
     return res.violations.map((v) => ({
       id: v.id, impact: v.impact, count: v.nodes.length,
-      nodes: v.nodes.slice(0, 6).map((n) => ({ target: n.target.join(" "), html: n.html.slice(0, 160), why: (n.any[0] || n.all[0] || n.none[0])?.message || "" })),
+      nodes: v.nodes.slice(0, 6).map((n) => ({ target: n.target.join(" "), html: n.html.slice(0, 160), why: (n.any[0] || n.all[0] || n.none[0])?.message || "", by: ((n.any[0] || n.all[0] || n.none[0])?.relatedNodes || []).slice(0, 2).map((r) => r.target.join(" ")).join(", ") })),
     }));
   }, [AXE_TAGS, rules, exclude]);
 }
 
-export const axeText = (violations) => violations.map((v) => `${v.id} x${v.count}: ${v.nodes.map((n) => `${n.target} {${n.why.slice(0, 140)}}`).join(" | ")}`).join(" ;; ");
+export const axeText = (violations) => violations.map((v) => `${v.id} x${v.count}: ${v.nodes.map((n) => `${n.target} {${n.why.slice(0, 140)}}${n.by ? ` (see ${n.by})` : ""}`).join(" | ")}`).join(" ;; ");
 
 export const sideways = (page) => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
 

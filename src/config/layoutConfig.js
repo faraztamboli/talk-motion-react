@@ -37,6 +37,8 @@ const noAuthLayoutPages = [
   "me",
   // Deaf-first WP8: Show text (flag `show_text`).
   "show",
+  // Deaf-first WP9: the phrase board's own page (flag `phrase_board`).
+  "phrases",
 ];
 
 // Pages that work without the RemotePy socket (they use the TalkMotion 2.0 API, or only this
@@ -52,8 +54,11 @@ const remotePyOptionalPages = [
   "locations",
   "admin",
   "me/accessibility",
-  // Show text calls nothing at all.
+  // Show text asks the server for nothing itself (the app around it still opens its usual
+  // connection once when there is a network: R43-W2).
   "show",
+  // The phrase board asks the API only.
+  "phrases",
 ];
 
 function isRemotePyOptionalPath(pathname = "") {

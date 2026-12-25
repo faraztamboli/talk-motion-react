@@ -85,6 +85,7 @@ const JoinPage = React.lazy(() => import("../features/conversation/pages/JoinPag
 const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/SpeakingForMePage"));
 const ExplainPage = React.lazy(() => import("../features/explain/ExplainPage"));
 const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"));
+const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
@@ -481,6 +482,17 @@ function AppRoutes(props) {
         element={
           <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
             <ShowTextPage />
+          </React.Suspense>
+        }
+      />
+
+      {/* The phrase board on a page of its own (Deaf-first WP9, flag `phrase_board`): no account
+          needed (the built-in phrases), so no PrivateRoute; the 404 page while the flag is off. */}
+      <Route
+        path="/phrases"
+        element={
+          <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+            <PhrasesPage />
           </React.Suspense>
         }
       />

@@ -27,7 +27,8 @@ import useVoices from "../hooks/useVoices";
 import { useFlag } from "../../../hooks/useFlag";
 import usePreferences, { setPreference } from "../../preferences/store";
 import PhraseBoard from "../../speakingForMe/PhraseBoard";
-import useQuickPhrases from "../../speakingForMe/useQuickPhrases";
+import useQuickPhrases, { repairPhrases } from "../../speakingForMe/useQuickPhrases";
+import QuickRequests from "./QuickRequests";
 import { isFromOtherPerson, useSpeakPrefs } from "../../speakingForMe/prefs";
 import { dispatchEnvelope, newId } from "../protocol";
 import { endConversation, fetchTranscript, listUtterances, shareConversation, transcriptToText } from "../api";
@@ -457,7 +458,17 @@ export default function ConversationView({
   }, [micDenied, audioIntent]);
 
   const voices = useVoices(conv.ttsProvider, { signedIn: !guest });
-  const phrases = useQuickPhrases({ signedIn: !guest, enabled: workspace ? workMode === "phrases" : prefs.phrasesOpen });
+  // Deaf-first WP9 (flag phrase_board): quick requests under the captions and the larger phrase
+  // board. As with the workspace, a guest's device follows the flag of the person who started.
+  const ownPhraseBoard = useFlag("phrase_board");
+  const phraseBoard = ownPhraseBoard || Boolean(conv.phraseBoard);
+  const phrases = useQuickPhrases({
+    signedIn: !guest,
+    // the quick requests are on the screen from the start, so with them the board loads at once
+    enabled: phraseBoard || (workspace ? workMode === "phrases" : prefs.phrasesOpen),
+    repair: phraseBoard,
+    keep: phraseBoard,
+  });
   const voiceField = voices.voiceId ? { voice: { provider_voice_id: voices.voiceId } } : {};
 
   /**
@@ -1182,7 +1193,7 @@ export default function ConversationView({
           screen and scrolls by itself, so the newest caption stays right above the typing box
           (W-4). On wider screens it changes nothing (display: contents). */}
       {!isLesson && (
-      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}${workspace && mode === "captions" ? " conv-dock--reading" : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
+      <div className={`conv-dock${layout ? ` conv-dock--${layout}` : ""}${workspace && mode === "captions" ? " conv-dock--reading" : ""}${workspace && mode !== "captions" ? " conv-dock--writing" : ""}`} ref={layout === "landscape" ? landscapeDock : undefined}>
       {/* Below the captions, so on a small phone the newest caption comes first. On an upright
           phone it comes after the typing box and its buttons (in the page too, so the keyboard
           order is the order on the screen). */}
@@ -1198,6 +1209,17 @@ export default function ConversationView({
           showAvailable
           draftKept={hasDraft(draftStore)}
           suggestionCount={conv.suggestions?.items?.length || 0}
+        />
+      )}
+      {/* Quick requests (WP9). On a phone with the workspace they are there while reading
+          captions, which is when they are needed; while typing, the room goes to the newest
+          caption and the typing box (W-4), and the requests are a set on the phrase board. */}
+      {phraseBoard && !conv.ended && (!layout || !workspace || mode === "captions") && (
+        <QuickRequests
+          phrases={repairPhrases(phrases.items)}
+          onSpeak={onSpeakPhrase}
+          disabled={status !== "open"}
+          small={Boolean(layout)}
         />
       )}
       {/* Reading captions (WP7): the typing box is away and the captions take its room. What was
@@ -1225,6 +1247,8 @@ export default function ConversationView({
         tapToSpeak={prefs.tapToSpeak}
         phrasesOpen={workspace ? mode === "phrases" : prefs.phrasesOpen}
         draftStore={workspace ? draftStore : null}
+        bringPhrasesIntoView={phraseBoard}
+        phrasesReady={!phrases.loading}
         onTogglePhrases={() => setPref("phrasesOpen", !prefs.phrasesOpen)}
         phraseBoard={
           <PhraseBoard
@@ -1233,6 +1257,15 @@ export default function ConversationView({
             onSpeak={onSpeakPhrase}
             disabled={status !== "open"}
             manageLink={!guest}
+            large={phraseBoard}
+            // on a phone the dock is small: the sets and the tiles get the room, and the search
+            // box is on the board's own page
+            search={!layout}
+            notice={
+              phraseBoard && phrases.fromDevice
+                ? t("speaking.fromDevice", "These are the phrases kept on this device. They could not be loaded just now.")
+                : null
+            }
           />
         }
         prefs={prefs}

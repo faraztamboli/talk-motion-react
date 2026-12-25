@@ -131,7 +131,16 @@ describe("the large view", () => {
     const size = () => parseInt(document.querySelector(".tm-show__words").style.getPropertyValue("--show-size"), 10);
     const fitted = size(); // no layout in the test: everything "fits", so the largest size
     expect(fitted).toBe(MAX_SIZE);
-    expect(screen.getByRole("button", { name: "Bigger" }).disabled).toBe(true);
+    // at the largest size Bigger says it is unavailable, stays where the focus can be, and does
+    // nothing (R43-W3: a button that goes away under the focus drops it behind the dialog)
+    const bigger = screen.getByRole("button", { name: "Bigger" });
+    expect(bigger.getAttribute("aria-disabled")).toBe("true");
+    expect(bigger.disabled).toBe(false);
+    bigger.focus();
+    fireEvent.click(bigger);
+    expect(size()).toBe(MAX_SIZE);
+    expect(document.activeElement).toBe(bigger);
+    expect(screen.getByRole("button", { name: "Smaller" }).getAttribute("aria-disabled")).toBe("false");
     expect(screen.queryByRole("button", { name: "Fit the screen" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Smaller" }));
     expect(size()).toBe(stepSize(MAX_SIZE, -1));

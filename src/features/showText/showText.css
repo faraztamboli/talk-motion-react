@@ -146,3 +146,13 @@ body.tm-show-open {
 .tm-show-page__form .ant-btn {
   min-height: 48px;
 }
+
+/* Smaller at the smallest size, Bigger at the largest: still in the Tab order, and looks unavailable. */
+.tm-show .ant-btn.tm-show__edge,
+.tm-show .ant-btn.tm-show__edge:hover {
+  color: var(--tm-text-muted);
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}

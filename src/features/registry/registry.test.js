@@ -69,7 +69,10 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true })).toHaveLength(FEATURES.length);
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true })).toHaveLength(FEATURES.length);
+    // WP9: the phrase board's page is offered only with its own flag
+    expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true }).map((f) => f.id)).not.toContain("phrase-board");
+    expect(availableFeatures({ phrase_board: true }).map((f) => f.id)).toContain("phrase-board");
     // WP8: Show text is offered only with its own flag
     expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true }).map((f) => f.id)).not.toContain("show-text");
     expect(availableFeatures({ show_text: true }).map((f) => f.id)).toContain("show-text");
@@ -159,6 +162,31 @@ describe("launcher search", () => {
     it("is not offered while its flag is off", () => {
       for (const query of ["show text", "show my words to someone", "big letters"]) {
         expect(searchFeatures(query, ALL_ON).map((r) => r.feature.id)).not.toContain("show-text");
+      }
+    });
+  });
+
+  describe("with the phrase board on (WP9)", () => {
+    const BOARD_ON = { ...ALL_ON, show_text: true, phrase_board: true };
+    it.each([
+      ["open my phrase board", "phrase-board"],
+      ["phrase board", "phrase-board"],
+      ["show a phrase to someone", "phrase-board"],
+      ["quick requests", "phrase-board"],
+    ])("%s -> %s", (query, id) => {
+      expect(searchFeatures(query, BOARD_ON)[0]?.feature.id).toBe(id);
+    });
+    it.each([
+      ...EXAMPLES,
+      ["show my words to someone", "show-text"],
+      ["show text", "show-text"],
+      ["big letters", "show-text"],
+    ])("%s still -> %s", (query, id) => {
+      expect(searchFeatures(query, BOARD_ON)[0]?.feature.id).toBe(id);
+    });
+    it("is not offered while its flag is off", () => {
+      for (const query of ["phrase board", "open my phrase board", "quick requests"]) {
+        expect(searchFeatures(query, { ...ALL_ON, show_text: true }).map((r) => r.feature.id)).not.toContain("phrase-board");
       }
     });
   });

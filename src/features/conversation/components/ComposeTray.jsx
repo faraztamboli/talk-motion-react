@@ -52,8 +52,13 @@ export default function ComposeTray({
   // words are kept outside this tray, so nothing that closes or replaces the tray's parts loses
   // them, and the Sign and Phrases buttons are left to the mode row above.
   draftStore = null,
+  // Deaf-first WP9 (flag phrase_board): on a phone, opening the phrases brings the board to the
+  // top of the small scrolling area under the captions, so a tile is in view without scrolling.
+  bringPhrasesIntoView = false,
+  phrasesReady = true,
 }) {
   const { t } = useTranslation();
+  const trayRef = useRef(null);
   const [localText, setLocalText] = useState("");
   const [localDraft, setLocalDraft] = useState(null); // suggestion the text started from
   const stored = Boolean(draftStore);
@@ -87,6 +92,24 @@ export default function ComposeTray({
   // Phones: the typing box starts one line high and is placed next to the captions (W-4).
   const layout = useCompactLayout();
   const compact = layout !== null;
+
+  useEffect(() => {
+    if (!bringPhrasesIntoView || !phrasesOpen || !phrasesReady || !layout) return;
+    const tray = trayRef.current;
+    const board = tray?.querySelector?.(".sfm-board");
+    const dock = tray?.closest?.(".conv-dock");
+    if (!board || !dock) return;
+    const dockTop = dock.getBoundingClientRect().top;
+    if (layout === "portrait" && stored) {
+      // the board is right under the typing box (see the order below): the tray goes to the top
+      dock.scrollTop += tray.getBoundingClientRect().top - dockTop;
+    } else if (layout === "portrait") {
+      // without the row of ways to take part the board opens under the buttons, as it always
+      // has: bringing it up would leave those buttons half behind the typing box
+    } else {
+      dock.scrollTop += board.getBoundingClientRect().top - dockTop;
+    }
+  }, [bringPhrasesIntoView, phrasesOpen, phrasesReady, layout, stored]);
 
   // Hiding only folds the row away: the suggestions, the typed text and the conversation stay.
   const setChipsHidden = (value) => {
@@ -460,14 +483,19 @@ export default function ComposeTray({
   // Keyed, so turning the phone moves the typing box without losing focus or the text.
   // The kept words (draft store only) stay next to the typing box, on the side away from the captions.
   const parts = { chips: chipsRow, phrases: phrasesOpen && phraseBoard, typing: typingBox, buttons: buttonsRow, kept: keptRow };
+  // With the larger board and the row of ways to take part, a person who chose Phrases gets the
+  // board right under the typing box (WP9); the buttons and suggestions follow it.
+  const phrasesNext = bringPhrasesIntoView && stored && phrasesOpen;
   const order =
     layout === "portrait"
-      ? ["typing", "kept", "buttons", "chips", "phrases"]
+      ? phrasesNext
+        ? ["typing", "phrases", "kept", "buttons", "chips"]
+        : ["typing", "kept", "buttons", "chips", "phrases"]
       : layout === "landscape"
         ? ["chips", "phrases", "buttons", "kept", "typing"]
         : ["chips", "phrases", "kept", "typing", "buttons"];
   return (
-    <div className={`conv-tray${layout ? ` conv-tray--${layout}` : ""}`}>
+    <div ref={trayRef} className={`conv-tray${layout ? ` conv-tray--${layout}` : ""}`}>
       {order.map((key) => (
         <React.Fragment key={key}>{parts[key]}</React.Fragment>
       ))}

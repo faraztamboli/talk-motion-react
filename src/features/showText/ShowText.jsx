@@ -212,19 +212,24 @@ export default function ShowText({ text, onTextChange, onClose, closeLabel = nul
         )}
         {!writing && (!small || options) && (
           <>
+            {/* At the smallest or the largest size the button stays where the focus is and says
+                it is unavailable: a button that goes away under the focus drops the focus on the
+                page behind (R43-W3). */}
             <Button
               size="large"
               icon={<MinusOutlined aria-hidden />}
-              disabled={size <= MIN_SIZE}
-              onClick={() => setManual(stepSize(size, -1))}
+              aria-disabled={size <= MIN_SIZE}
+              className={size <= MIN_SIZE ? "tm-show__edge" : undefined}
+              onClick={() => (size <= MIN_SIZE ? null : setManual(stepSize(size, -1)))}
             >
               {t("showText.smaller", "Smaller")}
             </Button>
             <Button
               size="large"
               icon={<PlusOutlined aria-hidden />}
-              disabled={size >= MAX_SIZE}
-              onClick={() => setManual(stepSize(size, 1))}
+              aria-disabled={size >= MAX_SIZE}
+              className={size >= MAX_SIZE ? "tm-show__edge" : undefined}
+              onClick={() => (size >= MAX_SIZE ? null : setManual(stepSize(size, 1)))}
             >
               {t("showText.bigger", "Bigger")}
             </Button>

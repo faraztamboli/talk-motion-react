@@ -69,3 +69,143 @@
 .sfm-about-input.ant-input-textarea-show-count {
   margin-bottom: 24px;
 }
+
+/* ---------- The larger board (Deaf-first WP9, flag phrase_board) ----------
+ * Theme tokens only. Large tiles in a grid, a search box, the sets as a row of buttons. */
+.sfm-board--large {
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sfm-board-note {
+  margin: 0;
+  color: var(--tm-text-primary);
+}
+.sfm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sfm-tab.ant-btn {
+  min-height: 44px;
+  flex: none;
+}
+/* Phones: the sets stay one row that moves sideways, so the phrases keep the room. */
+@media (max-width: 767px), (max-height: 500px) {
+  .sfm-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+}
+.sfm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+.sfm-tile.ant-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 64px;
+  padding: 10px 14px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.3;
+  font-size: var(--tm-font-18);
+  overflow-wrap: anywhere;
+}
+.sfm-tile.ant-btn > span {
+  min-width: 0;
+}
+/* Under the pointer the colours keep their contrast (the paler blue a button otherwise takes
+   there is below 4.5:1). */
+.sfm-board--large .sfm-tile.ant-btn:not(:disabled):hover,
+.sfm-board--large .sfm-tab.ant-btn-default:not(:disabled):hover {
+  color: var(--tm-action-secondary-fg);
+  border-color: var(--tm-action-secondary-border);
+}
+.sfm-board--large .sfm-tab.ant-btn-primary:not(:disabled):hover {
+  background: var(--tm-action-primary-bg);
+  color: var(--tm-action-primary-fg);
+}
+
+/* The page of its own (/phrases). */
+.sfm-phrases-page {
+  /* Its own width, not that of its longest line: the page is centred with auto margins. */
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.sfm-phrases-page h1 {
+  margin: 0;
+}
+.sfm-phrases-page__lead {
+  margin: 0;
+  color: var(--tm-text-primary);
+}
+
+/* My phrases with the larger board: one line per phrase, its buttons after it. */
+.sfm-manage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+}
+.sfm-manage-row__text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sfm-manage-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sfm-manage-row__actions .ant-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.sfm-set-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sfm-set-head .tm-page-subtitle {
+  margin: 0;
+}
+.sfm-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.sfm-edit label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 200px;
+  gap: 2px;
+  font-size: var(--tm-font-14);
+}
+.sfm-edit .ant-btn {
+  min-height: 44px;
+}
+/* At the top or the bottom of a set: the arrow stays where the focus can be, and looks unavailable. */
+.sfm-manage-row__actions .ant-btn.sfm-move--edge {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
