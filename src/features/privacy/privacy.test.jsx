@@ -3,7 +3,7 @@
  * a copy of the person's data, a request to delete the account.
  *
  * The numbers on the page come from the server; here they are deliberately not the usual ones
- * (41, 17, 75), so a number written into the page would be seen. The server is stand-in
+ * (41, 17, 75, 29), so a number written into the page would be seen. The server is stand-in
  * functions: what a real one does is in server/api/tests/test_history.py.
  */
 import "../videoSubtitles/testI18n";
@@ -30,6 +30,7 @@ const facts = (over = {}) => ({
   backup_days: 41,
   not_kept_minutes: 17,
   not_kept_idle_minutes: 75,
+  deletion_answer_days: 29,
   deletion_request: null,
   ...over,
 });
@@ -198,10 +199,11 @@ describe("the privacy page", () => {
     renderPage();
     const del = await waitFor(() => section("Delete my account"));
     expect(del.textContent).toContain("A person at TalkMotion carries it out: it does not happen by itself.");
-    expect(del.textContent).toContain("We cannot yet promise how many days that takes, and no e-mail is sent about it.");
+    // The time is the privacy policy's, as the server gives it (here 29, not the usual 30).
+    expect(del.textContent).toContain("Our privacy policy says a request like this is answered within 29 days. No e-mail is sent about it.");
     expect(del.textContent).toContain("Until it is done your account works as before, and you can take the request back here.");
-    // Nothing on the page says the account is deleted, or by when.
-    expect(del.textContent).not.toMatch(/has been deleted|is deleted|within \d+ days/i);
+    // Nothing on the page says the account is deleted.
+    expect(del.textContent).not.toMatch(/has been deleted|is deleted|30 days/i);
 
     fireEvent.click(within(del).getByRole("button", { name: "Ask to delete my account" }));
     const box = await screen.findByRole("alertdialog");

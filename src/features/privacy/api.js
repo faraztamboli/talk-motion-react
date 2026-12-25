@@ -4,7 +4,7 @@ import { apiFetch } from "../../api/http";
 
 /**
  * { keep_conversations_days, keep_choices, covered, older_than, backup_days, not_kept_minutes,
- *   deletion_request } for the signed-in person.
+ *   not_kept_idle_minutes, deletion_answer_days, deletion_request } for the signed-in person.
  */
 export function getPrivacy() {
   return apiFetch("/me/privacy");

@@ -7,7 +7,8 @@
 //            person's list), for one and for several; Cancel changes nothing;
 //   privacy  /me/privacy states the numbers the server gives; a shorter time is saved only after
 //            the page said how many conversations that deletes; a copy of the data is a file on
-//            this device; the request to delete the account can be made and taken back;
+//            this device; the request to delete the account can be made and taken back, and the
+//            time said for it is the privacy policy's;
 //   notkept  "Do not keep this conversation" on the start page is unticked, is asked of the
 //            server only when ticked, is not among the choices kept for next time, and the
 //            conversation says so with the minutes, also after it ended;
@@ -66,6 +67,7 @@ const PRIVACY = {
   backup_days: 35,
   not_kept_minutes: 15,
   not_kept_idle_minutes: 60,
+  deletion_answer_days: 30,
   deletion_request: null,
 };
 
@@ -265,7 +267,7 @@ async function privacy(browser, { width, height, theme }) {
     record(where, "backups: every night, kept 35 days, the server's number", /makes a backup copy every night and keeps each one for 35 days\. Something you delete is gone from TalkMotion at once, and from the last backup that holds it within 35 days\./.test(all), all.slice(0, 200));
     record(where, "not kept: deleted 15 minutes after it ends; ended after 60 minutes with nothing said", /deleted for everyone in it 15 minutes after it ends/.test(all) && /nothing is said for 60 minutes, it is ended for you/.test(all));
     record(where, "the copy: what is not in it is listed, six things", (await section("A copy of my data").locator("li").count()) === 6);
-    record(where, "deleting the account: a person carries it out, no number of days is promised, no e-mail", /A person at TalkMotion carries it out: it does not happen by itself\./.test(all) && /We cannot yet promise how many days that takes, and no e-mail is sent about it\./.test(all));
+    record(where, "deleting the account: a person carries it out; the time is the privacy policy's 30 days; no e-mail", /A person at TalkMotion carries it out: it does not happen by itself\./.test(all) && /Our privacy policy says a request like this is answered within 30 days\. No e-mail is sent about it\./.test(all));
     record(where, "everything a finger presses is at least 44 px and inside the screen", (await targets(page, ".priv-root")).length === 0, JSON.stringify(await targets(page, ".priv-root")).slice(0, 400));
     record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
     await recordText(recorder, where, "no text is cut off", page);

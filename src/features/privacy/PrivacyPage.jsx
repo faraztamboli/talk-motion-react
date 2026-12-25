@@ -313,7 +313,12 @@ export default function PrivacyPage() {
         <h2 id={`${ids}delete`}>{t("privacy.deleteTitle", "Delete my account")}</h2>
         <ul>
           <li>{t("privacy.deletePerson", "You ask here. A person at TalkMotion carries it out: it does not happen by itself.")}</li>
-          <li>{t("privacy.deleteWhen", "We cannot yet promise how many days that takes, and no e-mail is sent about it.")}</li>
+          <li>
+            {t("privacy.deleteWhen", {
+              defaultValue: "Our privacy policy says a request like this is answered within {{n}} days. No e-mail is sent about it.",
+              n: facts.deletion_answer_days,
+            })}
+          </li>
           <li>{t("privacy.deleteMeanwhile", "Until it is done your account works as before, and you can take the request back here.")}</li>
         </ul>
         {facts.deletion_request ? (
