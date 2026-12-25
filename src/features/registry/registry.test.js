@@ -84,6 +84,16 @@ describe("feature registry", () => {
     expect(searchFeatures("download my data", everything)[0].feature.id).toBe("privacy");
     expect(searchFeatures("how long are my conversations kept", everything)[0].feature.id).toBe("privacy");
     expect(searchFeatures("search my conversations", everything)[0].feature.id).toBe("conversation-history");
+    // WP14: the page is "Understand a document", and search knows "pdf" and "pages", only with
+    // its flag. The address is the same either way.
+    const letter = (flags) => availableFeatures(flags).find((f) => f.id === "explain");
+    expect(letter(everything)).toMatchObject({ name: "Understand a letter or form", route: "/explain" });
+    expect(letter(everything).synonyms).not.toContain("pdf");
+    const withCheck = { ...everything, document_check: true };
+    expect(letter(withCheck)).toMatchObject({ name: "Understand a document", route: "/explain", destination: "communicate", flag: "conversation_v2" });
+    expect(letter(withCheck).home).toMatchObject({ order: 3, label: "Understand a document" });
+    expect(searchFeatures("explain this pdf", withCheck)[0].feature.id).toBe("explain");
+    expect(letter({ document_check: true })).toBeUndefined(); // never without the page's own flag
     // WP9: the phrase board's page is offered only with its own flag
     expect(availableFeatures({ ...ALL_ON, preferences: true, destinations: true, show_text: true }).map((f) => f.id)).not.toContain("phrase-board");
     expect(availableFeatures({ phrase_board: true }).map((f) => f.id)).toContain("phrase-board");

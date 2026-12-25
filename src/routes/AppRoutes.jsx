@@ -84,7 +84,7 @@ const ConversationPage = React.lazy(() =>
 );
 const JoinPage = React.lazy(() => import("../features/conversation/pages/JoinPage"));
 const SpeakingForMePage = React.lazy(() => import("../features/speakingForMe/SpeakingForMePage"));
-const ExplainPage = React.lazy(() => import("../features/explain/ExplainPage"));
+const ExplainPage = React.lazy(() => import("../features/explain/ExplainEntry"));
 const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"));
 const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPage"));
 const PassPage = React.lazy(() => import("../features/pass/PassPage"));

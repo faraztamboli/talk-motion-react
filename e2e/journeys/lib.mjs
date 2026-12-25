@@ -56,7 +56,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -84,6 +84,13 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     historyCalls: [], // ["GET", query] | ["DELETE", ids] | ["MARK", id, changes]
     historyDown: false, // true: the list of conversations cannot be loaded
     privacyCalls: [], // [method, path after /me/privacy, body]
+    // Understand a document (WP14). `documents`: { info, read(n, sent), explain(sent), ask(body) };
+    // read and explain may return a promise.
+    // or null for an account without the flag (404). Every call is kept, with what was sent:
+    // ["INFO"] | ["READ", sent] | ["EXPLAIN", sent] | ["ASK", body]; `sent` is { text } or
+    // { image: { bytes, jpeg, width, height } }.
+    documentCalls: [],
+    documentsDown: false, // true: the page cannot ask who a document is sent to
     get pass() {
       return card;
     },
@@ -221,6 +228,28 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         }
         return json(facts);
       }
+      if (p.startsWith("/language/explain")) {
+        if (!documents) return json({ detail: "Not Found" }, 404);
+        if (p === "/language/explain/info") {
+          server.documentCalls.push(["INFO"]);
+          if (server.documentsDown) return route.abort("internetdisconnected");
+          return json(documents.info);
+        }
+        if (p === "/language/explain/ask") {
+          const body = req.postDataJSON();
+          server.documentCalls.push(["ASK", body]);
+          return json(documents.ask(body));
+        }
+        const sent = formParts(req);
+        if (p === "/language/explain/read") {
+          server.documentCalls.push(["READ", sent]);
+          // read() and explain() may answer later (a promise): a journey holds one to see the page wait.
+          return Promise.resolve(documents.read(server.documentCalls.filter((c) => c[0] === "READ").length, sent))
+            .then((answer) => (answer ? json(answer) : json({ detail: "Nothing could be read on this page. Try a clearer photo." }, 422)));
+        }
+        server.documentCalls.push(["EXPLAIN", sent]);
+        return Promise.resolve(documents.explain(sent)).then((answer) => json(answer));
+      }
       if (p === "/conversations" && req.method() === "POST") {
         const asked = req.postDataJSON();
         server.created.push(asked);
@@ -287,6 +316,73 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     },
   };
   return server;
+}
+
+/** Width and height of a JPEG, from its frame header; null when the bytes are not a JPEG. */
+export function jpegSize(buf) {
+  if (!buf || buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let at = 2;
+  while (at + 9 < buf.length) {
+    if (buf[at] !== 0xff) return null;
+    const marker = buf[at + 1];
+    const length = buf.readUInt16BE(at + 2);
+    // SOF0 to SOF15, without the three that are not frame headers (DHT, JPG, DAC)
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: buf.readUInt16BE(at + 5), width: buf.readUInt16BE(at + 7) };
+    }
+    at += 2 + length;
+  }
+  return null;
+}
+
+/** What a form sent: { text } or { image: { bytes, jpeg, width, height } } (multipart/form-data). */
+function formParts(req) {
+  const body = req.postDataBuffer() || Buffer.alloc(0);
+  const boundary = /boundary=(.+)$/.exec(req.headers()["content-type"] || "")?.[1];
+  const out = {};
+  if (!boundary) return out;
+  const mark = Buffer.from(`--${boundary}`);
+  for (let at = body.indexOf(mark); at >= 0; ) {
+    const next = body.indexOf(mark, at + mark.length);
+    if (next < 0) break;
+    const part = body.subarray(at + mark.length + 2, next - 2); // without the line ends around it
+    const split = part.indexOf("\r\n\r\n");
+    const head = part.subarray(0, split).toString("latin1");
+    const data = part.subarray(split + 4);
+    const name = /name="([^"]+)"/.exec(head)?.[1];
+    if (name === "text") out.text = data.toString("utf8");
+    if (name === "image") {
+      const size = jpegSize(data);
+      out.image = { bytes: data.length, jpeg: Boolean(size), width: size?.width ?? null, height: size?.height ?? null };
+    }
+    at = next;
+  }
+  return out;
+}
+
+/**
+ * A small PDF with one page for each list of lines, as bytes: plain text in Helvetica, which is
+ * not inside the file (the reader draws it with a font of its own). Lines are ASCII only.
+ */
+export function makePdf(pages) {
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  const kids = [];
+  for (const lines of pages) {
+    const content = `BT /F1 24 Tf 72 700 Td 34 TL ${lines.map((l) => `(${l.replace(/[()\\]/g, "\\$&")}) Tj T*`).join(" ")} ET`;
+    const contentId = objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    kids.push(objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`));
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((o, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
 }
 
 /** Someone who has used TalkMotion before: the first-time questions are answered. */
@@ -490,7 +586,7 @@ export async function tabTo(page, name, { max = 80 } = {}) {
     await page.keyboard.press("Tab");
     const got = await page.evaluate(() => {
       const el = document.activeElement;
-      return el && el !== document.body ? (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ") : "";
+      return el && el !== document.body ? (el.getAttribute("aria-label") || el.innerText || el.labels?.[0]?.innerText || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ") : "";
     });
     if (got === name) return i + 1;
   }

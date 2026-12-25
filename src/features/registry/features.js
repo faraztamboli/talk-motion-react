@@ -205,6 +205,37 @@ export const FEATURES = [
     },
     synonyms: ["letter", "form", "bill", "document", "mail", "explain", "plain english", "read", "photo", "paperwork"],
     intents: ["understand this letter", "what does this letter mean", "explain this form", "help me read this", "i got a letter"],
+    // Deaf-first WP14: with the flag the page takes several pages or a PDF, shows the original
+    // beside the explanation and marks details that are not in the document. Search offers "pdf"
+    // and "pages" only while the page can do them.
+    variants: [
+      {
+        flag: "document_check",
+        name: "Understand a document",
+        description:
+          "Photos, a PDF or pasted text of a letter, bill or form, explained in plain English beside the original, with dates and amounts checked against it.",
+        home: {
+          order: 3,
+          label: "Understand a document",
+          hint: "Photos, a PDF or pasted text of a letter, bill or form, explained in plain English beside the original.",
+          color: "#2f54eb",
+        },
+        synonyms: [
+          "letter", "form", "bill", "document", "mail", "explain", "plain english", "read", "photo", "paperwork",
+          "pdf", "pages", "scan", "contract", "notice",
+        ],
+        intents: [
+          "understand this letter",
+          "what does this letter mean",
+          "explain this form",
+          "help me read this",
+          "i got a letter",
+          "understand a document",
+          "explain this pdf",
+          "a letter with several pages",
+        ],
+      },
+    ],
   },
   {
     id: "show-text",
