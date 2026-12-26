@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-import { OFFLINE_FILES_NAME, offlineFileList, onlyWritten } from "./src/features/offline/fileList.js";
+import { OFFLINE_FILES_NAME, offlineFileList, onlyWritten, withHashes } from "./src/features/offline/fileList.js";
 
 // Build from the project's real path. When it's opened through a junction or symlink
 // (C:\Users\faruk -> D:\Users\faruk), Vite resolves modules to their real path but
@@ -71,7 +72,9 @@ function offlineFilesPlugin() {
     },
     writeBundle(options, bundle) {
       if (!list || !options.dir) return;
-      fs.writeFileSync(path.join(options.dir, OFFLINE_FILES_NAME), `${JSON.stringify(onlyWritten(list, bundle), null, 1)}\n`);
+      // of the files as they are on the disk, which is what the web server will send
+      const sha256Of = (file) => createHash("sha256").update(fs.readFileSync(path.join(options.dir, file))).digest("hex");
+      fs.writeFileSync(path.join(options.dir, OFFLINE_FILES_NAME), `${JSON.stringify(withHashes(onlyWritten(list, bundle), sha256Of), null, 1)}\n`);
     },
   };
 }

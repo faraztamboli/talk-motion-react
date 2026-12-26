@@ -15,6 +15,13 @@
 //            open from what the device kept; a page that was not kept says it needs a connection
 //            and names the pages that work; back online it carries on by itself; with the flag
 //            taken away the worker and everything it kept are removed.
+//   dead     (REVIEW-R68, R68-W1) the connection is gone while the browser calls it open: words
+//            spoken into it stay on the screen with what is known about them until the server has
+//            answered, and are said once, or the person decides; with the flag and without it,
+//            with a server that answers for each message and with the one from before;
+//   release  (R68-W2, R68-W3) keeping the files is cut off, or meets a release half way: nothing
+//            wrong is kept, and it is put right after the connection is back, and by itself; a
+//            wrong file already on the device; a site that has gone back to the version before.
 // The device's voice is a stand-in (headless Chrome has none): what is checked is what the page
 // asks a voice to say, not what a person hears. A real phone's voice, a phone that drops the page
 // in the background, and a real network going away are for a person to check.
@@ -305,24 +312,38 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
 
 /** The build on a web server of its own that can be stopped and started again at the same address. */
 function ownWebServer(dist) {
+  // cut: files whose sending breaks off; wrong: files the site answers with its page; older: the
+  // site is back at a version without offline mode; slow: how long a page takes, in ms.
+  const now = { cut: new Set(), wrong: new Set(), older: false, slow: 0 };
   let port = 0;
   let server = null;
   const asked = [];
   const handler = (req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
     asked.push(pathname);
-    const file = path.normalize(path.join(dist, pathname));
-    const found = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
-    if (!found && path.extname(file)) {
-      res.writeHead(404).end();
+    if (now.cut.has(pathname)) {
+      res.writeHead(200, { "Content-Type": "text/javascript", "Content-Length": 5000 });
+      res.write("/* the first part");
+      setTimeout(() => res.destroy(), 50);
       return;
     }
+    if (now.older) {
+      const page = !path.extname(pathname);
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-cache" });
+        res.end("<!doctype html><title>older</title><h1>The version before</h1>");
+      }, page ? now.slow : 0);
+      return;
+    }
+    const file = path.normalize(path.join(dist, pathname));
+    const found = !now.wrong.has(pathname) && file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
     const send = found ? file : path.join(dist, "index.html");
     res.writeHead(200, { "Content-Type": TYPES[path.extname(send)] || "application/octet-stream", "Cache-Control": "no-cache" });
     fs.createReadStream(send).pipe(res);
   };
   return {
     asked,
+    now,
     async start() {
       server = http.createServer(handler);
       await new Promise((resolve, reject) => {
@@ -547,6 +568,223 @@ async function openWithoutConnection(browser) {
   }
 }
 
+// --------------------------------------------------------------------------- R68-W1: a dead connection
+
+const undelivered = (page) => page.locator(".conv-unsent");
+const oneLine = async (locator) => (await locator.first().innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+const saidInConversation = (server) => server.spoken.filter((u) => u.text === DRAFT).length;
+
+async function deadConnection(browser, { flag, answers, how }) {
+  const where = `dead, flag ${flag ? "on" : "off"}, ${answers ? "answering server" : "server from before"}, words ${how}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson() });
+  server.answers = answers;
+  server.remembers = true;
+  const { context, page } = await openPerson(browser, { width: 390, height: 844, server, voice: "local" });
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+    await typingBox(page).fill(DRAFT);
+    server.deafen(how);
+    await speakButton(page).click();
+    await undelivered(page).waitFor({ timeout: 4000 });
+    const early = await oneLine(undelivered(page));
+    record(where, "within a few seconds the screen says the words are not said yet, with the words", early.startsWith("Still sending. Not said yet.") && early.includes(DRAFT), early);
+    await page.waitForFunction(() => document.querySelector(".conv-connection")?.innerText.trim() !== "You: Online", null, { timeout: 8000 });
+    const doubt = await oneLine(undelivered(page));
+    record(where, "the connection is found to be gone though the browser called it open; the words are still there", doubt.includes(DRAFT) && !doubt.startsWith("Still sending"), doubt);
+    await online(page);
+    if (!answers && how === "lost") {
+      await page.locator(".conv-unsent--unknown").waitFor({ timeout: 10000 });
+      const asks = await oneLine(undelivered(page));
+      record(where, "connected again: the screen says it may not have been said, and nothing is said by itself", asks.startsWith("This may not have been said") && asks.includes(DRAFT) && saidInConversation(server) === 0, asks);
+      await page.getByRole("button", { name: "Say it again", exact: true }).click();
+    }
+    await undelivered(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    record(where, "in the end the words were said once, and the notice is gone", saidInConversation(server) === 1 && (await undelivered(page).count()) === 0, `said ${saidInConversation(server)} times; ${await oneLine(undelivered(page))}`);
+    record(where, "they are in the captions once", (await page.locator('.conv-captions [role="log"]').getByText(DRAFT).count()) === 1);
+    record(where, "the device's own voice said nothing by itself", (await said(page)).length === 0);
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await page.screenshot({ path: path.join(OUT, `M-dead-stopped-${flag}-${answers}-${how}.png`) }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
+/** The same with the connection away for longer than words may wait: what it looks like. */
+async function deadForLong(browser, [width, height], flag) {
+  const where = `dead for long ${width}, flag ${flag ? "on" : "off"}`;
+  const shot = (what) => page.screenshot({ path: path.join(OUT, `M-dead-${what}-${width}-${flag ? "on" : "off"}.png`) });
+  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson(flag ? { theme: "dark" } : {}) });
+  server.answers = true;
+  const { context, page } = await openPerson(browser, { width, height, server, voice: "local", theme: flag ? "dark" : "light" });
+  const looks = async (what) => {
+    await page.waitForTimeout(400);
+    record(where, `${what}: the words are whole on the screen`, await onScreen(undelivered(page).locator("q").first()));
+    const newest = await newestWhole(page);
+    record(where, `${what}: the newest caption is whole on the screen`, newest.ok, JSON.stringify(newest));
+    // The smallest phone while it reconnects, with the longer line about the device's voice: the
+    // typing box is below the edge then, and must come onto the screen by scrolling.
+    const tight = width === 320 && flag && what === "Connection dropped";
+    if (tight && !(await onScreen(typingBox(page)))) {
+      note(where, `${what}: the typing box is below the edge of the smallest screen until the connection is back`, "it is reached by scrolling");
+      await typingBox(page).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(200);
+    }
+    record(where, `${what}: the typing box is on the screen too${tight ? ", or comes onto it by scrolling" : ""}`, await onScreen(typingBox(page)));
+    await checked(where, what, page);
+    await recordText(recorder, where, `${what}: no text is cut off`, page);
+    await shot(what.replace(/ /g, "-").toLowerCase());
+  };
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+    server.say(1, LINES[0]);
+    server.say(2, LINES[1]);
+    await page.getByText(LINES[1]).first().waitFor();
+    record(where, "the page is in the theme asked for", (await page.evaluate(() => document.documentElement.dataset.theme)) === (flag ? "dark" : "light"), await page.evaluate(() => document.documentElement.dataset.theme));
+    await typingBox(page).fill(DRAFT);
+    server.deafen("lost");
+    server.socketDown = true;
+    await speakButton(page).click();
+    await page.locator(".conv-unsent--sending").waitFor({ timeout: 4000 });
+    await looks("Still sending");
+    await page.locator(".conv-unsent--checking").waitFor({ timeout: 8000 });
+    await looks("Connection dropped");
+    if (flag) record(where, "the words on their way are kept in this tab, for a reload", (await keptDraft(page))?.undelivered?.[0]?.text === DRAFT, JSON.stringify(await keptDraft(page)));
+    else record(where, "without the flag nothing is put in any storage", !(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).includes("medicine"));
+    await page.waitForTimeout(8000); // longer than words may wait to be said
+    server.socketDown = false;
+    await online(page, 60000);
+    await page.locator(".conv-unsent--unsent").waitFor({ timeout: 10000 });
+    const text = await oneLine(undelivered(page));
+    record(where, "too late to be said by itself: the screen says it was not spoken, and nothing was said", text.startsWith("Not said: the connection dropped.") && saidInConversation(server) === 0, text);
+    await looks("Not spoken");
+    await page.getByRole("button", { name: "Say it now", exact: true }).click();
+    await undelivered(page).waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    record(where, "Say it now: said once, and the notice is gone", saidInConversation(server) === 1 && (await undelivered(page).count()) === 0);
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await shot("stopped").catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
+// --------------------------------------------------------------------------- R68-W2, R68-W3: releases
+
+async function releases(browser) {
+  const list = JSON.parse(fs.readFileSync(path.join(DIST, "offline-files.json"), "utf8"));
+  const target = list.files.find((f) => /\/ShowTextPage\.[^/]+\.js$/.test(f));
+  if (!record("release", "the build's list has the file of Show text", Boolean(target))) return;
+  const part = async (name, step) => {
+    const where = `release, ${name}`;
+    const web = ownWebServer(DIST);
+    const url = await web.start();
+    const server = makeServer({ flags: PAGES, preferences: returningPerson(), phrases: PHRASES, pass: CARD });
+    const { context, page } = await openPerson(browser, { width: 390, height: 844, server, account: "1", ownFlags: false });
+    const net = { down: false };
+    await context.routeWebSocket(/^wss?:\/\/localhost:\d+/, (ws) => (net.down ? ws.close({ code: 1012, reason: "down" }) : ws.connectToServer()));
+    const mark = (value, timeout) => page.waitForSelector(`html[data-tm-offline-shell="${value}"]`, { timeout, state: "attached" });
+    /** Everything is gone: does Show text open and show words? */
+    const showTextWithoutConnection = async () => {
+      await web.stop();
+      server.offline = true;
+      server.socketDown = true;
+      net.down = true;
+      const fresh = await context.newPage();
+      await goto(fresh, url, "/show", ".tm-show-page h1");
+      await fresh.getByRole("textbox", { name: "What do you want to show?" }).fill(WORDS);
+      await fresh.getByRole("button", { name: "Show it large", exact: true }).click();
+      await stageWords(fresh).waitFor({ timeout: 8000 });
+      return (await stageWords(fresh).innerText()).trim() === WORDS;
+    };
+    try {
+      await step({ where, web, url, context, page, mark, showTextWithoutConnection });
+    } catch (ex) {
+      record(where, "works to the end", false, ex.message.split("\n")[0]);
+      await page.screenshot({ path: path.join(OUT, `M-release-stopped-${name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+    } finally {
+      await web.stop().catch(() => {});
+      await context.close().catch(() => {});
+    }
+  };
+
+  await part("cut off", async ({ where, web, url, context, page, mark, showTextWithoutConnection }) => {
+    web.now.cut.add(target);
+    await goto(page, url, "/dashboard", ".tm-first__primary");
+    await mark("files-missing", 60000);
+    const d = await device(page);
+    record(where, "keeping the files breaks off: the file is not kept, and no page is kept without its files", !d.kept.includes(target) && !d.kept.includes("/index.html"), `${d.kept.length} kept`);
+    await context.setOffline(true);
+    web.now.cut.clear();
+    await page.waitForTimeout(500);
+    await context.setOffline(false);
+    await mark("ready", 20000);
+    record(where, "the connection is back: the files are kept without the app being opened again", (await device(page)).kept.length === list.files.length + 1);
+    record(where, "and then, with no connection, Show text opens and shows words", await showTextWithoutConnection());
+  });
+
+  await part("half way", async ({ where, web, url, page, mark, showTextWithoutConnection }) => {
+    web.now.wrong.add(target);
+    await goto(page, url, "/dashboard", ".tm-first__primary");
+    await mark("files-missing", 60000);
+    record(where, "the site answers with its page in place of a file: it is not kept under the file's name", !(await device(page)).kept.includes(target));
+    web.now.wrong.clear();
+    await mark("ready", 60000); // tried again after 30 s
+    record(where, "the release is finished: the files are kept by themselves, with nothing done", (await device(page)).kept.length === list.files.length + 1);
+    record(where, "and then, with no connection, Show text opens and shows words", await showTextWithoutConnection());
+  });
+
+  await part("wrong file already kept", async ({ where, url, page, mark, showTextWithoutConnection }) => {
+    await goto(page, url, "/dashboard", ".tm-first__primary");
+    await mark("ready", 60000);
+    const poison = (paths) => page.evaluate(async (files) => {
+      const cache = await caches.open("tm-offline-v1");
+      for (const f of files) await cache.put(f, new Response("<!doctype html><title>TalkMotion</title>", { headers: { "Content-Type": "text/html" } }));
+    }, paths);
+    await poison([target, list.entry[0]]);
+    await goto(page, url, "/show", ".tm-show-page h1");
+    record(where, "with a page kept under two program files' names, the app and Show text open", true);
+    await mark("ready", 60000);
+    const right = await page.evaluate(async ([files, sha]) => {
+      const cache = await caches.open("tm-offline-v1");
+      for (const f of files) {
+        const digest = await crypto.subtle.digest("SHA-256", await (await cache.match(f)).arrayBuffer());
+        if ([...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") !== sha[f]) return f;
+      }
+      return "all";
+    }, [list.files, list.sha256]);
+    record(where, "and every kept file is the right one again", right === "all", right);
+    record(where, "and then, with no connection, Show text opens and shows words", await showTextWithoutConnection());
+  });
+
+  for (const slow of [0, 7000]) {
+    await part(`back to the version before${slow ? ", 7 s to answer" : ""}`, async ({ where, web, url, page, mark }) => {
+      await goto(page, url, "/dashboard", ".tm-first__primary");
+      await mark("ready", 60000);
+      web.now.older = true;
+      web.now.slow = slow;
+      await page.goto(`${url}/show`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      const first = await page.title();
+      if (slow) note(where, "the first page after going back", first === "older" ? "the older version" : "the kept one, once: the site took longer than 5 s");
+      else record(where, "the first page is the site's own", first === "older", first);
+      const left = async () => page.evaluate(async () => ({ workers: (await navigator.serviceWorker.getRegistrations()).length, caches: (await caches.keys()).filter((n) => n.startsWith("tm-offline-")).length }));
+      let d = await left();
+      for (let i = 0; i < 40 && (d.workers || d.caches); i += 1) {
+        await page.waitForTimeout(500);
+        d = await left();
+      }
+      record(where, "the worker has removed itself and everything it kept", d.workers === 0 && d.caches === 0, JSON.stringify(d));
+      await page.goto(`${url}/show`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      record(where, "the next page is the site's own, however long it takes", (await page.title()) === "older", await page.title());
+    });
+  }
+}
+
 const browser = await launch();
 try {
   await Promise.all([
@@ -555,6 +793,10 @@ try {
     flagOff(browser),
     openWithoutConnection(browser),
   ]);
+  const kinds = [true, false].flatMap((flag) => [true, false].flatMap((answers) => ["lost", "heard"].map((how) => ({ flag, answers, how }))));
+  await Promise.all(kinds.map((kind) => deadConnection(browser, kind)));
+  await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => deadForLong(browser, size, flag))));
+  await releases(browser);
   note("all", "what a person still has to check", "a real phone's own voice saying the words; a phone that drops the page in the background; a real network going away and coming back; a screen reader reading the lines");
 } finally {
   await browser.close();

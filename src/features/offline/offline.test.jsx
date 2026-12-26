@@ -3,7 +3,8 @@
  *
  * - the build's list of files to keep: the app's start and the three pages, nothing else;
  * - the service worker (public/sw.js), run here against a made-up browser: what it keeps, what it
- *   answers from the device and when, and what it never touches;
+ *   answers from the device and when, what it never touches, how it recovers from a try that was
+ *   cut off or met a release half way, and that it removes itself after a rollback;
  * - the page's side: registering, handing over the list, and taking everything away again;
  * - the account's last-known flags: when they are kept, used and removed;
  * - the notice in words, and the page shown where a page could not be loaded.
@@ -11,11 +12,13 @@
 import React from "react";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
-import { OFFLINE_PAGES, offlineFileList, onlyWritten } from "./fileList";
+import { OFFLINE_PAGES, offlineFileList, onlyWritten, withHashes } from "./fileList";
 import { CACHE_PREFIX, FILES_URL, STATE_ATTRIBUTE, SW_URL, startOfflineShell, stopOfflineShell, validList } from "./shell";
+import { RETRY_MS, keepOfflineShell } from "./useOfflineShell";
 import { LAST_FLAGS_KEY, LAST_FLAGS_MAX_AGE_MS, forgetLastFlags, readLastFlags, rememberLastFlags } from "./lastFlags";
 import OfflineNotice, { PageNotLoaded, isLoadFailure } from "./OfflineNotice";
 import ErrorBoundary from "../../components/ErrorBoundary";
@@ -52,7 +55,7 @@ describe("the build's list of files to keep", () => {
   it("is the app's start and the three pages with what each loads, also later, and nothing else", () => {
     expect(OFFLINE_PAGES).toEqual(["features/showText/ShowTextPage.jsx", "features/speakingForMe/PhrasesPage.jsx", "features/pass/PassPage.jsx"]);
     const list = offlineFileList(build());
-    expect(list.version).toBe(1);
+    expect(list.version).toBe(2);
     expect(list.entry).toEqual(["/assets/index.aaa.js"]);
     expect(list.files).toEqual(
       [
@@ -90,6 +93,12 @@ describe("the build's list of files to keep", () => {
     delete bundle["assets/index.aaa.js"];
     expect(() => onlyWritten(list, bundle)).toThrow(/start file not written/);
   });
+
+  it("gives each file its fingerprint, so that a wrong file can be told from the right one", () => {
+    const list = withHashes({ version: 2, entry: ["/assets/a.js"], files: ["/assets/a.js", "/assets/b.css"] }, (file) => `hash of ${file}`);
+    expect(list.sha256).toEqual({ "/assets/a.js": "hash of /assets/a.js", "/assets/b.css": "hash of /assets/b.css" });
+    expect(list.files).toHaveLength(2);
+  });
 });
 
 // --------------------------------------------------------------------------- the service worker
@@ -120,8 +129,9 @@ function worker(net) {
     addEventListener: (type, fn) => {
       listeners[type] = fn;
     },
+    registration: { unregister: vi.fn(async () => true) },
   };
-  const caches = { open: async (name) => open(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name) };
+  const caches = { has: async (name) => stores.has(name), open: async (name) => open(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name) };
   const fetchFn = async (request, options) => {
     const url = new URL(typeof request === "string" ? request : request.url, ORIGIN);
     asked.push({ path: url.pathname, options });
@@ -129,7 +139,7 @@ function worker(net) {
   };
   const source = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
   // eslint-disable-next-line no-new-func
-  new Function("self", "caches", "fetch", "setTimeout", "clearTimeout", "URL", "Promise", source)(
+  new Function("self", "caches", "fetch", "setTimeout", "clearTimeout", "URL", "Promise", "crypto", source)(
     scope,
     caches,
     fetchFn,
@@ -137,7 +147,8 @@ function worker(net) {
     (...args) => setTimeout(...args),
     (...args) => clearTimeout(...args),
     URL,
-    Promise
+    Promise,
+    webcrypto
   );
   const cache = () => open("tm-offline-v1").data;
   const message = async (data) => {
@@ -150,21 +161,36 @@ function worker(net) {
   /** What the worker answers for a request, or undefined when it leaves the request alone. */
   const request = (pathname, { mode = "cors", method = "GET", origin = ORIGIN } = {}) => {
     let answer;
-    listeners.fetch({ request: { url: origin + pathname, method, mode }, respondWith: (p) => (answer = p) });
+    listeners.fetch({ request: { url: origin + pathname, method, mode }, respondWith: (p) => (answer = p), waitUntil: (p) => (after.last = p) });
     return answer;
   };
-  return { listeners, stores, cache, message, request, asked, scope, source };
+  /** What the worker goes on doing after it has answered for a page. */
+  const after = { last: null };
+  return { after, listeners, stores, cache, message, request, asked, scope, source };
 }
 
-const res = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, body, clone: () => res(body, status), text: async () => body });
+const HTML = "text/html; charset=utf-8";
+const res = (body, status = 200, type = HTML) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  body,
+  headers: { get: (name) => (name.toLowerCase() === "content-type" ? type : null) },
+  clone: () => res(body, status, type),
+  text: async () => body,
+  arrayBuffer: async () => Buffer.from(body),
+});
 const PAGE = '<html><script type="module" src="/assets/index.aaa.js"></script></html>';
 const FILES = ["/assets/index.aaa.js", "/assets/index.aaa.css", "/assets/ShowTextPage.ccc.js"];
-const site = (pathname) => (pathname === "/index.html" ? res(PAGE) : pathname.startsWith("/assets/") ? res(`file ${pathname}`) : res("other"));
+const typeOf = (p) => (p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "image/png");
+const file = (p) => res(`file ${p}`, 200, typeOf(p));
+const site = (p) => (p === "/index.html" ? res(PAGE) : p === "/offline-files.json" ? res(JSON.stringify({ version: 2, files: FILES }), 200, "application/json") : p.startsWith("/assets/") ? file(p) : res("other"));
+const hashes = (files) => Object.fromEntries(files.map((f) => [f, createHash("sha256").update(`file ${f}`).digest("hex")]));
+const ask = (files = FILES, entry = ["/assets/index.aaa.js"]) => ({ type: "tm-offline-files", files, entry, sha256: hashes(files) });
 
 describe("the service worker", () => {
   it("keeps exactly the listed files and the page that names the start file", async () => {
     const w = worker(site);
-    expect(await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] })).toEqual({ ok: true, files: 3 });
+    expect(await w.message(ask())).toEqual({ ok: true, files: 3 });
     expect([...w.cache().keys()].sort()).toEqual(["/index.html", ...FILES].sort());
     expect(w.cache().get("/index.html").body).toBe(PAGE);
     // the page is asked afresh, not from the browser's own store
@@ -175,10 +201,10 @@ describe("the service worker", () => {
 
   it("a new list replaces the old one: new files are added, files no longer listed are removed", async () => {
     const w = worker(site);
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     const next = ["/assets/index.aaa.js", "/assets/PassPage.eee.js"];
     w.asked.length = 0;
-    expect((await w.message({ type: "tm-offline-files", files: next, entry: ["/assets/index.aaa.js"] })).ok).toBe(true);
+    expect((await w.message(ask(next))).ok).toBe(true);
     expect([...w.cache().keys()].sort()).toEqual(["/index.html", ...next].sort());
     // what was already kept is not fetched again
     expect(w.asked.map((a) => a.path).sort()).toEqual(["/assets/PassPage.eee.js", "/index.html"]);
@@ -186,28 +212,149 @@ describe("the service worker", () => {
 
   it("does not keep a page that names another build's start file, and leaves what it had", async () => {
     const w = worker(site);
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     const before = [...w.cache().keys()].sort();
-    const reply = await w.message({ type: "tm-offline-files", files: ["/assets/index.NEW.js"], entry: ["/assets/index.NEW.js"] });
+    const reply = await w.message(ask(["/assets/index.NEW.js"], ["/assets/index.NEW.js"]));
     expect(reply).toEqual({ ok: false, reason: "page-and-list-differ" });
     expect([...w.cache().keys()].sort()).toEqual(before);
   });
 
-  it("keeps nothing when one file cannot be fetched (never a page without its files)", async () => {
-    const w = worker((p) => (p === "/assets/index.aaa.css" ? res("gone", 404) : site(p)));
-    expect(await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] })).toEqual({ ok: false, reason: "failed" });
-    expect([...w.cache().keys()]).toEqual([]);
+  it("never keeps a page without its files: cut off in the middle, the next try fetches only what is missing", async () => {
+    let cut = true;
+    const w = worker((p) => {
+      if (cut && p === "/assets/index.aaa.css") throw new TypeError("Failed to fetch");
+      return site(p);
+    });
+    expect(await w.message(ask())).toEqual({ ok: false, reason: "files-missing" });
+    expect(w.cache().has("/index.html")).toBe(false);
+    cut = false;
+    w.asked.length = 0;
+    expect(await w.message(ask())).toEqual({ ok: true, files: 3 });
+    expect(w.asked.map((a) => a.path).sort()).toEqual(["/assets/index.aaa.css", "/index.html"]);
+  });
+
+  it("an update that is cut off leaves the older page and all of its files working", async () => {
+    let page = PAGE;
+    const w = worker((p) => {
+      if (p === "/index.html") return res(page);
+      if (p === "/assets/Show.v2.js") throw new TypeError("Failed to fetch");
+      return site(p);
+    });
+    await w.message(ask());
+    page = PAGE.replace("index.aaa.js", "index.v2.js");
+    expect((await w.message(ask(["/assets/index.v2.js", "/assets/Show.v2.js"], ["/assets/index.v2.js"]))).ok).toBe(false);
+    expect(w.cache().get("/index.html").body).toBe(PAGE);
+    for (const f of FILES) expect(w.cache().get(f).body).toBe(`file ${f}`);
+  });
+
+  // REVIEW-R68, R68-W2. The live web server answers "200" with the app's page for a missing file.
+  describe("when the site sends something else under a file's name (in the middle of a release)", () => {
+    const wrong = {
+      "the app's page": () => res(PAGE),
+      "the app's page, said to be a program": () => res(PAGE, 200, "text/javascript"),
+      "another build's file": () => res("other bytes", 200, "text/javascript"),
+      "the right bytes, sent as a page (a browser refuses them)": (p) => res(`file ${p}`),
+      "half of the file": (p) => res(`file ${p}`.slice(0, 9), 200, "text/javascript"),
+    };
+    it.each(Object.keys(wrong))("%s is not kept, and the next try puts it right", async (what) => {
+      let mixed = true;
+      const target = "/assets/ShowTextPage.ccc.js";
+      const w = worker((p) => (mixed && p === target ? wrong[what](p) : site(p)));
+      expect(await w.message(ask())).toEqual({ ok: false, reason: "files-missing" });
+      expect(w.cache().has(target)).toBe(false);
+      expect(w.cache().has("/index.html")).toBe(false);
+      mixed = false;
+      expect(await w.message(ask())).toEqual({ ok: true, files: 3 });
+      expect(w.cache().get(target).body).toBe(`file ${target}`);
+    });
+
+    it.each(Object.keys(wrong))("a device that already holds %s repairs itself with the next list", async (what) => {
+      const target = "/assets/ShowTextPage.ccc.js";
+      const w = worker(site);
+      await w.message(ask());
+      w.cache().set(target, wrong[what](target));
+      w.asked.length = 0;
+      expect(await w.message(ask())).toEqual({ ok: true, files: 3 });
+      expect(w.cache().get(target).body).toBe(`file ${target}`);
+      expect(w.asked.map((a) => a.path).sort()).toEqual([target, "/index.html"]);
+    });
+
+    it("a page kept under a program file's name is thrown away when it is asked for, and the network answers", async () => {
+      const w = worker(site);
+      await w.message(ask());
+      for (const f of ["/assets/index.aaa.js", "/assets/index.aaa.css"]) {
+        w.cache().set(f, res(PAGE));
+        expect((await w.request(f)).body).toBe(`file ${f}`);
+        expect(w.cache().has(f)).toBe(false);
+      }
+    });
+
+    it("a list without a fingerprint for every file is refused", async () => {
+      const w = worker(site);
+      expect(await w.message({ ...ask(), sha256: undefined })).toEqual({ ok: false, reason: "bad-list" });
+      expect(await w.message({ ...ask(), sha256: hashes(FILES.slice(1)) })).toEqual({ ok: false, reason: "bad-list" });
+      expect(await w.message({ ...ask(), sha256: { ...hashes(FILES), [FILES[0]]: "short" } })).toEqual({ ok: false, reason: "bad-list" });
+      expect(w.asked).toEqual([]);
+    });
+  });
+
+  it("two tabs with the lists of two builds are served one after the other", async () => {
+    // the first list takes longer: side by side, it would end last and remove the second one's files
+    const w = worker(async (p) => {
+      if (p === "/assets/index.aaa.js") await new Promise((resolve) => setTimeout(resolve, 30));
+      return p === "/index.html" ? res(PAGE + "/assets/index.v2.js") : site(p);
+    });
+    const next = ["/assets/index.v2.js", "/assets/Show.v2.js"];
+    const replies = await Promise.all([w.message(ask()), w.message(ask(next, ["/assets/index.v2.js"]))]);
+    expect(replies.map((r) => r.ok)).toEqual([true, true]);
+    expect([...w.cache().keys()].sort()).toEqual(["/index.html", ...next].sort());
+  });
+
+  // REVIEW-R68, R68-W3. A version without offline mode cannot remove the worker: it goes by itself.
+  describe("when the site has gone back to a version without offline mode", () => {
+    const visit = async (net) => {
+      let old = false;
+      const w = worker((p) => (old ? net(p) : site(p)));
+      await w.message(ask());
+      w.stores.set("someone-elses", new Map());
+      old = true;
+      await w.request("/show", { mode: "navigate" }).catch(() => {});
+      await w.after.last;
+      return { gone: w.scope.registration.unregister.mock.calls.length === 1 && !w.stores.has("tm-offline-v1"), others: w.stores.has("someone-elses") };
+    };
+    it("it removes itself and only its own files, also where the server says 'not found'", async () => {
+      expect(await visit(() => res(PAGE))).toEqual({ gone: true, others: true });
+      expect(await visit((p) => (p === "/offline-files.json" ? res("no", 404) : res(PAGE)))).toEqual({ gone: true, others: true });
+    });
+    it("answering for the page that is still open does not make an empty store again", async () => {
+      const w = worker((p) => (p.startsWith("/assets/") ? file(p) : res(PAGE)));
+      await w.message(ask());
+      await w.request("/show", { mode: "navigate" });
+      await w.after.last;
+      expect((await w.request("/assets/HomePage.fff.js")).body).toBe("file /assets/HomePage.fff.js");
+      expect((await w.request("/show", { mode: "navigate" })).body).toBe(PAGE);
+      expect([...w.stores.keys()]).toEqual([]);
+    });
+    it("it stays while the site is down, unreachable, or still has the list", async () => {
+      const stays = { gone: false, others: true };
+      expect(await visit(() => res("bad gateway", 502))).toEqual(stays);
+      expect(await visit(() => res("404 page not found", 404, "text/plain"))).toEqual(stays); // a gateway with no server behind it
+      expect(await visit(() => {
+        throw new TypeError("Failed to fetch");
+      })).toEqual(stays);
+      expect(await visit(site)).toEqual(stays);
+    });
   });
 
   it("refuses a list with anything that is not one of the app's own program files", async () => {
     const w = worker(site);
     const entry = ["/assets/index.aaa.js"];
     for (const bad of ["/api/v1/me", "/assets/../api/v1/me", "https://other.example/assets/x.js", "//other.example/assets/x.js", "/assets/x.js?token=1", "/index.html", 7]) {
-      expect(await w.message({ type: "tm-offline-files", files: [...FILES, bad], entry })).toEqual({ ok: false, reason: "bad-list" });
+      expect(await w.message(ask([...FILES, bad], entry))).toEqual({ ok: false, reason: "bad-list" });
     }
-    expect(await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/not-listed.js"] })).toEqual({ ok: false, reason: "bad-list" });
-    expect(await w.message({ type: "tm-offline-files", files: [], entry })).toEqual({ ok: false, reason: "bad-list" });
-    expect(await w.message({ type: "tm-offline-files", files: Array.from({ length: 301 }, (_, i) => `/assets/f${i}.js`), entry: ["/assets/f0.js"] })).toEqual({ ok: false, reason: "bad-list" });
+    expect(await w.message(ask(FILES, ["/assets/not-listed.js"]))).toEqual({ ok: false, reason: "bad-list" });
+    expect(await w.message(ask([], entry))).toEqual({ ok: false, reason: "bad-list" });
+    expect(await w.message(ask(Array.from({ length: 301 }, (_, i) => `/assets/f${i}.js`), ["/assets/f0.js"]))).toEqual({ ok: false, reason: "bad-list" });
     expect([...w.cache().keys()]).toEqual([]);
     expect(w.asked).toEqual([]);
     // any other message is not for it
@@ -216,7 +363,7 @@ describe("the service worker", () => {
 
   it("a page comes from the network when the network answers", async () => {
     const w = worker(site);
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     w.cache().set("/index.html", res("the kept page"));
     const answer = await w.request("/show", { mode: "navigate" });
     expect(answer.body).toBe("other"); // what the network said for /show, not the kept page
@@ -230,7 +377,7 @@ describe("the service worker", () => {
       if (mode === "down") return res("bad gateway", 502);
       return site(p);
     });
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     mode = "fail";
     expect((await w.request("/show", { mode: "navigate" })).body).toBe(PAGE);
     expect((await w.request("/phrases", { mode: "navigate" })).body).toBe(PAGE);
@@ -248,7 +395,7 @@ describe("the service worker", () => {
     // a "not found" from the server is an answer, and is passed on
     mode = "ok";
     const w2 = worker((p) => (p === "/index.html" || p.startsWith("/assets/") ? site(p) : res("nope", 404)));
-    await w2.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w2.message(ask());
     expect((await w2.request("/nowhere", { mode: "navigate" })).status).toBe(404);
   });
 
@@ -265,7 +412,7 @@ describe("the service worker", () => {
       calls += 1;
       return site(p);
     });
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     calls = 0;
     expect((await w.request("/assets/index.aaa.js")).body).toBe("file /assets/index.aaa.js");
     expect(calls).toBe(0);
@@ -276,7 +423,7 @@ describe("the service worker", () => {
 
   it("leaves everything else alone: the API, sockets, other sites, uploads, files opened in the tab", async () => {
     const w = worker(site);
-    await w.message({ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] });
+    await w.message(ask());
     expect(w.request("/api/v1/me")).toBeUndefined();
     expect(w.request("/api/v1/me", { mode: "navigate" })).toBeUndefined();
     expect(w.request("/api/v1/language/explain", { method: "POST" })).toBeUndefined();
@@ -314,8 +461,8 @@ describe("the service worker", () => {
 // --------------------------------------------------------------------------- the page's side
 
 describe("the page's side of the service worker", () => {
-  const LIST = { version: 1, entry: ["/assets/index.aaa.js"], files: FILES };
-  function browser({ list = LIST, listStatus = 200, answer = { ok: true, files: 3 } } = {}) {
+  const LIST = { version: 2, entry: ["/assets/index.aaa.js"], files: FILES, sha256: hashes(FILES) };
+  function browser({ list = LIST, listStatus = 200, listType = "application/json", answer = { ok: true, files: 3 } } = {}) {
     const posted = [];
     const active = {
       scriptURL: `${ORIGIN}/sw.js`,
@@ -326,14 +473,16 @@ describe("the page's side of the service worker", () => {
     };
     const registration = { active, unregister: vi.fn(async () => true) };
     const nav = { serviceWorker: { register: vi.fn(async () => registration), ready: Promise.resolve(registration), getRegistrations: vi.fn(async () => [registration]) } };
-    const fetchFn = vi.fn(async () => ({ ok: listStatus === 200, status: listStatus, json: async () => list }));
+    const fetchFn = vi.fn(async () => ({ ok: listStatus === 200, status: listStatus, headers: { get: () => listType }, json: async () => list }));
+    const names = new Set(["tm-offline-v1", "pdf-cache"]);
+    const cacheStore = { keys: async () => [...names], delete: async (name) => names.delete(name) };
     // A channel whose second port answers the first.
     function Channel() {
       this.port1 = {};
       this.port2 = { onmessageFromPage: (data) => this.port1.onmessage({ data }) };
     }
     const doc = document.implementation.createHTMLDocument("t");
-    return { nav, fetchFn, Channel, doc, posted, registration };
+    return { nav, fetchFn, Channel, doc, posted, registration, cacheStore, names };
   }
 
   it("registers the worker for the whole site, asks for the list afresh, hands it over, and marks the page ready", async () => {
@@ -342,7 +491,7 @@ describe("the page's side of the service worker", () => {
     expect(b.nav.serviceWorker.register).toHaveBeenCalledWith(SW_URL, { scope: "/", updateViaCache: "none" });
     expect(SW_URL).toBe("/sw.js");
     expect(b.fetchFn).toHaveBeenCalledWith(FILES_URL, { cache: "no-store" });
-    expect(b.posted).toEqual([{ type: "tm-offline-files", files: FILES, entry: ["/assets/index.aaa.js"] }]);
+    expect(b.posted).toEqual([ask()]);
     expect(b.doc.documentElement.getAttribute(STATE_ATTRIBUTE)).toBe("ready");
   });
 
@@ -351,11 +500,18 @@ describe("the page's side of the service worker", () => {
     expect(await startOfflineShell(refused)).toEqual({ ok: false, reason: "page-and-list-differ" });
     expect(refused.doc.documentElement.getAttribute(STATE_ATTRIBUTE)).toBe("page-and-list-differ");
 
-    const noList = browser({ listStatus: 404 }); // a development server, or no connection
+    const noList = browser({ listStatus: 404 }); // a development server, or a gateway with nothing behind it
     expect(await startOfflineShell(noList)).toEqual({ ok: false, reason: "not-updated" });
     expect(noList.posted).toEqual([]);
+    const cutOff = browser(); // the connection drops in the middle of the list
+    cutOff.fetchFn.mockResolvedValue({ ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => Promise.reject(new TypeError("network error")) });
+    expect(await startOfflineShell(cutOff)).toEqual({ ok: false, reason: "not-updated" });
+    for (const b of [noList, cutOff]) {
+      expect(b.registration.unregister).not.toHaveBeenCalled(); // what was kept before stays
+      expect(b.names.has("tm-offline-v1")).toBe(true);
+    }
 
-    const bad = browser({ list: { version: 1, entry: ["/assets/a.js"], files: ["/assets/a.js", "/api/v1/me"] } });
+    const bad = browser({ list: { ...LIST, files: [...FILES, "/api/v1/me"] } });
     expect(await startOfflineShell(bad)).toEqual({ ok: false, reason: "bad-list" });
     expect(bad.posted).toEqual([]);
 
@@ -367,9 +523,71 @@ describe("the page's side of the service worker", () => {
     expect(await startOfflineShell(throws)).toEqual({ ok: false, reason: "not-updated" });
   });
 
+  it("takes everything away when the site has gone back to a version without the list (its page comes instead)", async () => {
+    const b = browser({ listType: "text/html" });
+    expect(await startOfflineShell(b)).toEqual({ ok: false, reason: "not-offered" });
+    expect(b.nav.serviceWorker.register).not.toHaveBeenCalled();
+    expect(b.registration.unregister).toHaveBeenCalledTimes(1);
+    expect([...b.names]).toEqual(["pdf-cache"]);
+    expect(b.posted).toEqual([]);
+  });
+
+  describe("trying again until the files are kept", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const failing = { ok: false, reason: "files-missing" };
+
+    it("tries again by itself, less and less often, and stops once they are kept", async () => {
+      const start = vi.fn(async () => failing);
+      const stop = keepOfflineShell(start);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(start).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(RETRY_MS[0]);
+      expect(start).toHaveBeenCalledTimes(2);
+      start.mockResolvedValue({ ok: true });
+      await vi.advanceTimersByTimeAsync(RETRY_MS[1]);
+      expect(start).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(start).toHaveBeenCalledTimes(3);
+      stop();
+    });
+
+    it("gives up after the last wait, and starts afresh when the connection comes back", async () => {
+      const start = vi.fn(async () => failing);
+      const stop = keepOfflineShell(start);
+      await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
+      expect(start).toHaveBeenCalledTimes(1 + RETRY_MS.length);
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(start).toHaveBeenCalledTimes(2 + RETRY_MS.length);
+      // that one failed too: the waits start again from the shortest
+      start.mockResolvedValue({ ok: true });
+      await vi.advanceTimersByTimeAsync(RETRY_MS[0]);
+      expect(start).toHaveBeenCalledTimes(3 + RETRY_MS.length);
+      stop();
+    });
+
+    it("stops when the flag is taken away or the app closes, and does not go on in a browser without workers", async () => {
+      const start = vi.fn(async () => failing);
+      keepOfflineShell(start)();
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
+      expect(start).toHaveBeenCalledTimes(0);
+      const never = vi.fn(async () => ({ ok: false, reason: "unsupported" }));
+      const stop = keepOfflineShell(never);
+      await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
+      expect(never).toHaveBeenCalledTimes(1);
+      stop();
+    });
+  });
+
   it("checks the list itself before handing it over", () => {
     expect(validList(LIST)).toBe(true);
-    expect(validList({ ...LIST, version: 2 })).toBe(false);
+    expect(validList({ ...LIST, version: 1 })).toBe(false);
+    expect(validList({ ...LIST, sha256: undefined })).toBe(false);
+    expect(validList({ ...LIST, sha256: hashes(FILES.slice(1)) })).toBe(false);
     expect(validList({ ...LIST, files: [] })).toBe(false);
     expect(validList({ ...LIST, entry: ["/assets/other.js"] })).toBe(false);
     expect(validList({ ...LIST, files: [...FILES, "/index.html"] })).toBe(false);

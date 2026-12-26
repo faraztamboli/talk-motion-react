@@ -16,7 +16,7 @@ const slashes = (value) => String(value || "").replace(/\\/g, "/");
 /**
  * @param {Record<string, object>} bundle  Rollup's output bundle (fileName -> chunk or asset)
  * @param {string[]} pages  source files of the pages, as the end of their path ("showText/ShowTextPage.jsx")
- * @returns {{version: 1, entry: string[], files: string[]}} paths as the browser asks for them
+ * @returns {{version: 2, entry: string[], files: string[]}} paths as the browser asks for them
  */
 export function offlineFileList(bundle, pages = OFFLINE_PAGES) {
   const chunks = Object.values(bundle).filter((item) => item && item.type === "chunk");
@@ -61,7 +61,7 @@ export function offlineFileList(bundle, pages = OFFLINE_PAGES) {
 
   const path = (name) => `/${slashes(name).replace(/^\/+/, "")}`;
   return {
-    version: 1,
+    version: 2,
     entry: entries.map((chunk) => path(chunk.fileName)).sort(),
     files: [...files].map(path).sort(),
   };
@@ -77,4 +77,12 @@ export function onlyWritten(list, bundle) {
   const missing = list.entry.filter((path) => !written(path));
   if (missing.length) throw new Error(`offline file list: start file not written: ${missing.join(", ")}`);
   return { ...list, files: list.files.filter(written) };
+}
+
+/**
+ * The list with the SHA-256 (hex) of each file as it was written: the worker keeps a file only
+ * when it is that file (public/sw.js). `sha256Of(path)` is given by the build.
+ */
+export function withHashes(list, sha256Of) {
+  return { ...list, sha256: Object.fromEntries(list.files.map((path) => [path, sha256Of(path)])) };
 }
