@@ -54,7 +54,7 @@ import Suggestion from "../../destinations/Suggestion";
 import useCompactLayout from "../useCompactLayout";
 import ModeSwitcher, { initialWorkMode } from "./ModeSwitcher";
 import { boardForPreset, forgetSituation, handsFreeAllowed, noticeEachTime, orderRequests, presetById } from "../presets";
-import { hasDraft, useDraftStore } from "../draftStore";
+import { clearKeptDraft, hasDraft, useDraftStore } from "../draftStore";
 import { readUndelivered, writeUndelivered } from "../undeliveredStore";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
@@ -210,10 +210,14 @@ export default function ConversationView({
   const ownOfflineMode = useFlag("offline_mode");
   const offlineMode = ownOfflineMode || Boolean(conv.offlineMode);
   const online = useOnline();
+  // It ended while this page was closed or had no connection (REVIEW-R71, W1). What is on the
+  // screen stays there to read; the tab keeps no copy of it any more.
+  const [endedAway, setEndedAway] = useState(null); // the conversation's id
+  const keepsWords = !over && endedAway !== conversationId;
   const draftStore = useDraftStore({
     // The reply being written survives a reload (draftStore.js says where it is kept and for how
     // long). Only with the workspace: without it the words live in the typing box itself.
-    keepFor: offlineMode && workspace && !over ? conversationId : null,
+    keepFor: offlineMode && workspace && keepsWords ? conversationId : null,
     onRestored: (kept) => {
       if (!kept.text.trim() && !kept.held) return;
       // The words are in the typing box: it is shown, so a person on a shared device sees them.
@@ -237,6 +241,9 @@ export default function ConversationView({
       setShowLarge(null);
     }
   }, [over, clearDraft]);
+  useEffect(() => {
+    if (endedAway) clearKeptDraft();
+  }, [endedAway]);
   // WP12: which situation it was for is not kept on the device once the conversation has ended.
   useEffect(() => {
     if (conv.ended) forgetSituation(conversationId);
@@ -426,9 +433,10 @@ export default function ConversationView({
     onStatus: (next) => dispatch(socketChanged(next)),
     onOpen,
     getHello,
+    onEndedAway: () => setEndedAway(conversationId),
     onSpeech: (entries) => {
       setUndelivered(entries);
-      if (!over) writeUndelivered(conversationId, entries.map(({ id, payload }) => ({ id, text: payload.text })));
+      if (keepsWords) writeUndelivered(conversationId, entries.map(({ id, payload }) => ({ id, text: payload.text })));
     },
   });
   // Words that were on their way when the page was reloaded: asked about once connected (R70-W1).

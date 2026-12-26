@@ -6,7 +6,8 @@ import { STATES, createSpeechOutbox, spokenId } from "./speechOutbox";
 // Close codes from the server (see conversations_ws.py). These mean "don't retry".
 // 4426: this page is older than the server's listening rules (audio_intent); reload, don't retry.
 export const CLIENT_OUTDATED = 4426;
-const FINAL_CLOSE_CODES = new Set([1000, 4403, 4404, 4409, CLIENT_OUTDATED]);
+const ENDED = 4409; // the conversation ended while this page was away
+const FINAL_CLOSE_CODES = new Set([1000, 4403, 4404, ENDED, CLIENT_OUTDATED]);
 const UNAUTHORIZED = 4401;
 const MAX_QUEUE = 50;
 // A tap to speak is a decision for this moment. One that waited offline longer than this is not
@@ -53,6 +54,8 @@ export function backoffDelay(attempt, random = Math.random) {
  *   server knows this page and whether its microphone is listening before any queued message
  * @param {(type: string, payload: object) => void} opts.onExpired  a queued speak.confirm that
  *   waited too long and was not sent
+ * @param {() => void} opts.onEndedAway   the server refused the connection because the conversation
+ *   has ended; there was no `conversation.ended` message, as this page was not connected then
  * @param {(entries: {id: string, payload: object, state: string, slow: boolean}[]) => void} opts.onSpeech
  *   the words a person chose to say that the server has not answered for (speechOutbox.js says
  *   what the states mean); called on every change. Only a speak.confirm with a client_msg_id is
@@ -69,6 +72,7 @@ export default function useConversationSocket({
   onOpen,
   getHello,
   onExpired,
+  onEndedAway,
   onSpeech,
   now = Date.now,
 }) {
@@ -79,7 +83,7 @@ export default function useConversationSocket({
   const timerRef = useRef(null);
   const stoppedRef = useRef(false);
   const handlers = useRef({});
-  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello, onExpired, onSpeech, now };
+  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello, onExpired, onEndedAway, onSpeech, now };
 
   const outboxRef = useRef(null);
   if (!outboxRef.current) outboxRef.current = createSpeechOutbox((entries) => handlers.current.onSpeech?.(entries));
@@ -411,6 +415,7 @@ export default function useConversationSocket({
         stopWaiting();
         if (FINAL_CLOSE_CODES.has(event.code)) {
           closedForGood();
+          if (event.code === ENDED) handlers.current.onEndedAway?.();
           report("closed");
           return;
         }

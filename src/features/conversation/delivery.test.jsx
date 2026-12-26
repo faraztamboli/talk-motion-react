@@ -628,6 +628,25 @@ describe.each(Object.entries(FLAGS))("a reload while words are on their way, wit
     expect(kept()).toBeNull();
   });
 
+  it("the conversation ended meanwhile: the words are shown, and the tab no longer keeps them (R71-W1)", async () => {
+    const setup = { flags, answers: true };
+    const { view } = await open(setup);
+    say();
+    view.unmount();
+    expect(kept().items).toHaveLength(1);
+    renderWithProviders(<ConversationView conversationId="c1" getToken={() => "tok"} />, {
+      preloadedState: { flags: flagsState({ conversation_v2: true, ...flags }) },
+    });
+    act(() => last().serverOpen());
+    act(() => last().serverClose(4409));
+    await flush();
+    expect(screen.getByText(WORDS)).toBeTruthy();
+    expect(kept()).toBeNull();
+    fireEvent.change(box(), { target: { value: "Something else" } });
+    await flush();
+    expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/penicillin|Something else/);
+  });
+
   it("with the server from before the person is asked: the same words from earlier are not taken for these", async () => {
     const setup = { flags, answers: false };
     const { view } = await open(setup);
