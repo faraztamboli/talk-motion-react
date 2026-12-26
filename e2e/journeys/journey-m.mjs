@@ -708,8 +708,8 @@ async function deadForLong(browser, [width, height], flag) {
     await looks("Still sending");
     await page.locator(".conv-unsent--checking").waitFor({ timeout: 8000 });
     await looks("Connection dropped");
-    if (flag) record(where, "the words on their way are kept in this tab, for a reload", (await keptDraft(page))?.undelivered?.[0]?.text === DRAFT, JSON.stringify(await keptDraft(page)));
-    else record(where, "without the flag nothing is put in any storage", !(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).includes("medicine"));
+    const inTab = await page.evaluate(() => JSON.parse(sessionStorage.getItem("tm_conv_undelivered") || "null"));
+    record(where, "the words on their way are kept in this tab, for a reload, and nowhere lasting", inTab?.items?.[0]?.text === DRAFT && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("medicine"), JSON.stringify(inTab));
     await page.waitForTimeout(8000); // longer than words may wait to be said
     server.socketDown = false;
     await online(page, 60000);

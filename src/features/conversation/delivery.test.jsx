@@ -16,7 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
-import { DRAFT_KEY } from "./draftStore";
+import { clearKeptDraft } from "./draftStore";
+import { UNDELIVERED_KEY, UNDELIVERED_MAX_AGE_MS, readUndelivered, writeUndelivered } from "./undeliveredStore";
 import useConversationSocket, { ANSWER_WAIT_MS, SLOW_ANSWER_MS, SOUND_SLOW_MS, SPEAK_QUEUE_MAX_MS } from "./hooks/useConversationSocket";
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
@@ -67,7 +68,7 @@ const hello = (answers) => ({
 const last = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
 const of = (ws, type) => ws.sentJson().filter((m) => m.type === type);
 const everySent = () => FakeWebSocket.instances.flatMap((ws) => of(ws, "speak.confirm"));
-const kept = () => JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+const kept = () => JSON.parse(sessionStorage.getItem(UNDELIVERED_KEY) || "null");
 const box = () => screen.getByRole("textbox", { name: "Type what you want to say" });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 const pass = (ms) => act(async () => { vi.advanceTimersByTime(ms); await Promise.resolve(); });
@@ -455,29 +456,30 @@ describe.each(Object.entries(FLAGS))("kept by the server, with %s", (_name, flag
   });
 });
 
-describe("a reload while words are on their way", () => {
+describe.each(Object.entries(FLAGS))("a reload while words are on their way, with %s", (_name, flags) => {
   it("kept, and nobody knows whether they were heard: the person is asked, they are not said by themselves", async () => {
-    const setup = { flags: FLAGS["offline_mode on"], answers: true };
+    const setup = { flags, answers: true };
     const { ws, view } = await open(setup);
     say();
     const id = of(ws, "speak.confirm")[0].payload.client_msg_id;
     act(() => ws.serverSend({ type: "speak.accepted", payload: { client_msg_id: id, utterance_id: 7, duplicate: false, sound: "here" } }));
     view.unmount();
-    expect(kept().undelivered).toEqual([{ id, text: WORDS }]);
+    expect(kept().items).toMatchObject([{ id, text: WORDS }]);
     const { ws: next } = await open(setup);
     act(() => next.serverSend({ type: "speak.accepted", payload: { client_msg_id: id, utterance_id: 7, duplicate: true, sound: "lost" } }));
     expect(of(next, "speak.confirm")).toHaveLength(0);
     expect(screen.getByText(TITLE.unheard)).toBeTruthy();
   });
 
-  it("with offline_mode they are kept on the device until answered, and asked about after the reload", async () => {
-    const setup = { flags: FLAGS["offline_mode on"], answers: true };
+  it("they are kept in this tab until answered, and asked about after the reload", async () => {
+    const setup = { flags, answers: true };
     const { ws, view } = await open(setup);
     say();
     const id = of(ws, "speak.confirm")[0].payload.client_msg_id;
-    expect(kept()).toMatchObject({ text: "", undelivered: [{ id, text: WORDS }] });
+    expect(kept()).toMatchObject({ c: "c1", items: [{ id, text: WORDS }] });
+    expect(JSON.stringify({ ...localStorage })).not.toContain(WORDS);
     view.unmount();
-    expect(kept().undelivered).toEqual([{ id, text: WORDS }]);
+    expect(kept().items).toMatchObject([{ id, text: WORDS }]);
 
     const { ws: next } = await open(setup);
     expect(box().value).toBe(""); // not a draft: it may have been said
@@ -490,7 +492,7 @@ describe("a reload while words are on their way", () => {
   });
 
   it("with the server from before the person is asked: the same words from earlier are not taken for these", async () => {
-    const setup = { flags: FLAGS["offline_mode on"], answers: false };
+    const setup = { flags, answers: false };
     const { view } = await open(setup);
     say();
     view.unmount();
@@ -501,11 +503,59 @@ describe("a reload while words are on their way", () => {
     expect(kept()).toBeNull();
   });
 
-  it("without the flag nothing is written to the device", async () => {
-    await open({ flags: FLAGS["offline_mode off"], answers: true });
+  it("said and answered, or dismissed: nothing is left in the tab", async () => {
+    const { ws } = await open({ flags, answers: true });
     say();
-    await pass(ANSWER_WAIT_MS);
+    answer(ws, true);
     expect(kept()).toBeNull();
+    say("Another one.");
+    act(() => ws.serverClose(4403));
+    expect(kept().items).toMatchObject([{ text: "Another one." }]);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(kept()).toBeNull();
+  });
+});
+
+describe("what the tab keeps of undelivered words", () => {
+  const at = (ms) => ({ now: () => ms });
+  const one = [{ id: "m-1", text: "Yes." }];
+
+  it("is read for its own conversation only, and removed for any other", () => {
+    writeUndelivered("c1", one, at(1000));
+    expect(readUndelivered("c1", at(1000))).toEqual(one);
+    expect(readUndelivered("c2", at(1000))).toEqual([]);
+    expect(kept()).toBeNull();
+  });
+
+  it("is kept for an hour from the first time, however often the page is reloaded", () => {
+    writeUndelivered("c1", one, at(1000));
+    const later = 1000 + UNDELIVERED_MAX_AGE_MS;
+    expect(readUndelivered("c1", at(later))).toEqual(one);
+    writeUndelivered("c1", [...one, { id: "m-2", text: "No." }], at(later));
+    expect(readUndelivered("c1", at(later + 1))).toEqual([{ id: "m-2", text: "No." }]);
+  });
+
+  it("holds the words and their id, and at most twenty", () => {
+    writeUndelivered("c1", Array.from({ length: 25 }, (_, i) => ({ id: `m-${i}`, text: `w${i}`, voice: "x" })), at(5));
+    expect(kept().items).toHaveLength(20);
+    expect(kept().items[19]).toEqual({ id: "m-24", text: "w24", at: 5 });
+  });
+
+  it("goes with everything else this tab keeps (sign-out, the end of the conversation)", () => {
+    writeUndelivered("c1", one);
+    clearKeptDraft();
+    expect(kept()).toBeNull();
+  });
+
+  it("anything else found there is removed, and storage that refuses does no harm", () => {
+    ["{", "[]", '{"c":"c1","items":"x"}', '{"c":"c1","items":[{"id":5,"text":"a"},{"id":"b","text":" ","at":1},{"id":"c","text":"d"}]}'].forEach((bad) => {
+      sessionStorage.setItem(UNDELIVERED_KEY, bad);
+      expect(readUndelivered("c1")).toEqual([]);
+      expect(kept()).toBeNull();
+    });
+    const refuses = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+    expect(readUndelivered("c1", { storage: refuses })).toEqual([]);
+    expect(() => writeUndelivered("c1", one, { storage: refuses })).not.toThrow();
   });
 });
 

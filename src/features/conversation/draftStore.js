@@ -9,8 +9,6 @@
  *   previous       what the box held before something replaced or cleared it, for one "put it back"
  *   held           a sign draft that was on the screen when the person left signing; it is shown
  *                  as words and waits there. It is never spoken by itself.
- *   undelivered    words the person chose to say that the server has not answered for yet
- *                  (hooks/speechOutbox.js); kept so that a reload in that moment loses nothing
  *   restored       true while the box holds words brought back after a reload (below), until the
  *                  person has said they saw that, or has spoken or emptied the box
  *
@@ -21,8 +19,9 @@
  *
  *   - one conversation's draft per tab; opening another conversation in the tab removes it;
  *   - session storage, so closing the tab removes it and no other tab or person's account on the
- *     device reads it; removed when the server has the reply (not when Speak is pressed), when the conversation ends, and when
- *     someone signs out or another account signs in (features/account/deviceOwner.js);
+ *     device reads it; removed when the box is empty, when the conversation ends, and when
+ *     someone signs out or another account signs in (features/account/deviceOwner.js). Words
+ *     that were chosen to be said and are not known to have been are kept by undeliveredStore.js;
  *   - not brought back when it is older than DRAFT_MAX_AGE_MS;
  *   - brought back into the box as words to read, marked as such. Nothing is sent or spoken by
  *     bringing it back: that takes the person's own tap, as for anything typed;
@@ -30,12 +29,13 @@
  *     so after a reload they count as typed. "What you typed before" is not kept either.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clearUndelivered } from "./undeliveredStore";
 
 export const DRAFT_KEY = "tm_conv_draft";
 export const DRAFT_MAX_AGE_MS = 60 * 60 * 1000;
 const MAX_CHARS = 4000;
 
-const EMPTY = { text: "", origin: null, previous: null, held: null, prefillNonce: null, restored: false, undelivered: [] };
+const EMPTY = { text: "", origin: null, previous: null, held: null, prefillNonce: null, restored: false };
 
 function sessionStore() {
   try {
@@ -46,13 +46,6 @@ function sessionStore() {
 }
 
 const words = (value) => (typeof value === "string" ? value.slice(0, MAX_CHARS) : "");
-const MAX_UNDELIVERED = 20;
-/** [{ id, text }], whatever was found: anything else in it is left out. */
-const onTheirWay = (value) =>
-  (Array.isArray(value) ? value : [])
-    .map((x) => ({ id: typeof x?.id === "string" ? x.id.slice(0, 64) : "", text: words(x?.text) }))
-    .filter((x) => x.id && x.text.trim())
-    .slice(-MAX_UNDELIVERED);
 
 /** The draft kept for this conversation in this tab, or null. Anything else found is removed. */
 export function readKeptDraft(conversationId, { storage = sessionStore(), now = Date.now } = {}) {
@@ -65,12 +58,11 @@ export function readKeptDraft(conversationId, { storage = sessionStore(), now = 
     const text = words(kept?.text);
     const held = words(kept?.held);
     const mine = kept && kept.c === String(conversationId) && age >= 0 && age <= DRAFT_MAX_AGE_MS;
-    const undelivered = onTheirWay(kept?.undelivered);
-    if (!mine || (!text.trim() && !held.trim() && !undelivered.length)) {
+    if (!mine || (!text.trim() && !held.trim())) {
       storage.removeItem(DRAFT_KEY);
       return null;
     }
-    return { text, held: held.trim() ? held : "", undelivered };
+    return { text, held: held.trim() ? held : "" };
   } catch {
     try {
       storage.removeItem(DRAFT_KEY);
@@ -86,19 +78,16 @@ function writeKeptDraft(conversationId, state, { storage = sessionStore(), now =
   try {
     const text = words(state.text);
     const held = words(state.held?.text);
-    const undelivered = onTheirWay(state.undelivered);
-    if (!text.trim() && !held.trim() && !undelivered.length) storage.removeItem(DRAFT_KEY);
-    else {
-      const record = { c: String(conversationId), at: now(), text, held, ...(undelivered.length ? { undelivered } : {}) };
-      storage.setItem(DRAFT_KEY, JSON.stringify(record));
-    }
+    if (!text.trim() && !held.trim()) storage.removeItem(DRAFT_KEY);
+    else storage.setItem(DRAFT_KEY, JSON.stringify({ c: String(conversationId), at: now(), text, held }));
   } catch {
     // storage full or blocked: the draft stays in memory, as without the flag
   }
 }
 
-/** Remove whatever draft this tab keeps (sign-out, another account, the end of a conversation). */
+/** Remove whatever words this tab keeps (sign-out, another account, the end of a conversation). */
 export function clearKeptDraft(storage = sessionStore()) {
+  clearUndelivered(storage);
   try {
     storage?.removeItem(DRAFT_KEY);
   } catch {
@@ -111,7 +100,7 @@ export function clearKeptDraft(storage = sessionStore()) {
  * @param {string|null} [options.keepFor]  the conversation's id when its draft is to survive a
  *   reload (flag offline_mode), else null. It can become known after the first render (a guest's
  *   device learns it from the server's hello): the kept draft is brought back at that moment.
- * @param {(kept: {text: string, held: string, undelivered: {id: string, text: string}[]}) => void} [options.onRestored]
+ * @param {(kept: {text: string, held: string}) => void} [options.onRestored]
  */
 export function useDraftStore({ keepFor = null, onRestored, storage, now } = {}) {
   const [state, setState] = useState(EMPTY);
@@ -144,8 +133,6 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
         origin: typedMeanwhile ? s.origin : null,
         previous: typedMeanwhile && kept.text.trim() ? { text: kept.text, origin: null } : s.previous,
         held: s.held || (kept.held ? { text: kept.held, modality: "sign" } : null),
-        // Words on their way are not a draft: whoever follows them (onRestored) shows them.
-        undelivered: [...kept.undelivered.filter((k) => !s.undelivered.some((u) => u.id === k.id)), ...s.undelivered],
         restored: Boolean(kept.text.trim() || kept.held),
       };
     });
@@ -157,10 +144,10 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
     if (justRead.current) {
       justRead.current = false;
       // Words typed in the moment before are written (they are what the box shows now).
-      if (!state.text.trim() && !state.held?.text?.trim() && !state.undelivered.length) return;
+      if (!state.text.trim() && !state.held?.text?.trim()) return;
     }
     writeKeptDraft(keepFor, state, options());
-  }, [keepFor, state.text, state.held, state.undelivered]);
+  }, [keepFor, state.text, state.held]);
 
   /** Typing: the text changes, where it came from stays. */
   const type = useCallback(
@@ -200,17 +187,6 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
 
   const hold = useCallback((draft) => setState((s) => ({ ...s, held: draft || null })), []);
 
-  /** The words the server has not answered for, as they are now: [{ id, text }]. */
-  const setUndelivered = useCallback(
-    (list) =>
-      setState((s) => {
-        const next = onTheirWay(list);
-        const same = next.length === s.undelivered.length && next.every((x, i) => x.id === s.undelivered[i].id && x.text === s.undelivered[i].text);
-        return same ? s : { ...s, undelivered: next };
-      }),
-    []
-  );
-
   /** The person has read that these words came back after a reload. */
   const seenRestored = useCallback(() => setState((s) => ({ ...s, restored: false })), []);
 
@@ -222,8 +198,8 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
   }, []);
 
   return useMemo(
-    () => ({ ...state, type, replace, spoken, putBack, forgetPrevious, hold, setUndelivered, seenRestored, clear }),
-    [state, type, replace, spoken, putBack, forgetPrevious, hold, setUndelivered, seenRestored, clear]
+    () => ({ ...state, type, replace, spoken, putBack, forgetPrevious, hold, seenRestored, clear }),
+    [state, type, replace, spoken, putBack, forgetPrevious, hold, seenRestored, clear]
   );
 }
 
