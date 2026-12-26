@@ -173,7 +173,8 @@ export default function ComposeTray({
 
   const pickSuggestion = (item) => {
     const picked = { text: item.text, draftId: suggestions?.draftId || null, ...(suggestions?.auto ? { auto: true } : {}) };
-    if (tapToSpeak && !disabled) {
+    // A fact confirmed long ago is read first: one tap puts it in the box, it does not say it.
+    if (tapToSpeak && !disabled && !item.fact_stale) {
       // The person asked for one tap to speak a suggestion; it still counts as accepted.
       onSpeak({ text: item.text, draft: picked });
       // With the draft store, saying a suggestion leaves what the person was typing alone.
@@ -279,7 +280,7 @@ export default function ComposeTray({
   );
 
   const items = suggestions?.items || [];
-  // What the API says about the person's About me note. Each code has its own words; a code this
+  // What the API says about the person's About me note, or their confirmed facts (AI-15). Each code has its own words; a code this
   // page does not know is left out, never shown with another code's message.
   const notices = (suggestions?.notices || [])
     .map((code) => ({
@@ -294,6 +295,17 @@ export default function ComposeTray({
         note_withheld: t(
           "speaking.noteWithheld",
           "Your About me note is not offered here, because this asks you to agree to something or decide now. Answer in your own words.",
+        ),
+        fact_conflict: t("facts.conflict", "Your facts say different things about this, so they are not offered. Check them, and answer in your own words."),
+        fact_more: t("facts.more", "You have more facts about this than are shown here."),
+        fact_stale: t("facts.stale", "You confirmed this a while ago. Check that it is still right before you say it."),
+        fact_withheld: t(
+          "facts.withheld",
+          "Your facts about this are not offered here, because this may ask you to agree to something or decide now. Answer in your own words.",
+        ),
+        fact_missing: t(
+          "facts.missing",
+          "Your About me note may say something about this, but you have no confirmed fact about it, so nothing is offered. Answer in your own words.",
         ),
       }[code],
     }))
@@ -369,8 +381,8 @@ export default function ComposeTray({
         {items.map((item) => (
           <Button
             key={item.text}
-            className={`conv-chip${item.source === "note" ? " conv-chip-note" : ""}`}
-            icon={tapToSpeak ? <SoundOutlined aria-hidden /> : undefined}
+            className={`conv-chip${item.source === "note" || item.source === "fact" ? " conv-chip-note" : ""}`}
+            icon={tapToSpeak && !item.fact_stale ? <SoundOutlined aria-hidden /> : undefined}
             onClick={() => pickSuggestion(item)}
           >
             {item.text}
@@ -378,6 +390,12 @@ export default function ComposeTray({
               <span className="conv-chip-source">
                 {t("speaking.fromNote", "From your note")}
                 {item.note_updated ? ` (${item.note_updated})` : ""}
+              </span>
+            )}
+            {item.source === "fact" && (
+              <span className="conv-chip-source">
+                {item.fact_stale ? t("facts.labelOld", "Your fact, check it first") : t("facts.label", "Your confirmed fact")}
+                {item.fact_confirmed ? ` (${item.fact_confirmed})` : ""}
               </span>
             )}
           </Button>

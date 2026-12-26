@@ -40,11 +40,15 @@ import {
 import useQuickPhrases, { groupPhrases } from "./useQuickPhrases";
 import VoiceRecorder, { recorderSupported } from "./VoiceRecorder";
 import PhraseManager from "./PhraseManager";
+import FactsCard from "./FactsCard";
 import { useFlag } from "../../hooks/useFlag";
 import "./speakingForMe.css";
 
 const ABOUT_PLACEHOLDER =
   "For example: My name is Sam Lee. I am Deaf and I read lips a little. I am allergic to penicillin. My doctor is Dr. Patel.";
+
+// With "Facts about me" (AI-15) the note is only background: names and allergies belong in the facts.
+const BACKGROUND_PLACEHOLDER = "For example: I read lips a little. I work in a bakery. Short, simple sentences are best for me.";
 
 // Something to read for a voice recording: varied sounds, about a minute at a calm pace.
 export const READ_ALOUD =
@@ -54,8 +58,11 @@ export const READ_ALOUD =
   "The quick brown fox jumps over the lazy dog, and the yellow bus stops beside the old church. " +
   "If anything changes, please send me a message. I really appreciate your help today.";
 
-/** About me: a note reply suggestions may use, only if the person turns that on. */
-function AboutCard() {
+/**
+ * About me: a note reply suggestions may use, only if the person turns that on. With confirmed
+ * facts (AI-15) the service still reads it, but no line of it is offered as a reply.
+ */
+function AboutCard({ facts = false }) {
   const { t } = useTranslation();
   const [state, setState] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -87,10 +94,15 @@ function AboutCard() {
       {state && (
         <Space direction="vertical" style={{ width: "100%" }}>
           <Typography.Paragraph type="secondary">
-            {t(
-              "speaking.aboutHelp",
-              "Facts you often need to say, like your name or an allergy. Reply suggestions can use them, so when someone asks your name, a suggestion can answer it."
-            )}
+            {facts
+              ? t(
+                  "speaking.aboutHelpFacts",
+                  "Background in your own words, to help with the wording of reply suggestions. Lines of this note are not offered as replies. Put what you want to be able to say, like your name or an allergy, in Facts about me."
+                )
+              : t(
+                  "speaking.aboutHelp",
+                  "Facts you often need to say, like your name or an allergy. Reply suggestions can use them, so when someone asks your name, a suggestion can answer it."
+                )}
           </Typography.Paragraph>
           <Input.TextArea
             value={state.aboutMe}
@@ -99,7 +111,7 @@ function AboutCard() {
             showCount
             className="sfm-about-input"
             autoSize={{ minRows: 3, maxRows: 8 }}
-            placeholder={t("speaking.aboutPlaceholder", ABOUT_PLACEHOLDER)}
+            placeholder={facts ? t("speaking.aboutPlaceholderFacts", BACKGROUND_PLACEHOLDER) : t("speaking.aboutPlaceholder", ABOUT_PLACEHOLDER)}
             aria-label={t("speaking.aboutTitle", "About me")}
           />
           <label className="sfm-row">
@@ -414,6 +426,8 @@ export default function SpeakingForMePage() {
   const { t } = useTranslation();
   // Deaf-first WP9: favourites, categories and one's own order come with the larger board.
   const board = useFlag("phrase_board");
+  // Deaf-first AI-15: facts the person confirmed, beside the free note.
+  const facts = useFlag("confirmed_facts");
   return (
     <div className="sfm-page">
       <Typography.Title level={1} className="tm-page-title">
@@ -427,7 +441,8 @@ export default function SpeakingForMePage() {
         <Link to="/conversation" className="tm-text-link">{t("conversation.startNew", "Start a conversation")}</Link>
       </Typography.Paragraph>
       {board ? <PhraseManager /> : <PhrasesCard />}
-      <AboutCard />
+      {facts && <FactsCard />}
+      <AboutCard facts={facts} />
       <VoiceCard />
     </div>
   );

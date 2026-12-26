@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../components/accessibility/notices";
+import { useFlag } from "../../hooks/useFlag";
 import { downloadMyData, getPrivacy, requestAccountDeletion, setKeepDays, withdrawAccountDeletion } from "./api";
 import "../conversation/history.css";
 
@@ -39,6 +40,7 @@ export const NOT_IN_THE_COPY = [
 export default function PrivacyPage() {
   const { t } = useTranslation();
   const ids = useId();
+  const confirmedFacts = useFlag("confirmed_facts");
   const [facts, setFacts] = useState(null);
   const [error, setError] = useState(null);
   const [choice, setChoice] = useState(undefined); // undefined: as saved
@@ -306,7 +308,8 @@ export default function PrivacyPage() {
           {t(
             "privacy.copyText",
             "One file with your account details, your settings, About me, your phrases, your Communication Pass, your voices, your sign practice, and your conversations with what was said in them, your titles and your notes. It is made when you ask and TalkMotion does not store the file."
-          )}
+          )}{" "}
+          {confirmedFacts && t("privacy.copyFacts", "Your confirmed facts are in it too.")}
         </p>
         <p>{t("privacy.copyCare", "The file is saved on this device. Anyone who can open this device can read it.")}</p>
         <p>

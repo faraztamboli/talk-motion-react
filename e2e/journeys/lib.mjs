@@ -58,7 +58,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -67,6 +67,9 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
   // A small stand-in for the API's rules; the API's own tests hold the real ones.
   let past = history.map((x) => ({ words: [], ...x, mine: { title: null, note: null, bookmarked: false, ...x.mine } }));
   let facts = privacy;
+  // Facts about me (AI-15): the person's confirmed facts, or null for an account without the flag
+  // (404). One of the API's rules is here, that a fact cannot agree to something.
+  let own = confirmedFacts;
   // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
   // the built-in quick requests only when asked for, favourites, a set in the person's order.
   let board = phrases.map((x) => ({ label: null, favourite: false, ...x }));
@@ -133,6 +136,11 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     get privacy() {
       return facts;
     },
+    get facts() {
+      return own;
+    },
+    // What is offered when the page asks for replies: () => ({ items, notices }), or null for no answer.
+    suggest: null,
     get preferences() {
       return doc;
     },
@@ -163,6 +171,26 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       }
       if (p === "/me") return json(me);
       if (p === "/me/flags") return json(me.flags);
+      if (p === "/me/facts" || p.startsWith("/me/facts/")) {
+        if (!own) return json({ detail: "Not Found" }, 404);
+        const method = req.method();
+        const [id, act] = p.split("/").slice(3);
+        if (method === "GET") {
+          return json({ items: own, kinds: ["name", "birth_date", "address", "phone", "emergency_contact", "allergy", "medicine", "condition", "communication"], max_facts: 30, max_chars: 140, stale_after_days: 180 });
+        }
+        const found = own.find((f) => f.id === id);
+        if (id && !found) return json({ detail: "Not Found" }, 404);
+        if (method === "DELETE") {
+          own = own.filter((f) => f !== found);
+          return route.fulfill({ status: 204, body: "" });
+        }
+        const sent = req.postDataJSON();
+        if (act === "confirm" && sent.text !== found.text) return json({ detail: "This fact was changed. Read it again." }, 409);
+        if (/\b(?:yes|agree)\b/i.test(sent.text)) return json({ detail: "A fact cannot agree to something in advance. Answer that when you are asked." }, 422);
+        const next = { ...(found || { id: `fact-${own.length + 1}` }), ...sent, confirmed_at: "2026-12-26T10:00:00Z", stale: false };
+        own = found ? own.map((f) => (f === found ? next : f)) : [...own, next];
+        return json(next, found ? 200 : 201);
+      }
       if (p === "/me/pass") {
         if (server.passDown) return route.abort("internetdisconnected");
         const method = req.method();
@@ -362,6 +390,9 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
           back(hello(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}, server.answers ? { speak_ack: 1 } : {}));
+        }
+        if (m.type === "draft.request" && server.suggest) {
+          back(envelope("draft.suggestions", { draft_id: `d${server.sent.length}`, kind: m.payload.kind, request_id: m.payload.request_id, auto: m.payload.auto, ...server.suggest(m.payload) }));
         }
         if (m.type === "ping") back(envelope("pong", { ref_id: m.id }));
         const client = m.payload?.client_msg_id || null;

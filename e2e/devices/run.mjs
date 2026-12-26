@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import * as confirmedFacts from "./confirmed-facts.mjs";
 import * as replySurvives from "./reply-survives.mjs";
 import { hashBuild, sourceState, startRecord } from "./record.mjs";
 import { NotHere, TARGETS, openTarget } from "./targets.mjs";
@@ -21,7 +22,7 @@ import { NotHere, TARGETS, openTarget } from "./targets.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 const OUT = path.join(HERE, ".output");
-const JOURNEYS = [replySurvives];
+const JOURNEYS = [replySurvives, confirmedFacts];
 
 const args = process.argv.slice(2);
 if (args.includes("--list")) {
