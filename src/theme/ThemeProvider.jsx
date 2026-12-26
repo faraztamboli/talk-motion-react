@@ -137,6 +137,13 @@ export function useTheme() {
  */
 const selectFlagsKnown = (state) => !state.apiAuth || state.flags?.source === "server" || state.apiAuth.status === "unavailable";
 const selectAccount = (state) => (state.apiAuth?.status === "authenticated" ? state.apiAuth.user?.id || null : null);
+/**
+ * Deaf-first WP15: the API could not be reached, and the flags in use are the ones the server
+ * last gave this account, kept on the device (features/offline/lastFlags.js). They decide the
+ * theme as the server's would; before, antd was left without the theme's colours on such a visit
+ * (light text contrast 3.4:1 to 4.1:1). The remembered start-up theme is not rewritten from them.
+ */
+const selectFlagsFromDevice = (state) => state.flags?.source === "device";
 
 export default function ThemeProvider({ children, direction }) {
   const available = useFlag("theme_choice");
@@ -150,8 +157,10 @@ export default function ThemeProvider({ children, direction }) {
   // The theme on the page while the flags are unknown: first the one painted by index.html.
   const held = useRef(null);
   if (held.current === null) held.current = startupTheme();
-  const theme = flagsKnown ? resolveTheme(choice, available, () => system) : held.current;
-  const themed = flagsKnown ? available : theme !== "light";
+  const fromDevice = useSelector(selectFlagsFromDevice);
+  const decided = flagsKnown || fromDevice;
+  const theme = decided ? resolveTheme(choice, available, () => system) : held.current;
+  const themed = decided ? available : theme !== "light";
   const a = prefs.accessibility;
   const textSize = prefsOn ? a.text_size : null;
   const lineSpacing = prefsOn ? a.line_spacing : null;

@@ -28,6 +28,9 @@ const initialState = {
   workspace: false,
   // WP9 (flag phrase_board, the conversation owner's): quick requests and the larger board.
   phraseBoard: false,
+  // WP15 (flag offline_mode, the conversation owner's): the reply kept across a reload, and the
+  // device's own voice when nothing can be sent.
+  offlineMode: false,
   // WP11 (flag group_conversation, the conversation owner's): people list, raise hand, remove.
   group: false,
   hostId: null, // the participant who started the conversation (sent only for a group)
@@ -99,6 +102,7 @@ export const conversationV2Slice = createSlice({
       state.audioIntent = Boolean(p.audio_intent);
       state.workspace = Boolean(p.workspace);
       state.phraseBoard = Boolean(p.phrase_board);
+      state.offlineMode = Boolean(p.offline_mode);
       state.group = Boolean(p.group);
       state.noPlace = false; // let in
       state.hostId = p.host_participant_id || null;

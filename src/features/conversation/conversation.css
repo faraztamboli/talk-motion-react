@@ -1585,3 +1585,46 @@
     display: inline;
   }
 }
+/* ---------- Without a connection (Deaf-first WP15, flag offline_mode) ----------
+   Words chosen to be said while nothing can be sent: the quote, then what happens to it. */
+.conv-waiting__more {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Said by the device itself (WP15): what happened, the words, and one button beside them. */
+.conv-said-here.ant-alert {
+  align-items: center;
+}
+.conv-said-here .ant-alert-message {
+  margin-bottom: 0;
+}
+.conv-said-here__what {
+  display: block;
+  font-weight: 600;
+}
+.conv-said-here__words {
+  display: block;
+}
+@media (max-width: 767px), (max-height: 500px) {
+  /* The button stays beside the words (on a phone an alert's button otherwise takes a row of its
+     own), and the words keep to one line: the person wrote them a moment ago. */
+  .conv-said-here.ant-alert {
+    flex-wrap: nowrap;
+    padding: 8px 12px;
+  }
+  .conv-said-here.ant-alert .ant-alert-action {
+    order: 0;
+    flex: none;
+    margin-top: 0;
+    margin-inline-start: 8px;
+  }
+  .conv-said-here__words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .conv-said-here .ant-alert-content {
+    min-width: 0;
+  }
+}

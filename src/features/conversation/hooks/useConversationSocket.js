@@ -163,6 +163,19 @@ export default function useConversationSocket({
     return false;
   }, []);
 
+  /**
+   * Take back messages that are still waiting for the connection (Deaf-first WP15): the ones
+   * `match(type, payload)` says yes to. Used when the person has the words said by the device
+   * itself, or decides not to say them: what was taken back is never sent, so nothing is said
+   * a second time when the connection returns. A message already sent cannot be taken back.
+   * @returns {number} how many were taken back
+   */
+  const cancelQueued = useCallback((match) => {
+    const before = queueRef.current.length;
+    queueRef.current = queueRef.current.filter(({ message }) => !match(message.type, message.payload));
+    return before - queueRef.current.length;
+  }, []);
+
   const sendBinary = useCallback((data) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -172,5 +185,5 @@ export default function useConversationSocket({
     return false;
   }, []);
 
-  return { status, send, sendBinary };
+  return { status, send, sendBinary, cancelQueued };
 }

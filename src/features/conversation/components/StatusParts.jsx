@@ -4,16 +4,45 @@ import { AudioOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 /** Socket state as words, not just a coloured dot. */
-export function ConnectionBanner({ status, ended }) {
+/**
+ * @param {boolean} props.noInternet  Deaf-first WP15 (flag offline_mode): the device says it has
+ *   no network at all. Then the words say so, and what that means here, and no longer
+ *   "Reconnecting…" as if it were about to work.
+ * @param {boolean} props.draftKept   WP15: what is being written survives a reload, so the
+ *   advice to reload can say so.
+ * @param {boolean} props.speakHere   WP15: while the connection is gone, Speak uses the device's
+ *   own voice. Said here, before anyone taps it, with what that means for the conversation.
+ */
+export function ConnectionBanner({ status, ended, noInternet = false, draftKept = false, speakHere = false }) {
   const { t } = useTranslation();
   if (ended || status === "open" || status === "idle") return null;
   const map = {
     connecting: ["info", t("conversation.connecting", "Connecting…")],
     reconnecting: ["warning", t("conversation.reconnecting", "Connection lost. Reconnecting…")],
-    closed: ["error", t("conversation.disconnected", "Disconnected. Reload the page to try again.")],
+    closed: [
+      "error",
+      draftKept
+        ? t("offline.disconnectedKept", "Disconnected. Reload the page to try again: what you are writing is kept.")
+        : t("conversation.disconnected", "Disconnected. Reload the page to try again."),
+    ],
   };
-  const [type, message] = map[status] || map.connecting;
-  return <Alert type={type} message={message} showIcon role="status" />;
+  let [type, message] = map[status] || map.connecting;
+  if (noInternet && status !== "closed") {
+    type = "warning";
+    message = draftKept
+      ? t("offline.convNoInternetKept", "No internet connection. Captions and speech have stopped. What you write is kept, and TalkMotion reconnects by itself.")
+      : t("offline.convNoInternet", "No internet connection. Captions and speech have stopped. TalkMotion reconnects by itself.");
+    if (speakHere) {
+      message = t("offline.convNoInternetSpeakHere", "No internet connection. Captions have stopped. Until it is back, Speak uses this device's own voice: those words are not added to the conversation.");
+    }
+  } else if (speakHere) {
+    message =
+      status === "closed"
+        ? t("offline.disconnectedSpeakHere", "Disconnected. Reload the page to try again. Until then, Speak uses this device's own voice: those words are not added to the conversation.")
+        : t("offline.reconnectingSpeakHere", "Connection lost. Reconnecting… Until then, Speak uses this device's own voice: those words are not added to the conversation.");
+  }
+  const classes = [noInternet ? "conv-no-internet" : "", speakHere ? "conv-speak-here" : ""].filter(Boolean).join(" ");
+  return <Alert type={type} message={message} showIcon role="status" className={classes || undefined} />;
 }
 
 /**

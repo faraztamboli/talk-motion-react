@@ -13,6 +13,9 @@
 //          one or several; the privacy page; a conversation that is not kept; the flag off
 //   K      "make captions bigger" in the search opens the setting, and it is kept
 //   L      keyboard only, text at 200%, high contrast
+//   M      without a connection (flag offline_mode on): the reply kept through a reload, Speak by
+//          the device's own voice while the connection is cut, and the app opened with no
+//          connection at all (its own web server, stopped and started by the journey)
 //   P      quick requests and the phrase board (flag phrase_board on): the page, a conversation, My phrases
 //   Q      the Communication Pass (flag communication_pass on): write it, show it large, copy, picture, QR
 //   S      presets for situations (flag situation_presets on): the choice on the start page, a
@@ -44,6 +47,7 @@ const FILES = {
   N: "journey-n.mjs",
   K: "journey-k.mjs",
   L: "journey-l.mjs",
+  M: "journey-m.mjs",
   P: "journey-p.mjs",
   Q: "journey-q.mjs",
   S: "journey-s.mjs",

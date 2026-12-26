@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { OFFLINE_FILES_NAME, offlineFileList, onlyWritten } from "./src/features/offline/fileList.js";
 
 // Build from the project's real path. When it's opened through a junction or symlink
 // (C:\Users\faruk -> D:\Users\faruk), Vite resolves modules to their real path but
@@ -54,6 +55,27 @@ function pdfjsDecoders() {
   };
 }
 
+/**
+ * Deaf-first WP15: writes offline-files.json next to index.html, the list of the build's own
+ * files that the service worker (public/sw.js) keeps for opening without a connection. Worked
+ * out while the build still knows which styles belong to which file, written when the build
+ * knows which files it kept (src/features/offline/fileList.js).
+ */
+function offlineFilesPlugin() {
+  let list = null;
+  return {
+    name: "tm-offline-files",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      list = offlineFileList(bundle);
+    },
+    writeBundle(options, bundle) {
+      if (!list || !options.dir) return;
+      fs.writeFileSync(path.join(options.dir, OFFLINE_FILES_NAME), `${JSON.stringify(onlyWritten(list, bundle), null, 1)}\n`);
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, "");
@@ -64,7 +86,7 @@ export default defineConfig(({ mode }) => {
   return {
     root,
     // Fast Refresh needs a browser preamble; vitest renders without one.
-    plugins: [react({ fastRefresh: !process.env.VITEST }), pdfjsDecoders()],
+    plugins: [react({ fastRefresh: !process.env.VITEST }), pdfjsDecoders(), offlineFilesPlugin()],
     // The app's one worker is pdf.js's (src/features/explain/pdfPages.js). It is built as a
     // module, the form pdf.js itself starts it in: built the older way, the worker's image
     // decoders asked for `document`, which a worker does not have, and a scan kept as JPEG 2000

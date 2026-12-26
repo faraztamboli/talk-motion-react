@@ -91,6 +91,18 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     // { image: { bytes, jpeg, width, height } }.
     documentCalls: [],
     documentsDown: false, // true: the page cannot ask who a document is sent to
+    // No connection (WP15). `offline`: no call to the API gets an answer. `socketDown`: the
+    // conversation's connection cannot be opened; drop() cuts the one that is open.
+    offline: false,
+    socketDown: false,
+    drop(code = 1012) {
+      server.socket?.close({ code, reason: "gone" });
+    },
+    /** The server changes this person's flags (what /me answers from now on). */
+    setFlags(next) {
+      me.flags = next;
+      server.flags = next;
+    },
     get pass() {
       return card;
     },
@@ -115,6 +127,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       const req = route.request();
       const p = new URL(req.url()).pathname.replace(/^\/api\/v1/, "");
       const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (server.offline) return route.abort("internetdisconnected");
       if (p === "/me/preferences") {
         if (req.method() === "PUT") {
           if (req.headers()["if-none-match"] === "*" && doc) return json({}, 412);
@@ -128,7 +141,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
           : { preferences: {}, updated_at: null, saved: false });
       }
       if (p === "/me") return json(me);
-      if (p === "/me/flags") return json(flags);
+      if (p === "/me/flags") return json(me.flags);
       if (p === "/me/pass") {
         if (server.passDown) return route.abort("internetdisconnected");
         const method = req.method();
@@ -303,6 +316,11 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       return json({});
     },
     onSocket(ws) {
+      if (server.socketDown) {
+        // Closed before it is open: the page sees a connection that could not be made.
+        ws.close({ code: 1012, reason: "down" });
+        return;
+      }
       server.socket = ws;
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
@@ -424,15 +442,41 @@ export function makeScanPdf(picture, { width, height }) {
 export const returningPerson = (accessibility = {}) => ({ version: 1, accessibility, onboarding: { state: "done", goals: [], dismissed: [] } });
 
 /** A signed-in browser window. `lastSetup`: the conversation setup this device last used. */
-export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {} }) {
+/**
+ * `account`: the stored session names this account, as a real one does (the app reads the
+ * account's id from it when the server cannot be asked). `ownFlags: false`: the device has no
+ * flag overrides of its own, so every flag is the server's. `voice`: stands in for the device's
+ * speech ("local": one voice that runs on the device; "none": no voice); what it is asked to say
+ * is kept in window.__tmVoice.said. Headless Chrome has no voices, so this is a stand-in, not a
+ * check of a real voice.
+ */
+export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {}, account = null, ownFlags = true, voice = null }) {
   const context = await browser.newContext({
     viewport: { width, height }, deviceScaleFactor: scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone, ...(forcedColors ? { forcedColors } : {}),
   });
-  await context.addInitScript(([t, flags, setup, more]) => {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const refresh = account ? `${part({ alg: "none", typ: "JWT" })}.${part({ sub: String(account), exp: 4102444800 })}.e2e` : "refresh-tok-signer";
+  await context.addInitScript(([t, flags, setup, more, token, kind]) => {
     localStorage.setItem("token", "tok-signer");
     localStorage.setItem("tm_access_token", "api-tok-signer");
-    localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
-    localStorage.setItem("tm_flags", flags);
+    localStorage.setItem("tm_refresh_token", token);
+    if (flags) localStorage.setItem("tm_flags", flags);
+    if (kind) {
+      window.__tmVoice = { said: [] };
+      const voices = kind === "local" ? [{ name: "Device voice", voiceURI: "device", lang: "en-US", localService: true, default: true }] : [];
+      const synth = {
+        speaking: false, pending: false, paused: false,
+        getVoices: () => voices,
+        speak(u) {
+          // the silent utterance that unlocks audio on a tap is not something said
+          if (u.volume !== 0 && String(u.text || "").trim()) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
+          setTimeout(() => u.onend?.({}), 250);
+        },
+        cancel() {}, pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+      };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, get: () => synth });
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.volume = 1; } };
+    }
     if (!sessionStorage.getItem("tm_e2e_seeded")) {
       sessionStorage.setItem("tm_e2e_seeded", "1");
       localStorage.setItem("tm_theme", t);
@@ -451,7 +495,7 @@ export async function openPerson(browser, { width, height, phone = width < 768, 
     }
     window.SpeechRecognition = FakeRecognition;
     window.webkitSpeechRecognition = FakeRecognition;
-  }, [theme, JSON.stringify(server.flags || FLAGS), lastSetup ? JSON.stringify(lastSetup) : null, storage]);
+  }, [theme, ownFlags ? JSON.stringify(server.flags || FLAGS) : null, lastSetup ? JSON.stringify(lastSetup) : null, storage, refresh, voice]);
   await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
   await context.route(/\/api\/v1\//, (r) => server.handle(r));
   const page = await context.newPage();

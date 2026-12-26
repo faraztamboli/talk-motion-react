@@ -41,29 +41,34 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     playing.current = true;
     callbacks.current.onStart?.({ utteranceId: item.utteranceId, text: item.text });
 
-    const done = () => {
+    // `said`: whether the words were heard, for the one who asked to be told (item.onResult).
+    let finished = false;
+    const done = (said) => {
+      if (finished) return; // a voice may report both an error and an end
+      finished = true;
+      if (typeof said === "boolean") item.onResult?.(said);
       callbacks.current.onEnd?.({ utteranceId: item.utteranceId });
       playNext();
     };
 
     const synthesize = () => {
       const synth = globalThis.speechSynthesis;
-      if (!synth || !item.text) {
-        done();
+      if (!synth || !item.text || typeof SpeechSynthesisUtterance === "undefined") {
+        done(false);
         return;
       }
       const utterance = new SpeechSynthesisUtterance(item.text);
       utterance.lang = lang;
-      if (callbacks.current.localVoiceOnly) {
+      if (callbacks.current.localVoiceOnly || item.localVoiceOnly) {
         const voice = pickLocalVoice(synth.getVoices?.(), lang);
         if (!voice) {
-          done(); // no on-device voice: the words stay on screen instead
+          done(false); // no on-device voice: the words stay on screen instead
           return;
         }
         utterance.voice = voice;
       }
-      utterance.onend = done;
-      utterance.onerror = done;
+      utterance.onend = () => done(true);
+      utterance.onerror = () => done(false);
       synth.speak(utterance);
     };
 
@@ -73,7 +78,7 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
       audioRef.current = audio;
       const finish = () => {
         URL.revokeObjectURL(url);
-        done();
+        done(true);
       };
       audio.onended = finish;
       audio.onerror = () => {
@@ -125,6 +130,17 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
 
   const speakText = useCallback(({ text, utterance_id: utteranceId }) => enqueue({ text, utteranceId }), [enqueue]);
 
+  /**
+   * Say words with the device's own voice, with no server in it (Deaf-first WP15: there is no
+   * connection). Only a voice that runs on the device is used: with no connection a network
+   * voice would say nothing, and the words would go to the browser's maker when it returns.
+   * `onResult(true)` when the voice finished, `onResult(false)` when the device could not say it.
+   */
+  const sayOnDevice = useCallback(
+    (text, onResult) => enqueue({ text, utteranceId: null, localVoiceOnly: true, onResult }),
+    [enqueue]
+  );
+
   /** Call from a tap: mobile browsers only allow audio after a user gesture. */
   const unlock = useCallback(() => {
     if (!audioRef.current && typeof Audio !== "undefined") audioRef.current = new Audio();
@@ -145,5 +161,5 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     []
   );
 
-  return { begin, chunk, end, speakText, unlock };
+  return { begin, chunk, end, speakText, sayOnDevice, unlock };
 }

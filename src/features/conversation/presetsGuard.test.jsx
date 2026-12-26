@@ -17,7 +17,7 @@ import ConversationView from "./components/ConversationView";
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 
-const tray = vi.hoisted(() => ({ props: null }));
+const tray = vi.hoisted(() => ({ props: null, saidByDevice: [] }));
 vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
 vi.mock("./hooks/useMicStream", () => ({
   default: () => ({ supported: true, active: false, level: 0, error: null }),
@@ -29,7 +29,17 @@ vi.mock("./hooks/useBrowserASR", () => ({
 }));
 vi.mock("./hooks/useTTSPlayer", async (importOriginal) => ({
   ...(await importOriginal()),
-  default: () => ({ begin() {}, end() {}, speakText() {}, chunk() {}, unlock() {} }),
+  default: () => ({
+    begin() {},
+    end() {},
+    speakText() {},
+    chunk() {},
+    unlock() {},
+    sayOnDevice(text, onResult) {
+      tray.saidByDevice.push(text);
+      onResult?.(true);
+    },
+  }),
 }));
 vi.mock("./api", () => ({
   listUtterances: () => Promise.resolve({ items: [] }),
@@ -96,10 +106,12 @@ describe("words that arrive without a tap", () => {
     localStorage.clear();
     resetPreferencesForTests();
     tray.props = null;
+    tray.saidByDevice = [];
     restore = installFakeWebSocket();
   });
   afterEach(() => {
     restore();
+    vi.unstubAllGlobals();
     localStorage.clear();
   });
 
@@ -129,6 +141,25 @@ describe("words that arrive without a tap", () => {
     fireEvent.click(screen.getByRole("button", { name: "by itself" }));
     expect(spoken(ws)).toHaveLength(0);
     expect(screen.getByRole("textbox").value).toBe("water please");
+  });
+
+  // Deaf-first WP15 (flag offline_mode): while the connection is gone, Speak uses the device's
+  // own voice. Words that arrive without a tap are not said by the device by itself either.
+  it("connection gone, with a voice on the device: they are not said by the device; a tap is", async () => {
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [{ localService: true, lang: "en-US", default: true }], speak: vi.fn(), cancel: vi.fn(), speaking: false });
+    vi.stubGlobal("SpeechSynthesisUtterance", function Utterance(text) {
+      this.text = text;
+    });
+    const ws = await open(null, { sign_input: true, offline_mode: true });
+    act(() => ws.serverClose(1006));
+    fireEvent.click(screen.getByRole("button", { name: "by itself" }));
+    expect(tray.saidByDevice).toEqual([]);
+    expect(spoken(ws)).toHaveLength(0);
+    expect(screen.getByRole("textbox").value).toBe("water please");
+    // the person's own tap says them, on the device, and nothing is sent
+    fireEvent.click(screen.getByRole("button", { name: "with a tap" }));
+    expect(tray.saidByDevice).toEqual(["water please"]);
+    expect(FakeWebSocket.instances.flatMap((w) => spoken(w))).toHaveLength(0);
   });
 
   it("no situation, or another situation with or without the flag: the conversation is as it was", async () => {

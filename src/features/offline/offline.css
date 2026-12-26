@@ -1,0 +1,54 @@
+/* Without a connection (Deaf-first WP15, flag offline_mode). */
+.tm-offline {
+  margin: 0 0 12px;
+}
+
+/* In place of a page that needs the server: the line above the message, not beside it. */
+.tm-offline-wall {
+  flex-direction: column;
+  padding: 16px;
+}
+
+.tm-offline-wall .tm-offline {
+  width: 100%;
+  max-width: 560px;
+}
+
+.tm-offline__links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+/* Links in a sentence are told apart by more than colour. */
+.tm-offline__links a {
+  text-decoration: underline;
+  font-weight: 600;
+  /* a finger's height, without making the line taller */
+  padding: 10px 0;
+  margin: -10px 0;
+}
+
+/* On the warning's own background the link colour is too faint (3.6:1 measured): there a link is
+   the colour of the words around it, and the underline and weight say it is one. */
+.tm-offline .tm-offline__links a,
+.tm-offline .tm-offline__links a:hover {
+  color: inherit;
+}
+
+.tm-offline .ant-alert {
+  align-items: flex-start;
+}
+
+.tm-offline .ant-alert-icon {
+  margin-top: 4px;
+}
+
+.tm-offline-page .ant-result-subtitle {
+  color: inherit;
+  font-size: 1rem;
+}
+
+.tm-offline-page .tm-offline__links {
+  justify-content: center;
+}

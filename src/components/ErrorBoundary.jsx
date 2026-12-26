@@ -36,7 +36,12 @@ export default class ErrorBoundary extends React.Component {
     const { error } = this.state;
     const { children, compact, title, fallback } = this.props;
     if (!error) return children;
-    if (fallback) return typeof fallback === "function" ? fallback({ error, reset: this.reset }) : fallback;
+    if (fallback) {
+      // A fallback function may answer null for an error it has nothing to say about: then the
+      // usual message below is shown.
+      const shown = typeof fallback === "function" ? fallback({ error, reset: this.reset }) : fallback;
+      if (shown) return shown;
+    }
     if (compact) {
       return (
         <div role="alert" className="tm-error-inline">

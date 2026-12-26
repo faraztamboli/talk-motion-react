@@ -6,7 +6,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import ThemeProvider, { RESOLVED_KEY, THEME_KEY, readingTokens, resolveTheme, useTheme } from "./ThemeProvider";
 import { getPreferences, resetPreferencesForTests, setPreference, setPreferencesEnabled } from "../features/preferences/store";
-import flagsReducer, { clearServerFlags, setServerFlags } from "../app/features/flagsSlice";
+import flagsReducer, { clearServerFlags, setLastKnownFlags, setServerFlags } from "../app/features/flagsSlice";
 import apiAuthReducer, {
   apiAuthFailed,
   apiAuthStarted,
@@ -187,6 +187,23 @@ describe("themes while signing in and out", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(painted).not.toContain("light");
     expect(saved()).toEqual({ t: "dark", u: ALICE });
+  });
+
+  // Deaf-first WP15: no connection, and the flags are the ones the server last gave this account.
+  it("with no connection and this account's last flags on the device, they decide the theme; the record is left alone", () => {
+    localStorage.setItem("tm_refresh_token", jwtFor(ALICE));
+    localStorage.setItem(THEME_KEY, "dark");
+    firstPaint("light"); // nothing was recorded for the first paint
+    painted = [];
+    const store = start(realStore());
+    act(() => store.dispatch(apiAuthFailed("offline")));
+    expect(document.documentElement.dataset.theme).toBe("light"); // flags unknown: as painted
+    act(() => store.dispatch(setLastKnownFlags({ theme_choice: true, offline_mode: true })));
+    expect(screen.getByTestId("state")).toHaveTextContent("dark|dark|true");
+    expect(saved()).toBeNull(); // only the server's own answer is recorded for the next first paint
+    // and without theme_choice among them it stays light, whatever was chosen
+    act(() => store.dispatch(setLastKnownFlags({ offline_mode: true })));
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("go to light when the stored session turns out to be expired (401): the record is removed", () => {
