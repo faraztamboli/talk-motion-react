@@ -15,6 +15,7 @@ import { flagsState, renderWithProviders } from "../../test/renderWithProviders"
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 import { OWNER_KEY } from "../account/deviceOwner";
 import useKeptWordsCleanup, { SWEEP_EVERY_MS } from "../offline/useKeptWordsCleanup";
+import useOfflineShell from "../offline/useOfflineShell";
 import { resetPreferencesForTests } from "../preferences/store";
 import ConversationView from "./components/ConversationView";
 import { DRAFT_KEY, clearKeptDraft, useDraftStore } from "./draftStore";
@@ -67,6 +68,11 @@ const box = () => screen.getByRole("textbox", { name: "Type what you want to say
 const undelivered = () => JSON.parse(sessionStorage.getItem(UNDELIVERED_KEY) || "null");
 const draft = () => JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
 const tab = () => JSON.stringify({ ...sessionStorage });
+/** Everything written to the browser's storage from here on, also what is removed again at once. */
+const watchWrites = () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem");
+  return { all: () => JSON.stringify(spy.mock.calls), stop: () => spy.mockRestore() };
+};
 const type = (words) => fireEvent.change(box(), { target: { value: words } });
 const say = (words = WORDS) => {
   type(words);
@@ -193,12 +199,15 @@ describe("whose words they are", () => {
     expect(undelivered().items).toHaveLength(1);
     sessionStorage.clear(); // as the clean-up does when it hears of it
     sub = "2";
+    const written = watchWrites();
     act(() => ws.serverClose(1006));
     await flush();
     expect(tab()).not.toContain(WORDS);
     type(DRAFT);
     await flush();
     expect(tab()).not.toMatch(/penicillin|dose/);
+    expect(written.all()).not.toMatch(/penicillin|dose/); // not for a moment either
+    written.stop();
   });
 });
 
@@ -238,29 +247,47 @@ describe("conversations that leave nothing on the device", () => {
 
   it("until the server has said which kind it is, nothing is written", async () => {
     page();
+    const written = watchWrites();
     await connect(null); // connected, no hello yet
-    type(DRAFT);
     say();
+    type(DRAFT); // last, so that it is still in the box when we look
     await flush();
+    expect(box().value).toBe(DRAFT);
     expect(tab()).not.toMatch(/penicillin|dose/);
+    expect(written.all()).not.toMatch(/penicillin|dose/);
+    written.stop();
     act(() => last().serverSend(hello()));
     await flush();
     expect(undelivered().items).toMatchObject([{ text: WORDS }]); // an ordinary one: kept from here on
+    expect(draft()).toMatchObject({ text: DRAFT });
   });
 
   it("a private conversation opened after an ordinary one is not taken for ordinary", async () => {
     const first = page();
     await connect();
     first.unmount();
+    const written = watchWrites();
     page({ conversationId: "c2", store: first.store });
     await connect(null);
-    type(DRAFT);
     say();
+    type(DRAFT);
     await flush();
-    expect(tab()).not.toMatch(/penicillin|dose/);
     act(() => last().serverSend(hello({}, { settings: { private: true } })));
     await flush();
     expect(tab()).not.toMatch(/penicillin|dose/);
+    expect(written.all()).not.toMatch(/penicillin|dose/);
+    written.stop();
+  });
+
+  it("an ordinary conversation opened after a private one is not taken for private: its words are not removed", async () => {
+    const first = page({ conversationId: "c2" });
+    await connect(hello({}, { settings: { private: true } }));
+    first.unmount();
+    // Put there by hand: the private conversation would have removed them when it was opened.
+    createUndeliveredKeeper({ conversationId: "c1", owner: "account:1" }).write([{ id: "m", text: WORDS }]);
+    page({ store: first.store });
+    await connect();
+    expect(screen.getByText(WORDS)).toBeTruthy();
   });
 
   it("an ordinary conversation says nothing about it, and that what is written is kept", async () => {
@@ -339,6 +366,21 @@ describe("the end of what is kept", () => {
     old();
     renderHook(() => useKeptWordsCleanup());
     expect(undelivered()).toBeNull();
+  });
+
+  it("the app itself starts the clean-up, on every page and without the flag", () => {
+    const App = () => {
+      useOfflineShell();
+      return null;
+    };
+    const open = (flags) => renderWithProviders(<App />, { preloadedState: { flags: flagsState(flags) } });
+    [{ offline_mode: true }, {}].forEach((flags) => {
+      keeper(Date.now() - MAX_AGE_MS - 1).write(one);
+      expect(undelivered()).not.toBeNull();
+      const view = open(flags);
+      expect(undelivered()).toBeNull();
+      view.unmount();
+    });
   });
 
   it("only what is over goes: the rest of the record stays as it was", () => {
