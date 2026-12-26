@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { hasRpc, rpc, rpcErrorMessage, sessionToken } from "../../api/rpc";
 import { createSegmenter } from "./segmenter";
-import { glossOf, initialSentence, sentenceReducer } from "./sentence";
+import { CONFIDENCE_FIRM, glossOf, initialSentence, knownWords, sentenceReducer } from "./sentence";
 import useBrowserModel from "./useBrowserModel";
 
 const now = () => (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
@@ -37,10 +37,15 @@ function englishOf(res) {
  * server's smoother; Conversation Mode passes its own (the conversation's language layer). When it
  * fails or gives nothing, the raw gloss is the sentence.
  *
+ * keepUnknown (flag sign_screen): a sign that was not recognised keeps its place (see sentence.js).
+ * While one is there the sentence is not sent by itself, and Send leaves out only those that were
+ * there when it was pressed: one that turns out unknown after that holds the sentence back.
+ * meta.leftOut says how many were left out.
+ *
  * meta: { modelVersion, confidence (mean of the kept words), recognizeMs (mean time from a sign
  * ending to its word appearing), englishMs, draftId, englishModelVersion } for measuring drafts.
  */
-export default function useSignRecognizer({ modelId, sharedModel = null, autoSend = true, idleMs = 1500, onSentence, toEnglish = remotePyToEnglish }) {
+export default function useSignRecognizer({ modelId, sharedModel = null, autoSend = true, idleMs = 1500, onSentence, toEnglish = remotePyToEnglish, keepUnknown = false }) {
   // sharedModel: a useSharedSignModel() result (one model for everyone, run in the browser). When
   // given, it recognizes every sign and the per-user model is not asked.
   const browser = useBrowserModel(sharedModel ? null : modelId);
@@ -63,13 +68,16 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
   onSentenceRef.current = onSentence;
   const toEnglishRef = useRef(toEnglish);
   toEnglishRef.current = toEnglish;
+  const keepUnknownRef = useRef(keepUnknown);
+  keepUnknownRef.current = keepUnknown;
   // Recognition latency (ms) of each word in the current sentence.
   const latenciesRef = useRef([]);
 
   // The reducer's generation, mirrored synchronously: bumped by every clear/send/reset.
   const generationRef = useRef(0);
   const requestIdRef = useRef(0);
-  const sendWhenSettledRef = useRef(false);
+  // null, or how many unrecognised signs the sentence may be sent without once nothing is in flight.
+  const sendWhenSettledRef = useRef(null);
   const segmenterRef = useRef(createSegmenter({ idleMs }));
   const mountedRef = useRef(true);
 
@@ -86,7 +94,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
 
   const newGeneration = useCallback((type = "clear") => {
     generationRef.current += 1;
-    sendWhenSettledRef.current = false;
+    sendWhenSettledRef.current = null;
     latenciesRef.current = [];
     dispatch({ type });
   }, []);
@@ -112,7 +120,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
         if (mountedRef.current) {
           if (generation === generationRef.current) latenciesRef.current.push(now() - startedAt);
           const { firm, tentative } = shared.thresholds || {};
-          dispatch({ type: "predicted", generation, requestId, predictions, at: Date.now(), firm, tentative });
+          dispatch({ type: "predicted", generation, requestId, predictions, at: Date.now(), firm, tentative, keepUnknown: keepUnknownRef.current });
         }
         return;
       }
@@ -133,20 +141,22 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
       }
       if (mountedRef.current) {
         if (generation === generationRef.current) latenciesRef.current.push(now() - startedAt);
-        dispatch({ type: "predicted", generation, requestId, predictions, at: Date.now() });
+        dispatch({ type: "predicted", generation, requestId, predictions, at: Date.now(), keepUnknown: keepUnknownRef.current });
       }
     } catch (err) {
       if (mountedRef.current) {
-        dispatch({ type: "failed", generation, requestId, message: rpcErrorMessage(err, "That sign couldn't be recognized.") });
+        dispatch({ type: "failed", generation, requestId, message: rpcErrorMessage(err, "That sign couldn't be recognized."), keepUnknown: keepUnknownRef.current });
       }
     }
   }, []);
 
   const doSend = useCallback(async () => {
     const gloss = glossOf(stateRef.current);
-    sendWhenSettledRef.current = false;
-    if (!gloss.length) return;
-    const confidences = stateRef.current.words.map((w) => w.confidence);
+    const allowed = sendWhenSettledRef.current ?? 0;
+    sendWhenSettledRef.current = null;
+    const leftOut = stateRef.current.words.length - gloss.length;
+    if (!gloss.length || leftOut > allowed) return;
+    const confidences = knownWords(stateRef.current).map((w) => w.confidence);
     const confidence = mean(confidences);
     // A sentence is only as sure as its least clear sign (auto-speak uses it).
     const minConfidence = confidences.length ? Math.min(...confidences) : null;
@@ -170,6 +180,8 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
         : null,
       confidence,
       minConfidence,
+      ...(sharedRef.current?.thresholds?.firm > CONFIDENCE_FIRM ? { firm: sharedRef.current.thresholds.firm } : {}),
+      ...(leftOut ? { leftOut } : {}),
       recognizeMs: recognizeMs === null ? null : Math.round(recognizeMs),
       englishMs: Math.round(now() - startedAt),
       draftId: english?.draftId || null,
@@ -181,14 +193,15 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
   /** Send the sentence now. A sign still being made is cut and included. */
   const send = useCallback(() => {
     const flushed = segmenterRef.current.flush().filter((e) => e.type === "segment");
+    // What the person sees now is what they agree to leave out.
+    sendWhenSettledRef.current = stateRef.current.words.length - glossOf(stateRef.current).length;
     flushed.forEach((e) => predict(e.frames));
-    if (flushed.length || stateRef.current.pending.length) sendWhenSettledRef.current = true;
-    else doSend();
+    if (!flushed.length && !stateRef.current.pending.length) doSend();
   }, [doSend, predict]);
 
   // Send once the predictions still in flight have landed.
   useEffect(() => {
-    if (sendWhenSettledRef.current && state.pending.length === 0) doSend();
+    if (sendWhenSettledRef.current !== null && state.pending.length === 0) doSend();
   }, [state.pending.length, doSend]);
 
   const onFrame = useCallback(
@@ -201,7 +214,8 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
         else if (event.type === "resting" || event.type === "handsGone") setSigning(false);
         else if (event.type === "idle" && autoSendRef.current) {
           const s = stateRef.current;
-          if (s.pending.length) sendWhenSettledRef.current = true;
+          // A Send that was already pressed stays as it was pressed.
+          if (s.pending.length) sendWhenSettledRef.current ??= 0;
           else if (s.words.length) doSend();
         }
       }
@@ -231,6 +245,9 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     reset,
     undo: useCallback(() => dispatch({ type: "undo" }), []),
     remove: useCallback((id) => dispatch({ type: "remove", id }), []),
+    /** The next sign takes this word's place; the same word again: no longer. */
+    signAgain: useCallback((id) => dispatch({ type: "again", id }), []),
+    againId: state.again?.id ?? null,
     choose: useCallback((id, word) => dispatch({ type: "choose", id, word }), []),
     confirm: useCallback((id) => dispatch({ type: "confirm", id }), []),
     dismissError: useCallback(() => dispatch({ type: "dismissError" }), []),

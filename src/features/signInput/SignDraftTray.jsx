@@ -250,6 +250,7 @@ export default function SignDraftTray({
           <>
             <div className="tm-si-draft-head">
               <Typography.Text type="secondary">{t("signInput.draftLabel", "Ready to say")}</Typography.Text>
+              {draft.meta.leftOut > 0 && <Tag color="gold">{t("signInput.leftOut", "Something you signed is missing here")}</Tag>}
               {unsure && <Tag color="gold">{t("signInput.unsure", "Not sure; check before speaking")}</Tag>}
             </div>
             {autoSpeak && writtenByAI(draft) && (

@@ -6,6 +6,11 @@
  * and below that it is reported as a miss instead of disappearing silently. Repeats are kept
  * (a real "very very"); the segmenter no longer cuts one held sign into two.
  *
+ * With `keepUnknown` (flag sign_screen) a sign that was not recognised, or whose answer never
+ * came, keeps its place in the sentence as a word of status "unknown" with no word of its own: a
+ * sentence that lost its NOT says the opposite. The signer picks one of the close guesses, signs it
+ * again ("again": the next sign takes this place) or leaves it out. It is never part of the gloss.
+ *
  * Predictions in flight are tracked by request id within a generation: Clear, Send and Reset
  * start a new generation, so a late answer from before can never land in the next sentence and
  * the pending count can't go negative or get stuck.
@@ -21,8 +26,12 @@ export const CONFIDENCE_TENTATIVE = 0.35;
  * The one rule for Conversation Mode's sign tray and the Translator.
  */
 export function clearEnough(meta) {
+  // A sign is missing from it, so what is left may not say what was signed.
+  if (meta?.leftOut > 0) return false;
   const value = typeof meta?.minConfidence === "number" ? meta.minConfidence : meta?.confidence;
-  return typeof value === "number" && value >= CONFIDENCE_FIRM;
+  // A model may ask for more than the usual threshold (its registry entry), never for less.
+  const firm = Math.max(CONFIDENCE_FIRM, typeof meta?.firm === "number" ? meta.firm : 0);
+  return typeof value === "number" && value >= firm;
 }
 
 export const initialSentence = {
@@ -32,6 +41,7 @@ export const initialSentence = {
   lastMiss: null, // { at, best } when a segment was too uncertain to show
   error: null, // last prediction error message, cleared by the next success
   nextId: 1,
+  again: null, // { id, not }: the next sign takes the place of word `id`; `not`: requests made before that
 };
 
 function cleanPredictions(predictions) {
@@ -42,6 +52,23 @@ function cleanPredictions(predictions) {
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, 3);
 }
+
+/** Puts a new word in: in the place it was signed again for, else in the order the signs were made. */
+function place(state, word, requestId) {
+  const again = state.again && !state.again.not.includes(requestId) ? state.words.find((w) => w.id === state.again.id) : null;
+  if (again) {
+    return { ...state, again: null, words: state.words.map((w) => (w === again ? { ...word, order: again.order } : w)), nextId: state.nextId + 1 };
+  }
+  const at = state.words.findIndex((w) => w.order > requestId);
+  const placed = { ...word, order: requestId };
+  const words = at < 0 ? [...state.words, placed] : [...state.words.slice(0, at), placed, ...state.words.slice(at)];
+  return { ...state, words, nextId: state.nextId + 1 };
+}
+
+const unknownWord = (state, alternatives) => ({ id: state.nextId, word: null, confidence: 0, status: "unknown", alternatives });
+
+/** "again" belongs to one word: without it there is nothing to sign again. */
+const stillThere = (state) => (state.again && !state.words.some((w) => w.id === state.again.id) ? { ...state, again: null } : state);
 
 export function sentenceReducer(state, action) {
   switch (action.type) {
@@ -56,7 +83,8 @@ export function sentenceReducer(state, action) {
       const top = ranked[0];
       const thresholds = { firm: action.firm ?? CONFIDENCE_FIRM, tentative: action.tentative ?? CONFIDENCE_TENTATIVE };
       if (!top || top.confidence < thresholds.tentative) {
-        return { ...state, pending, error: null, lastMiss: { at: action.at ?? Date.now(), best: top || null } };
+        const missed = { ...state, pending, error: null, lastMiss: { at: action.at ?? Date.now(), best: top || null } };
+        return action.keepUnknown ? place(missed, unknownWord(state, ranked), action.requestId) : missed;
       }
       const word = {
         id: state.nextId,
@@ -65,23 +93,28 @@ export function sentenceReducer(state, action) {
         status: top.confidence >= thresholds.firm ? "firm" : "tentative",
         alternatives: ranked.slice(1),
       };
-      return { ...state, pending, error: null, words: [...state.words, word], nextId: state.nextId + 1 };
+      return place({ ...state, pending, error: null }, word, action.requestId);
     }
     case "failed": {
       if (action.generation !== state.generation) return state;
-      return { ...state, pending: state.pending.filter((id) => id !== action.requestId), error: action.message || "Recognition failed" };
+      const failed = { ...state, pending: state.pending.filter((id) => id !== action.requestId), error: action.message || "Recognition failed" };
+      return action.keepUnknown ? place(failed, unknownWord(state, []), action.requestId) : failed;
     }
     case "undo":
-      return state.words.length ? { ...state, words: state.words.slice(0, -1) } : state;
+      return state.words.length ? stillThere({ ...state, words: state.words.slice(0, -1) }) : state;
     case "remove":
-      return { ...state, words: state.words.filter((w) => w.id !== action.id) };
+      return stillThere({ ...state, words: state.words.filter((w) => w.id !== action.id) });
+    case "again":
+      // Chosen a second time: the next sign goes to the end as usual.
+      return { ...state, again: state.again?.id === action.id ? null : { id: action.id, not: state.pending } };
     case "choose": {
       // Replace a word with one of its alternatives; the chosen word is now certain.
       return {
         ...state,
+        again: state.again?.id === action.id ? null : state.again,
         words: state.words.map((w) => {
           if (w.id !== action.id) return w;
-          const others = [{ word: w.word, confidence: w.confidence }, ...w.alternatives].filter((a) => a.word !== action.word);
+          const others = [{ word: w.word, confidence: w.confidence }, ...w.alternatives].filter((a) => a.word && a.word !== action.word);
           const picked = w.alternatives.find((a) => a.word === action.word);
           return { ...w, word: action.word, confidence: picked?.confidence ?? w.confidence, status: "firm", alternatives: others.slice(0, 2) };
         }),
@@ -99,5 +132,8 @@ export function sentenceReducer(state, action) {
   }
 }
 
+/** The words that say something: not the places of signs that were not recognised. */
+export const knownWords = (state) => state.words.filter((w) => w.status !== "unknown");
+
 /** The gloss to send: every word the signer kept, tentative ones included. */
-export const glossOf = (state) => state.words.map((w) => w.word);
+export const glossOf = (state) => knownWords(state).map((w) => w.word);

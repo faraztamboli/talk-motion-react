@@ -1,0 +1,78 @@
+import React from "react";
+import PropTypes from "prop-types";
+import { Button } from "antd";
+import { useTranslation } from "react-i18next";
+import "./signInput.css";
+
+/**
+ * "I didn't recognise that" (Deaf-first WP16, flag sign_screen; TM-SIGN-001).
+ *
+ * A sign that was not recognised keeps its place in the sentence (sentence.js), because a sentence
+ * that lost its NOT says the opposite. This says so in words, for the first such sign, and offers
+ * the three ways on: one of the close guesses, signing it again in the same place, or leaving it
+ * out. The guesses are questions, never answers: nothing is put in unless it is chosen.
+ */
+export default function UnknownSign({ words, againId = null, cameraOn, onChoose, onAgain, onRemove }) {
+  const { t } = useTranslation();
+  const unknown = words.filter((w) => w.status === "unknown");
+  const first = unknown[0];
+  const again = first ? againId === first.id : false;
+  const place = first ? words.indexOf(first) : -1;
+  // Which one is meant, by the words beside it: "sign 3" is hard to count to while signing.
+  const before = place > 0 ? words[place - 1].word : null;
+  const after = place >= 0 && place < words.length - 1 ? words[place + 1].word : null;
+  const where = before
+    ? t("signInput.unknownAfter", "It comes after “{{word}}”.", { word: before })
+    : after
+    ? t("signInput.unknownBefore", "It comes before “{{word}}”.", { word: after })
+    : null;
+
+  // The live region is always there: one that comes with its words is not read out everywhere.
+  return (
+    <>
+      <span className="tm-visually-hidden" role="status">
+        {first ? t("signInput.unknownSaid", "{{count}} not recognised. The sentence waits for you.", { count: unknown.length }) : ""}
+      </span>
+      {first && (
+        <section className="tm-si-unknown" aria-label={t("signInput.unknownRegion", "A sign that was not recognised")}>
+          <p className="tm-si-unknown__title">
+            {unknown.length > 1
+              ? t("signInput.unknownMany", "I didn't recognise {{count}} signs. This is the first.", { count: unknown.length })
+              : t("signInput.unknownOne", "I didn't recognise that sign.")}
+          </p>
+          <p>
+            {where} {t("signInput.unknownWaits", "The sentence is not sent by itself while a sign is missing.")}
+          </p>
+          {again && <p>{t("signInput.unknownAgainNow", "Sign it now. It goes in the same place.")}</p>}
+          {!again && first.alternatives.length > 0 && <p id="tm-si-guesses">{t("signInput.unknownGuess", "Was it one of these? They are guesses.")}</p>}
+          {!again && first.alternatives.length > 0 && (
+            <div className="tm-si-unknown__choices" role="group" aria-labelledby="tm-si-guesses">
+              {first.alternatives.map((alt) => (
+                <Button key={alt.word} onClick={() => onChoose(first.id, alt.word)}>
+                  {alt.word}
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="tm-si-unknown__choices">
+            {cameraOn && (
+              <Button type={again ? "default" : "primary"} onClick={() => onAgain(first.id)}>
+                {again ? t("signInput.unknownNotAgain", "Don't sign it again") : t("signInput.unknownAgain", "Sign it again")}
+              </Button>
+            )}
+            <Button onClick={() => onRemove(first.id)}>{t("signInput.unknownRemove", "Leave it out")}</Button>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+UnknownSign.propTypes = {
+  words: PropTypes.array.isRequired,
+  againId: PropTypes.number,
+  cameraOn: PropTypes.bool,
+  onChoose: PropTypes.func.isRequired,
+  onAgain: PropTypes.func.isRequired,
+  onRemove: PropTypes.func.isRequired,
+};

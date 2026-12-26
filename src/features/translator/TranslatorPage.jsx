@@ -118,6 +118,20 @@ function HowItWorks({ withModels }) {
 
 HowItWorks.propTypes = { withModels: PropTypes.bool };
 
+/** Its children, behind the word "Advanced" when `on`. */
+function Folded({ on, open, children }) {
+  const { t } = useTranslation();
+  if (!on) return children;
+  return (
+    <details className="tm-si-more" open={open}>
+      <summary>{t("signInput.advanced", "Advanced")}</summary>
+      {children}
+    </details>
+  );
+}
+
+Folded.propTypes = { on: PropTypes.bool, open: PropTypes.bool, children: PropTypes.node };
+
 /** The Translator (/converter): sign to speech and speech to sign, side by side. */
 export default function TranslatorPage() {
   const { t } = useTranslation();
@@ -125,6 +139,8 @@ export default function TranslatorPage() {
   const { theme } = useTheme();
   const dispatch = useDispatch();
   const catalogueVisible = useFlag("legacy_models_visible");
+  // Deaf-first WP16: the choice of a model is folded away; it opens by itself while none is chosen.
+  const clear = useFlag("sign_screen");
   // A link such as "Try it in the Translator" (/converter?model=7) picks the model; otherwise the
   // last one used on this device.
   const [params] = useSearchParams();
@@ -187,10 +203,12 @@ export default function TranslatorPage() {
           </div>
           <div className="tm-tr-header-tools">
             {catalogueVisible ? (
-              <label className="tm-tr-field" htmlFor="tm-tr-model">
-                <span>{t("translator.model", "Model")}</span>
-                <ModelPicker id="tm-tr-model" scope="usable" allowUntrained value={modelId} onChange={setModelId} onResolve={setModelInfo} />
-              </label>
+              <Folded on={clear} open={!modelId}>
+                <label className="tm-tr-field" htmlFor="tm-tr-model">
+                  <span>{t("translator.model", "Model")}</span>
+                  <ModelPicker id="tm-tr-model" scope="usable" allowUntrained value={modelId} onChange={setModelId} onResolve={setModelInfo} />
+                </label>
+              </Folded>
             ) : (
               <AutoVocabulary value={modelId} onChange={setModelId} onResolve={setModelInfo} onLoading={setLookingForModel} />
             )}

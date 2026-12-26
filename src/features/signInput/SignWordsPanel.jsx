@@ -9,7 +9,10 @@ import useLandmarker from "../landmarks/useLandmarker";
 import ModelPicker from "../models/ModelPicker";
 import SentenceChips from "./SentenceChips";
 import useSignRecognizer from "./useSignRecognizer";
-import useSharedSignModel from "./isolated/useSharedSignModel";
+import useSharedSignModel, { everydayFirst } from "./isolated/useSharedSignModel";
+import useFlag from "../../hooks/useFlag";
+import KnownSigns, { SignLimits } from "./KnownSigns";
+import UnknownSign from "./UnknownSign";
 
 const MODEL_KEY = "tm_conv_sign_model";
 
@@ -34,9 +37,14 @@ function writeModel(id) {
  * "signs"), otherwise with the signer's own trained model. When they finish,
  * onSentence(text, gloss, meta) gets the English draft (from toEnglish) and the recognized signs;
  * see useSignRecognizer.
+ *
+ * With the flag sign_screen (WP16) a sign that was not recognised keeps its place and the person
+ * decides about it (UnknownSign), the choice of a model is folded away, the points the camera
+ * follows are not drawn, and the panel says what it can and cannot do.
  */
 export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = null }) {
   const { t } = useTranslation();
+  const clear = useFlag("sign_screen");
   const [modelId, setModelIdState] = useState(readModel);
   const [modelInfo, setModelInfo] = useState(null);
 
@@ -46,8 +54,8 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
   }, []);
 
   const shared = useSharedSignModel(sharedEntry);
-  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend: true, onSentence, toEnglish });
-  const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace });
+  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend: true, onSentence, toEnglish, keepUnknown: clear });
+  const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace, points: !clear });
   const { stop: stopCamera } = lm;
   const { reset: resetSentence } = rec;
 
@@ -63,7 +71,9 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
   const untrained = !sharedEntry && modelInfo?.trained === false;
   const canStart = sharedEntry ? shared.status !== "failed" : Boolean(modelId) && !untrained;
   const cameraOn = lm.isActive;
-  const canSend = rec.words.length > 0 || rec.pendingCount > 0 || rec.signing;
+  const missing = rec.words.filter((w) => w.status === "unknown").length;
+  const canSend = rec.words.length > missing || rec.pendingCount > 0 || rec.signing;
+  const picker = <ModelPicker scope="usable" value={modelId} onChange={setModelId} onResolve={setModelInfo} size="middle" />;
 
   return (
     <>
@@ -73,7 +83,7 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
             {t("signInput.sharedSigns", "Knows {{count}} signs", { count: shared.labels.length })}
           </span>
         ) : (
-          <ModelPicker scope="usable" value={modelId} onChange={setModelId} onResolve={setModelInfo} size="middle" />
+          !clear && picker
         )}
         {cameraOn ? (
           <Button
@@ -91,6 +101,14 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
           </Button>
         )}
       </div>
+
+      {clear && !sharedEntry && (
+        <details className="tm-si-more" open={!modelId}>
+          <summary>{t("signInput.advanced", "Advanced")}</summary>
+          {picker}
+        </details>
+      )}
+      {clear && <SignLimits />}
 
       <LandmarkerView
         lm={lm}
@@ -118,14 +136,20 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
         onChoose={rec.choose}
         onRemove={rec.remove}
         onConfirm={rec.confirm}
+        plain={clear}
         placeholder={
           cameraOn ? t("signInput.sentenceEmpty", "Your signs appear here.") : t("signInput.sentenceOff", "Start the camera to sign.")
         }
       />
 
+      {clear && (
+        <UnknownSign words={rec.words} againId={rec.againId} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
+      )}
+      {clear && cameraOn && shared.labels.length > 0 && <KnownSigns signs={everydayFirst(shared.labels)} />}
+
       <div className="tm-si-row">
         <Button onClick={rec.send} disabled={!canSend || rec.sending} loading={rec.sending} icon={<MdSend aria-hidden />}>
-          {t("signInput.done", "Done signing")}
+          {missing > 0 ? t("signInput.doneWithout", "Done, without what is missing") : t("signInput.done", "Done signing")}
         </Button>
         <Button onClick={rec.undo} disabled={!rec.words.length} icon={<UndoOutlined aria-hidden />}>
           {t("translator.undo", "Undo")}
