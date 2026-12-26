@@ -28,6 +28,10 @@ export const KIND_WORDS = {
   percentage: "percentage",
   length_of_time: "length of time",
   year: "year",
+  measure: "amount with a unit",
+  weekday: "day of the week",
+  relative_day: "day counted from today",
+  time_zone: "time zone",
 };
 const KINDS_IN_LIST = { date: "date", time: "time", amount: "amount of money", number: "long number" };
 
@@ -179,7 +183,7 @@ export function checkSummary(result, { source, compared, provider } = {}) {
   // such detail at all, and one written in a way the comparison does not recognise is not seen.
   lines.push(`The check found no ${missing.length || unsure.length ? "other " : ""}${kinds} in this explanation that is missing from ${where}.`);
   lines.push(
-    "Only those details were compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing."
+    "Only those details were compared. Days of the week, words like \u201ctomorrow\u201d, time zones, percentages, lengths of time and doses are not compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing."
   );
   if (source === "photo" || source === "pages") {
     lines.push(
