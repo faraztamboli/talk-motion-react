@@ -613,6 +613,60 @@ async function deadConnection(browser, { flag, answers, how }) {
   }
 }
 
+/**
+ * Kept is not heard (REVIEW-R70, A1). One shared device: the words reach the server and are in
+ * the conversation, and the connection goes before their sound. `how`: "heard" = no answer comes
+ * back either; "before-sound" = the answer does, and then nothing. `late`: the connection is
+ * back only after words may still be said by themselves.
+ */
+async function keptNotHeard(browser, { flag, how, late }) {
+  const where = `kept, not heard, flag ${flag ? "on" : "off"}, ${how === "heard" ? "no answer" : "answered, no sound"}, back ${late ? "late" : "in time"}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson() });
+  Object.assign(server, { answers: true, remembers: true, sounds: true });
+  const { context, page } = await openPerson(browser, { width: late ? 320 : 390, height: late ? 568 : 844, server, voice: "local" });
+  const played = () => server.played.filter((x) => x === DRAFT).length;
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+    await typingBox(page).fill("Hello.");
+    await speakButton(page).click();
+    await page.waitForFunction(() => window.__tmVoice.said.some((x) => x.text === "Hello."), null, { timeout: 5000 });
+    await page.waitForTimeout(3500); // longer than the page waits before it mentions a missing sound
+    record(where, "words that are heard at once: no notice, said once", (await undelivered(page).count()) === 0 && server.played.length === 1, await oneLine(undelivered(page)));
+    await typingBox(page).fill(DRAFT);
+    server.deafen(how);
+    if (late) server.socketDown = true;
+    await speakButton(page).click();
+    await undelivered(page).waitFor({ timeout: 6000 });
+    const early = await oneLine(undelivered(page));
+    record(where, "the words are kept by the server and heard by nobody: the screen says they are not said yet", saidInConversation(server) === 1 && played() === 0 && early.startsWith("Still sending. Not said yet.") && early.includes(DRAFT), early);
+    if (late) {
+      await page.locator(".conv-unsent--checking").waitFor({ timeout: 20000 });
+      await page.waitForTimeout(8000);
+      server.socketDown = false;
+      await online(page, 60000);
+      await page.locator(".conv-unsent--unheard").waitFor({ timeout: 10000 });
+      const text = await oneLine(undelivered(page));
+      record(where, "too late to be said by itself: the screen says it may not have been heard, with the words", text.startsWith("This may not have been heard.") && text.includes(DRAFT) && played() === 0, text);
+      record(where, "the words of the notice are whole on the screen", await onScreen(undelivered(page).locator("q").first()));
+      await recordText(recorder, where, "no text is cut off", page);
+      await page.screenshot({ path: path.join(OUT, `M-unheard-${flag ? "on" : "off"}-${how}.png`) });
+      await page.getByRole("button", { name: "Say it again", exact: true }).click();
+    }
+    await undelivered(page).waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    record(where, "in the end they were heard once, and the notice is gone", played() === 1 && (await undelivered(page).count()) === 0, `played ${played()} times; ${await oneLine(undelivered(page))}`);
+    record(where, "the device said them once", (await said(page)).filter((x) => x.text === DRAFT).length === 1, JSON.stringify(await said(page)));
+    record(where, "they are in the conversation once", saidInConversation(server) === 1 && (await page.locator('.conv-captions [role="log"]').getByText(DRAFT).count()) === 1);
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await page.screenshot({ path: path.join(OUT, `M-unheard-stopped-${flag}-${how}-${late}.png`) }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
 /** The same with the connection away for longer than words may wait: what it looks like. */
 async function deadForLong(browser, [width, height], flag) {
   const where = `dead for long ${width}, flag ${flag ? "on" : "off"}`;
@@ -654,8 +708,8 @@ async function deadForLong(browser, [width, height], flag) {
     await looks("Still sending");
     await page.locator(".conv-unsent--checking").waitFor({ timeout: 8000 });
     await looks("Connection dropped");
-    if (flag) record(where, "the words on their way are kept in this tab, for a reload", (await keptDraft(page))?.undelivered?.[0]?.text === DRAFT, JSON.stringify(await keptDraft(page)));
-    else record(where, "without the flag nothing is put in any storage", !(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).includes("medicine"));
+    const inTab = await page.evaluate(() => JSON.parse(sessionStorage.getItem("tm_conv_undelivered") || "null"));
+    record(where, "the words on their way are kept in this tab, for a reload, and nowhere lasting", inTab?.items?.[0]?.text === DRAFT && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("medicine"), JSON.stringify(inTab));
     await page.waitForTimeout(8000); // longer than words may wait to be said
     server.socketDown = false;
     await online(page, 60000);
@@ -796,6 +850,7 @@ try {
   const kinds = [true, false].flatMap((flag) => [true, false].flatMap((answers) => ["lost", "heard"].map((how) => ({ flag, answers, how }))));
   await Promise.all(kinds.map((kind) => deadConnection(browser, kind)));
   await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => deadForLong(browser, size, flag))));
+  await Promise.all([true, false].flatMap((flag) => ["heard", "before-sound"].flatMap((how) => [false, true].map((late) => keptNotHeard(browser, { flag, how, late })))));
   await releases(browser);
   note("all", "what a person still has to check", "a real phone's own voice saying the words; a phone that drops the page in the background; a real network going away and coming back; a screen reader reading the lines");
 } finally {

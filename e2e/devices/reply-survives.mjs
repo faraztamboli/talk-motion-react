@@ -39,6 +39,7 @@ export async function run({ target, dist, record, out, settings }) {
     const server = makeServer({ flags: { ...FLAGS, workspace: true, offline_mode: on }, preferences: returningPerson({ theme: settings.theme, ...(settings.textSize ? { text_size: settings.textSize } : {}) }) });
     server.answers = true; // a server that confirms each message, as the WP15 one does
     server.remembers = true;
+    server.sounds = true; // and says where the sound of the words went (REVIEW-R70, A1)
     const site = await serveStandIn({ dist, server, seed: { theme: settings.theme } });
     const steps = [];
     let context;
@@ -60,6 +61,7 @@ export async function run({ target, dist, record, out, settings }) {
     const appears = (locator) => locator.first().waitFor({ state: "visible", timeout: IN_TIME }).then(() => true, () => false);
     const goes = (locator) => locator.first().waitFor({ state: "hidden", timeout: IN_TIME }).then(() => true, () => false);
     const said = () => server.spoken.filter((u) => u.text === REPLY).length;
+    const played = () => server.played.filter((text) => text === REPLY).length;
 
     try {
       await target.reach(site.port);
@@ -92,10 +94,10 @@ export async function run({ target, dist, record, out, settings }) {
       await Promise.race([again.first().waitFor({ state: "visible", timeout: IN_TIME }), goes(page.getByRole("alert").filter({ hasText: REPLY }))]).catch(() => {});
       if (said() === 0 && (await again.count())) await step("Press the button to say it", () => again.first().click());
       const gone = await goes(page.getByRole("alert").filter({ hasText: REPLY }));
-      await done("once", gone && said() === 1 && (await appears(words)), `said ${said()} times; notice gone: ${gone}`);
+      await done("once", gone && said() === 1 && played() === 1 && (await appears(words)), `said ${said()} times, its sound sent ${played()} times; notice gone: ${gone}`);
 
       await step("Wait", () => new Promise((r) => { setTimeout(r, QUIET); }));
-      await done("quiet", said() === 1, `said ${said()} times`);
+      await done("quiet", said() === 1 && played() === 1, `said ${said()} times, its sound sent ${played()} times`);
     } catch (ex) {
       if (part) {
         record.check({ id: `${name}/${flag}/${part}`, items, covers: "part", notCovered, result: "error", steps, message: `${ex.message.split("\n")[0]}${site.failures.length ? `; stand-in: ${site.failures[0]}` : ""}` });

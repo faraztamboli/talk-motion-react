@@ -108,7 +108,13 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     answers: false,
     remembers: false,
     spoken: [], // { id, text, client }
-    /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either. */
+    // `sounds`: the server says with each answer where the sound of the words went (this page:
+    // one shared device), sends it, and speaks kept words again when asked (REVIEW-R70, A1).
+    // `played`: every sound that really reached a page, as the words.
+    sounds: false,
+    played: [],
+    /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either;
+     * "before-sound": its next words are still kept and answered, and then nothing gets back. */
     deafen(how) {
       server.dead = { ws: server.socket, how };
     },
@@ -344,7 +350,14 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         const m = JSON.parse(String(raw));
         const dead = server.dead?.ws === ws ? server.dead.how : null;
         if (dead === "lost") return;
-        const back = (text) => dead || ws.send(text);
+        const back = (text) => (dead && dead !== "before-sound") || ws.send(text);
+        const sound = (u) => {
+          u.to = ws;
+          if (dead) return; // sent into a connection that is gone: nobody hears it
+          server.played.push(u.text);
+          ws.send(envelope("speak.fallback", { utterance_id: u.id, text: u.text, reason: "browser_tts" }));
+        };
+        const where = (u) => (server.sounds ? { sound: u.to === ws ? "here" : "lost" } : {});
         server.sent.push(m);
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
@@ -352,15 +365,19 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         }
         if (m.type === "ping") back(envelope("pong", { ref_id: m.id }));
         const client = m.payload?.client_msg_id || null;
-        const known = server.answers && client && server.spoken.some((u) => u.client === client);
-        if (m.type === "speak.check") back(envelope(known ? "speak.accepted" : "speak.unknown", { client_msg_id: client, ref_id: m.id, ...(known ? { duplicate: true } : { pending: false }) }));
+        const known = server.answers && client && server.spoken.find((u) => u.client === client);
+        if (m.type === "speak.check") back(envelope(known ? "speak.accepted" : "speak.unknown", { client_msg_id: client, ref_id: m.id, ...(known ? { duplicate: true, utterance_id: known.id, ...where(known) } : { pending: false }) }));
         if (m.type === "speak.confirm") {
+          const u = known || { id: 900 + server.sent.length, text: m.payload.text, client, to: server.sounds ? ws : null };
           if (!known) {
-            const id = 900 + server.sent.length;
-            server.spoken.push({ id, text: m.payload.text, client });
-            back(envelope("utterance.final", mine(id, m.payload.text)));
+            server.spoken.push(u);
+            back(envelope("utterance.final", mine(u.id, u.text)));
           }
-          if (server.answers) back(envelope("speak.accepted", { client_msg_id: client, duplicate: Boolean(known), ref_id: m.id }));
+          const again = Boolean(known) && server.sounds && m.payload.replay === true && known.to !== ws;
+          if (again) u.to = ws;
+          if (server.answers) back(envelope("speak.accepted", { client_msg_id: client, utterance_id: u.id, duplicate: Boolean(known), ref_id: m.id, ...where(u) }));
+          if (server.sounds && (!known || again)) sound(u);
+          if (dead === "before-sound") server.dead.how = "lost";
         }
       });
     },

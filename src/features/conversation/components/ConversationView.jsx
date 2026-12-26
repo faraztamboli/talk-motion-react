@@ -55,6 +55,7 @@ import useCompactLayout from "../useCompactLayout";
 import ModeSwitcher, { initialWorkMode } from "./ModeSwitcher";
 import { boardForPreset, forgetSituation, handsFreeAllowed, noticeEachTime, orderRequests, presetById } from "../presets";
 import { hasDraft, useDraftStore } from "../draftStore";
+import { readUndelivered, writeUndelivered } from "../undeliveredStore";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -214,15 +215,12 @@ export default function ConversationView({
     // long). Only with the workspace: without it the words live in the typing box itself.
     keepFor: offlineMode && workspace && !over ? conversationId : null,
     onRestored: (kept) => {
-      // Words that were on their way when the page was reloaded: asked about once connected.
-      if (kept.undelivered.length) restoreSpeechRef.current(kept.undelivered);
       if (!kept.text.trim() && !kept.held) return;
       // The words are in the typing box: it is shown, so a person on a shared device sees them.
       setWorkMode((m) => (m === "captions" ? "type" : m));
       announce(t("offline.draftRestoredSpoken", "What you were writing before the page was reloaded is back in the box. It has not been sent."));
     },
   });
-  const restoreSpeechRef = useRef(() => {});
   const [workMode, setWorkMode] = useState(() => initialWorkMode(startWith, { signAvailable: true }));
   // WP8: the reply shown large over the conversation ("Show" in the mode row). It reads and writes
   // the same draft store, sends nothing and speaks nothing, and closing it changes nothing else.
@@ -428,12 +426,15 @@ export default function ConversationView({
     getHello,
     onSpeech: (entries) => {
       setUndelivered(entries);
-      draftStore.setUndelivered(entries.map(({ id, payload }) => ({ id, text: payload.text })));
+      if (!over) writeUndelivered(conversationId, entries.map(({ id, payload }) => ({ id, text: payload.text })));
     },
   });
+  // Words that were on their way when the page was reloaded: asked about once connected (R70-W1).
+  useEffect(() => {
+    if (!over) restoreSpeech(readUndelivered(conversationId));
+  }, [conversationId, over, restoreSpeech]);
   sendRef.current = send;
   statusRef.current = status;
-  restoreSpeechRef.current = restoreSpeech;
   heardSinceRef.current = heardSince;
   heardNowRef.current = heardNow;
 
@@ -623,14 +624,15 @@ export default function ConversationView({
   /**
    * "Say it now" / "Say it again" on words that were not said, or may not have been: a new
    * decision by the person. It keeps the id of the first one, so a server that did get the first
-   * does not say the words a second time.
+   * does not store the words a second time. `replay`: if it has them and does not know that their
+   * sound reached anybody, it speaks them now.
    */
   const sayUndelivered = (entry) => {
     player.unlock();
     // eslint-disable-next-line no-unused-vars
     const { age_ms: _age, auto_spoken: _auto, ...rest } = entry.payload;
     lastSpokenRef.current = { text: null, at: 0 };
-    confirmSpeech(rest);
+    confirmSpeech({ ...rest, replay: true });
   };
 
   /**

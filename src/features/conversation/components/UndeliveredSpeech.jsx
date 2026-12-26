@@ -49,6 +49,25 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
             </Space>
           ),
         };
+      case "unheard":
+        // Not offered on the device's own voice: that says words outside the conversation, and
+        // these are in it.
+        return {
+          type: "warning",
+          role: "alert",
+          message: t("conversation.unheardTitle", "This may not have been heard."),
+          more: t("conversation.unheardText", "It is in the conversation, but the sound may not have played."),
+          action: (
+            <Space direction="vertical">
+              {!over && (
+                <Button type="primary" onClick={() => onSay(entry)} disabled={!connected}>
+                  {t("conversation.sayItAgain", "Say it again")}
+                </Button>
+              )}
+              <Button onClick={() => onDismiss(entry)}>{t("common.dismiss", "Dismiss")}</Button>
+            </Space>
+          ),
+        };
       default: {
         const unknown = entry.state === "unknown";
         return {

@@ -19,6 +19,7 @@ import { act, fireEvent, renderHook, screen, within } from "@testing-library/rea
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
 import { DRAFT_KEY, DRAFT_MAX_AGE_MS, clearKeptDraft, readKeptDraft, useDraftStore } from "./draftStore";
+import { readUndelivered } from "./undeliveredStore";
 import { SPEAK_QUEUE_MAX_MS } from "./hooks/useConversationSocket";
 import { clearPersonalDeviceData } from "../account/deviceOwner";
 import { resetPreferencesForTests } from "../preferences/store";
@@ -160,7 +161,8 @@ describe("the reply being written survives a reload", () => {
     expect(spoken(ws)[0].payload).not.toHaveProperty("auto_spoken");
     expect(screen.queryByText(RESTORED)).toBeNull();
     // on their way the words stay on the device; once the server has them nothing of them does
-    expect(kept()).toMatchObject({ text: "", undelivered: [{ text: "Could you write the dose down, please?" }] });
+    expect(kept()).toBeNull();
+    expect(readUndelivered("c1")).toMatchObject([{ text: "Could you write the dose down, please?" }]);
     act(() => ws.serverSend({ type: "pong", payload: { ref_id: ws.sentJson().filter((m) => m.type === "ping").at(-1).id } }));
     expect(kept()).toBeNull();
   });
@@ -232,7 +234,7 @@ describe("the reply being written survives a reload", () => {
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     // one inside the limit is
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now() - DRAFT_MAX_AGE_MS + 60000, text: "a while ago", held: "" }));
-    expect(readKeptDraft("c1")).toEqual({ text: "a while ago", held: "", undelivered: [] });
+    expect(readKeptDraft("c1")).toEqual({ text: "a while ago", held: "" });
     expect(DRAFT_MAX_AGE_MS).toBe(60 * 60 * 1000);
   });
 
