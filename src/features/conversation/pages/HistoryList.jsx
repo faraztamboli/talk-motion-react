@@ -75,10 +75,19 @@ export default function HistoryList() {
   const [selected, setSelected] = useState(() => new Set());
   const [editing, setEditing] = useState(null); // { id, title, note, saving }
   const [said, setSaid] = useState("");
+  const [tooShort, setTooShort] = useState(false); // a search for one letter was asked for
+  // How long a backup is kept, as the server says it with the list (the same number the privacy
+  // page shows). Until it is known, and from a server that does not say, no number is given:
+  // none is made up here (R63-W1).
+  const [backupDays, setBackupDays] = useState(null);
+  const statusLine = useRef(null);
   const request = useRef(0);
   const outcome = useRef(""); // what a delete just did, for the status line
+  const listed = useRef({ items: null, cursor: null });
+  listed.current = { items, cursor };
 
   const filtered = Boolean(applied.q.trim().length >= 2 || applied.from || applied.to || applied.bookmarked);
+
 
   const load = useCallback(
     (filters, after = null) => {
@@ -99,6 +108,8 @@ export default function HistoryList() {
           setItems((before) => (after ? [...(before || []), ...page.items] : page.items));
           setCursor(page.next_cursor || null);
           if (!after) setSelected(new Set());
+          const days = page.backup_days;
+          setBackupDays(Number.isInteger(days) && days > 0 ? days : null);
         })
         .catch((err) => {
           if (mine === request.current) setError(err.message);
@@ -131,10 +142,18 @@ export default function HistoryList() {
 
   const search = (event) => {
     event?.preventDefault();
+    // One letter is not searched for (the server asks for two). Before, the list then showed
+    // everything without a word about it (R63-N1); now it says so and changes nothing.
+    if (draft.q.trim().length === 1) {
+      setTooShort(true);
+      return;
+    }
+    setTooShort(false);
     setApplied({ ...draft });
   };
   const clear = () => {
     const empty = { q: "", from: "", to: "", bookmarked: false };
+    setTooShort(false);
     setDraft(empty);
     setApplied(empty);
   };
@@ -200,9 +219,13 @@ export default function HistoryList() {
         parts.push(t("history.notFoundN", { defaultValue: "{{n}} could not be found.", n: out.not_found.length }));
       const message = parts.join(" ");
       outcome.current = message;
+      const left = (listed.current.items || []).filter((row) => !gone.has(row.conversation.id));
       setItems((rows) => rows.filter((row) => !gone.has(row.conversation.id)));
       setSelected((before) => new Set([...before].filter((id) => !gone.has(id))));
       notices.success(message);
+      // Everything that was shown is gone and the server has more: ask for the list again.
+      // Before, the page then said "No conversations yet." with no way to the rest (R63-W2).
+      if (left.length === 0 && listed.current.cursor) load(applied);
     } catch (err) {
       notices.error(err.message);
     }
@@ -233,7 +256,9 @@ export default function HistoryList() {
           defaultValue: "{{n}} someone else started: only taken out of your list. They stay for the other people.",
           n: others,
         }),
-      t("history.deleteBackups", "Copies in our nightly backups are gone within 35 days."),
+      backupDays
+        ? t("history.deleteBackups", { defaultValue: "Copies in our nightly backups are gone within {{n}} days.", n: backupDays })
+        : t("history.deleteBackupsLater", "Copies in our nightly backups are gone later: Privacy and my data says when."),
     ]
       .filter(Boolean)
       .join(" ");
@@ -278,8 +303,12 @@ export default function HistoryList() {
               size="large"
               value={draft.q}
               maxLength={100}
-              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+              onChange={(e) => {
+                setTooShort(false);
+                setDraft({ ...draft, q: e.target.value });
+              }}
               aria-describedby={`${ids}qhelp`}
+              aria-invalid={tooShort || undefined}
             />
             <span id={`${ids}qhelp`} className="hist-hint">
               {t("history.searchHint", "Two letters or more. Looks in your titles and notes, the people's names and what was said.")}
@@ -309,8 +338,10 @@ export default function HistoryList() {
           </div>
         </form>
 
-        <p className="hist-status" role="status">
-          {said}
+        {/* Focus comes here after a delete: the button that asked is gone or switched off by
+            then, and the next Tab should go on from this place, not from the top (R66-W2). */}
+        <p className="hist-status" role="status" tabIndex={-1} ref={statusLine}>
+          {tooShort ? t("history.tooShort", "Type two letters or more to search. Nothing was searched for.") : said}
         </p>
 
         {error && (
@@ -324,9 +355,9 @@ export default function HistoryList() {
             }
           />
         )}
-        {!items && !error && <Skeleton active />}
+        {(!items || (items.length === 0 && (busy || cursor))) && !error && <Skeleton active />}
 
-        {items && items.length === 0 && !error && (
+        {items && items.length === 0 && !error && !busy && !cursor && (
           <div className="hist-empty">
             {filtered ? (
               <>
@@ -358,6 +389,7 @@ export default function HistoryList() {
                 okButtonProps={{ danger: true }}
                 onConfirm={() => remove(chosen.map((item) => item.conversation.id))}
                 disabled={chosen.length === 0}
+                focusAfter={() => statusLine.current}
               >
                 <Button danger icon={<DeleteOutlined aria-hidden />} disabled={chosen.length === 0}>
                   {t("history.deleteSelected", { defaultValue: "Delete selected ({{n}})", n: chosen.length })}
@@ -498,6 +530,7 @@ export default function HistoryList() {
                             okText={item.is_owner ? t("conversation.delete", "Delete") : t("history.unlist", "Remove from my list")}
                             okButtonProps={{ danger: true }}
                             onConfirm={() => remove([c.id])}
+                            focusAfter={() => statusLine.current}
                           >
                             <Button danger icon={<DeleteOutlined aria-hidden />}>
                               {item.is_owner ? t("conversation.delete", "Delete") : t("history.unlist", "Remove from my list")}

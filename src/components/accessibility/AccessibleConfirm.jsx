@@ -16,12 +16,13 @@ import { useTranslation } from "react-i18next";
  * Here the question is an alertdialog named by its title and described by its description. When it
  * opens, focus goes to Cancel (the safe choice); Tab and Shift+Tab stay on its two buttons; Escape
  * closes only the question; Cancel and Escape return focus to the button that asked. After the
- * action, focus returns to that button, or, when the action removed it, to the first control of the
- * dialog it was in.
+ * action, focus returns to that button, or, when the action removed it or switched it off, to the
+ * first control of the dialog it was in. On a page (no dialog) there is no such place to guess:
+ * the caller names one with `focusAfter`, else focus is left to the browser (the top of the page).
  *
  * Same props as Popconfirm where used: title, description, okText, cancelText, okButtonProps,
  * cancelButtonProps, onConfirm (may return a promise: the button shows loading until it settles),
- * onCancel, disabled, placement.
+ * onCancel, disabled, placement. And focusAfter: () => element, see above.
  */
 
 const TABBABLE = ["button:not([disabled])", "[href]", "input:not([disabled])", "select:not([disabled])", "textarea:not([disabled])", "[tabindex]:not([tabindex='-1'])"]
@@ -39,6 +40,7 @@ export default function AccessibleConfirm({
   onCancel,
   disabled,
   placement = "top",
+  focusAfter,
   children,
 }) {
   const { t } = useTranslation();
@@ -52,6 +54,9 @@ export default function AccessibleConfirm({
   const boxRef = useRef(null);
   // The dialog (or drawer) the asking button is in, for when the action removes the button.
   const container = useRef(null);
+  // Read when the action is over; by then this question itself may be gone with its button.
+  const after = useRef(focusAfter);
+  after.current = focusAfter;
 
   // Back to the asking button. The action may remove that button a moment later (a list
   // refreshed from the server: browser check 2026-12-16), which drops focus to the page; for a
@@ -61,17 +66,24 @@ export default function AccessibleConfirm({
       const trigger = triggerRef.current;
       if (trigger?.isConnected) trigger.focus();
       const root = container.current;
-      if (!root) return;
+      if (!root && !after.current) return;
       const fallback = () => {
+        if (!root) {
+          const place = after.current?.();
+          if (place?.isConnected) place.focus();
+          return;
+        }
         if (!root.isConnected) return;
         const body = root.querySelector(".ant-modal-body, .ant-drawer-body") || root;
         (body.querySelector(TABBABLE) || root.querySelector(TABBABLE))?.focus();
       };
       let checks = 0;
       const watch = () => {
-        const lost = !trigger?.isConnected && (!document.activeElement || document.activeElement === document.body);
+        // A button that is switched off is as gone as one that was removed: it cannot take focus.
+        const usable = Boolean(trigger?.isConnected && !trigger.disabled);
+        const lost = !usable && (!document.activeElement || document.activeElement === document.body);
         if (lost) return fallback();
-        if (trigger?.isConnected && document.activeElement !== trigger) return; // the person moved on
+        if (usable && document.activeElement !== trigger) return; // the person moved on
         if (checks++ < 30) setTimeout(watch, 100);
       };
       watch();
@@ -219,5 +231,6 @@ AccessibleConfirm.propTypes = {
   onCancel: PropTypes.func,
   disabled: PropTypes.bool,
   placement: PropTypes.string,
+  focusAfter: PropTypes.func,
   children: PropTypes.node,
 };

@@ -49,7 +49,8 @@ function item(id, { owner = true, title = null, note = null, bookmarked = false,
   };
 }
 
-const page = (items, next = null) => ({ items, next_cursor: next });
+// 41 days: not the number of the usual set-up, so a number written into the page would show.
+const page = (items, next = null) => ({ items, next_cursor: next, backup_days: 41 });
 
 function renderList(ui = <HistoryList />) {
   return renderWithProviders(ui, {
@@ -265,7 +266,7 @@ describe("the list of my conversations", () => {
     expect(box.textContent).toContain("Delete this conversation and everything said in it?");
     expect(box.textContent).toContain("1 you started: deleted for everyone in them, with everything that was said.");
     expect(box.textContent).not.toContain("someone else started");
-    expect(box.textContent).toContain("Copies in our nightly backups are gone within 35 days.");
+    expect(box.textContent).toContain("Copies in our nightly backups are gone within 41 days.");
     await answer("Cancel");
     expect(api.deleteConversations).not.toHaveBeenCalled();
 
@@ -306,6 +307,9 @@ describe("the list of my conversations", () => {
     expect(screen.getAllByRole("listitem").map((li) => li.querySelector("h2").textContent.trim())).toEqual(["Four"]);
     await says("1 deleted. 1 removed from your list. 1 could not be found. Showing 1 conversation.");
     expect(screen.getByRole("button", { name: "Delete selected (0)" }).disabled).toBe(true);
+    // The button that asked is switched off now and cannot take focus back: focus goes to the
+    // line that says what happened, not to the top of the page (R66-W2).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
 
     // A delete that fails leaves everything where it was.
     fireEvent.click(within(row("Four")).getByRole("checkbox"));
@@ -313,6 +317,110 @@ describe("the list of my conversations", () => {
     api.deleteConversations.mockRejectedValueOnce(new Error("offline"));
     await answer("Delete");
     expect(row("Four")).toBeTruthy();
+    // ...and focus goes back to the button that asked, which is still there
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete selected (1)" })));
+  });
+
+  it("after one conversation is deleted from its row, focus is on the line that says so (R66-W2)", async () => {
+    api.listHistory.mockResolvedValue(page([item("c1", { title: "Mine" }), item("c2", { title: "Other" })]));
+    renderList();
+    await waitFor(() => row("Mine"));
+    fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
+    api.deleteConversations.mockResolvedValueOnce({ deleted: ["c1"], removed_from_list: [], not_found: [] });
+    await answer("Delete");
+    await says("1 deleted. Showing 1 conversation.");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
+  });
+
+  it("the backup time in the delete question is the server's number; without one, no number is given (R63-W1)", async () => {
+    api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null });
+    renderList();
+    await waitFor(() => row("Mine"));
+    fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
+    let box = await screen.findByRole("alertdialog");
+    expect(box.textContent).toContain("Copies in our nightly backups are gone later: Privacy and my data says when.");
+    expect(box.textContent).not.toMatch(/\d+ days/);
+    await answer("Cancel");
+
+    // a number that is not a whole number of days, or not above zero, is not shown either
+    const unusable = [0, -3, 3.5, "35", null];
+    for (const bad of unusable) {
+      api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null, backup_days: bad });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      });
+      fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
+      box = await screen.findByRole("alertdialog");
+      expect(box.textContent).toContain("Privacy and my data says when.");
+      expect(box.textContent).not.toMatch(/\d+(\.\d+)? days/);
+      await answer("Cancel");
+    }
+
+    api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null, backup_days: 9 });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    });
+    fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
+    box = await screen.findByRole("alertdialog");
+    expect(box.textContent).toContain("Copies in our nightly backups are gone within 9 days.");
+  });
+
+  it("after deleting everything that was shown while the server has more, asks for the list again (R63-W2)", async () => {
+    api.listHistory.mockResolvedValueOnce(page([item("c1", { title: "One" }), item("c2", { title: "Two" })], "cursor-1"));
+    renderList();
+    await waitFor(() => row("Two"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    api.deleteConversations.mockResolvedValueOnce({ deleted: ["c1", "c2"], removed_from_list: [], not_found: [] });
+    let rest;
+    api.listHistory.mockReturnValueOnce(new Promise((resolve) => (rest = resolve)));
+    await answer("Delete");
+    expect(api.listHistory).toHaveBeenCalledTimes(2);
+    // from the start, with the same search: the old place in the list is gone with its rows
+    expect(api.listHistory.mock.calls[1][0]).toMatchObject({ cursor: null, q: "", bookmarked: false });
+    // while the rest is on its way, the page does not say there are none
+    expect(screen.queryByText("No conversations yet.")).toBeNull();
+    expect(screen.queryByText("No conversation matches what you asked for.")).toBeNull();
+    await act(async () => rest(page([item("c3", { title: "Three" })])));
+    expect(row("Three")).toBeTruthy();
+    // what happened is still said, then what is shown now
+    await says("2 deleted. Showing 1 conversation.");
+  });
+
+  it("after deleting everything when the server has no more, says there are none and asks nothing", async () => {
+    api.listHistory.mockResolvedValueOnce(page([item("c1", { title: "One" })]));
+    renderList();
+    await waitFor(() => row("One"));
+    fireEvent.click(within(row("One")).getByRole("button", { name: "Delete" }));
+    api.deleteConversations.mockResolvedValueOnce({ deleted: ["c1"], removed_from_list: [], not_found: [] });
+    await answer("Delete");
+    expect(await screen.findByText("No conversations yet.")).toBeTruthy();
+    expect(api.listHistory).toHaveBeenCalledTimes(1);
+    await says("1 deleted.");
+  });
+
+  it("a search for one letter is not sent, and the page says so instead of showing everything (R63-N1)", async () => {
+    api.listHistory.mockResolvedValue(page([item("c1")]));
+    renderList();
+    await says("Showing 1 conversation.");
+    const box = screen.getByLabelText("Search for");
+    fireEvent.change(box, { target: { value: " a " } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    });
+    expect(api.listHistory).toHaveBeenCalledTimes(1);
+    await says("Type two letters or more to search. Nothing was searched for.");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+
+    // typing on takes the message away; two letters are searched for
+    fireEvent.change(box, { target: { value: "ab" } });
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+    await says("Showing 1 conversation.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    });
+    expect(api.listHistory).toHaveBeenCalledTimes(2);
+    expect(api.listHistory.mock.calls[1][0].q).toBe("ab");
   });
 
   it("says when the list cannot be loaded, and tries again when asked", async () => {
