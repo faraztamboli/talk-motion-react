@@ -5,7 +5,10 @@ import { speechIdHex } from "../protocol";
  * Plays speech the server sends to this device, one utterance at a time:
  *   speak.start {speech_id, mime_type}  -> binary chunks prefixed with speech_id -> speak.done
  *   speak.fallback {text}               -> the browser's own speechSynthesis
+ *     (also after speak.start, when the server's voice broke off: the sound so far is dropped)
  * onStart/onEnd drive the visual "speaking for you" indicator.
+ * onResult({utteranceId, said}) tells whether words the server sent were heard: the device's voice
+ * can fail, or the browser can refuse the sound, and only this device knows (REVIEW-R71).
  */
 /**
  * A voice that runs on the device. Some browsers offer network voices (for example Chrome's
@@ -22,15 +25,16 @@ export function pickLocalVoice(voices, lang) {
   );
 }
 
-export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoiceOnly = false } = {}) {
+export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, onResult, localVoiceOnly = false } = {}) {
   const buffers = useRef(new Map());
   const queue = useRef([]);
   const playing = useRef(false);
   const audioRef = useRef(null);
+  const gone = useRef(false); // the page was left: a voice cut off by that has nothing to report
   const callbacks = useRef({});
   // Read at play time: private mode is known only after hello.ack, and the language may not
   // change, so memoized callbacks must not capture the first render's value.
-  callbacks.current = { onStart, onEnd, localVoiceOnly };
+  callbacks.current = { onStart, onEnd, onResult, localVoiceOnly };
 
   const playNext = useCallback(() => {
     const item = queue.current.shift();
@@ -46,7 +50,9 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     const done = (said) => {
       if (finished) return; // a voice may report both an error and an end
       finished = true;
-      if (typeof said === "boolean") item.onResult?.(said);
+      if (gone.current) return;
+      item.onResult?.(said);
+      if (item.utteranceId != null) callbacks.current.onResult?.({ utteranceId: item.utteranceId, said });
       callbacks.current.onEnd?.({ utteranceId: item.utteranceId });
       playNext();
     };
@@ -111,7 +117,7 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     const bytes = new Uint8Array(data);
     if (bytes.length <= 16) return;
     const entry = buffers.current.get(speechIdHex(bytes));
-    if (entry) entry.chunks.push(bytes.slice(16));
+    if (entry && !entry.dropped) entry.chunks.push(bytes.slice(16));
   }, []);
 
   const end = useCallback(
@@ -119,6 +125,7 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
       const id = speechIdHex(speechId);
       const entry = buffers.current.get(id);
       buffers.current.delete(id);
+      if (entry?.dropped) return; // these words were handed to the device's voice already
       if (entry?.chunks.length) {
         enqueue({ blob: new Blob(entry.chunks, { type: entry.mime }), text, utteranceId });
       } else {
@@ -128,7 +135,17 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     [enqueue]
   );
 
-  const speakText = useCallback(({ text, utterance_id: utteranceId }) => enqueue({ text, utteranceId }), [enqueue]);
+  const speakText = useCallback(
+    ({ text, utterance_id: utteranceId }) => {
+      // Half of these words may be here already, from a server voice that broke off. Whatever
+      // still comes of that sound, its end included, is not played.
+      buffers.current.forEach((entry) => {
+        if (entry.utteranceId === utteranceId) Object.assign(entry, { chunks: [], dropped: true });
+      });
+      enqueue({ text, utteranceId });
+    },
+    [enqueue]
+  );
 
   /**
    * Say words with the device's own voice, with no server in it (Deaf-first WP15: there is no
@@ -152,14 +169,15 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, localVoic
     }
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       queue.current = [];
       globalThis.speechSynthesis?.cancel?.();
       audioRef.current?.pause?.();
-    },
-    []
-  );
+    };
+  }, []);
 
   return { begin, chunk, end, speakText, sayOnDevice, unlock };
 }
