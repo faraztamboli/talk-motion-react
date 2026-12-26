@@ -332,39 +332,30 @@ describe("the list of my conversations", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
   });
 
-  it("the backup time in the delete question is the server's number; without one, no number is given (R63-W1)", async () => {
-    api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null });
+  // The backup time in the delete question is the server's number (R63-W1). One question a test:
+  // together they were the longest test of the file, and one that runs out of time goes on
+  // pressing buttons in the test after it.
+  const askedWith = async (backupDays) => {
+    api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null, ...backupDays });
     renderList();
     await waitFor(() => row("Mine"));
     fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
-    let box = await screen.findByRole("alertdialog");
-    expect(box.textContent).toContain("Copies in our nightly backups are gone later: Privacy and my data says when.");
-    expect(box.textContent).not.toMatch(/\d+ days/);
-    await answer("Cancel");
+    return (await screen.findByRole("alertdialog")).textContent;
+  };
 
-    // a number that is not a whole number of days, or not above zero, is not shown either
-    const unusable = [0, -3, 3.5, "35", null];
-    for (const bad of unusable) {
-      api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null, backup_days: bad });
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Search" }));
-      });
-      fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
-      box = await screen.findByRole("alertdialog");
-      expect(box.textContent).toContain("Privacy and my data says when.");
-      expect(box.textContent).not.toMatch(/\d+(\.\d+)? days/);
-      await answer("Cancel");
+  // none, or a number that is not a whole number of days above zero
+  it.each([[{}], [{ backup_days: 0 }], [{ backup_days: -3 }], [{ backup_days: 3.5 }], [{ backup_days: "35" }], [{ backup_days: null }]])(
+    "the delete question gives no number of days when the server's answer has %j (R63-W1)",
+    async (backupDays) => {
+      const question = await askedWith(backupDays);
+      expect(question).toContain("Copies in our nightly backups are gone later: Privacy and my data says when.");
+      expect(question).not.toMatch(/\d+(\.\d+)? days/);
     }
+  );
 
-    api.listHistory.mockResolvedValue({ items: [item("c1", { title: "Mine" })], next_cursor: null, backup_days: 9 });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    });
-    fireEvent.click(within(row("Mine")).getByRole("button", { name: "Delete" }));
-    box = await screen.findByRole("alertdialog");
-    expect(box.textContent).toContain("Copies in our nightly backups are gone within 9 days.");
+  it("the delete question gives the server's number of days (R63-W1)", async () => {
+    expect(await askedWith({ backup_days: 9 })).toContain("Copies in our nightly backups are gone within 9 days.");
   });
-
   it("after deleting everything that was shown while the server has more, asks for the list again (R63-W2)", async () => {
     api.listHistory.mockResolvedValueOnce(page([item("c1", { title: "One" }), item("c2", { title: "Two" })], "cursor-1"));
     renderList();
