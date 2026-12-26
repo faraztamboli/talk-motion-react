@@ -21,6 +21,18 @@ const SMALL_PHONE = { viewport: { width: 320, height: 568 }, deviceScaleFactor: 
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 
 /** name -> { engine, launch, context, theme, textSize (the app's own setting) }. `usual`: run when no name is given. */
+// A new way to drive a browser (Safari through Appium or safaridriver, say) is one more function
+// like openAndroid() below. It must give:
+//   newContext()   a fresh browser window, as Playwright's BrowserContext
+//   reach(port)    makes http://localhost:<port> on the device lead to this computer
+//   detect(page)   { target, seen }: what the browser and the device say about themselves
+//   close()        ends what it started and nothing else
+//   keyboard       whether the device has a keyboard with a Tab key; tabKey, if Tab alone does
+//                  not reach buttons there
+// Of the page the journeys use: goto, url, screenshot, evaluate (reading only), getByRole,
+// getByText, locator, keyboard.press and type, context().setOffline; of a control: click, fill,
+// inputValue, setInputFiles, count, first, filter, and, or, waitFor, boundingBox, evaluate. One
+// it cannot do must throw, so that the check is recorded as stopped and never as passed.
 export const TARGETS = {
   "chrome-desktop": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: DESKTOP, usual: true },
   "edge-desktop": { engine: "chromium", launch: () => ({ channel: "msedge" }), context: DESKTOP, usual: true },
@@ -34,7 +46,13 @@ export const TARGETS = {
   "firefox-desktop": { engine: "firefox", launch: () => ({}), context: DESKTOP },
   // Chrome on the Android emulator or phone that adb lists (one of them, or ANDROID_SERIAL).
   "android-chrome": { engine: "android", launch: () => ({}), context: {} },
+  // Named here so that a run says they were not run. They need a Mac, and a driver as above.
+  "ios-simulator-safari": { engine: "safari", launch: () => ({}), context: {} },
+  "iphone-safari": { engine: "safari", launch: () => ({}), context: {} },
 };
+
+/** A keyboard with a Tab key: the desktop browsers. A phone, or a phone's size and touch, has none. */
+export const hasKeyboard = (name) => !["android", "safari"].includes(TARGETS[name].engine) && !TARGETS[name].context.hasTouch;
 
 /** Something this computer does not have: the run is recorded as "not-run", never left out. */
 export class NotHere extends Error {}
@@ -63,11 +81,12 @@ const readPage = (page) => page.evaluate(async () => {
   };
 });
 
-/** Opens a target. Gives { context, reach, detect, close }. */
+/** Opens a target. Gives { newContext, reach, detect, close, keyboard, tabKey }. */
 export async function openTarget(name) {
   const t = TARGETS[name];
   if (!t) throw new Error(`unknown target ${name}; one of ${Object.keys(TARGETS).join(", ")}`);
   if (t.engine === "android") return openAndroid();
+  if (t.engine === "safari") throw new NotHere(`${name}: this needs a Mac, and there is no driver for it yet`);
 
   let browser;
   try {
@@ -79,6 +98,9 @@ export async function openTarget(name) {
   // Firefox knows no "mobile" setting; the size and touch are what is left of it.
   const { isMobile, ...plain } = t.context;
   return {
+    keyboard: hasKeyboard(name),
+    // On a Mac, Safari's Tab goes to text boxes only unless it is told otherwise; Option+Tab goes everywhere.
+    tabKey: t.engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab",
     newContext: () => browser.newContext({ locale: "en-US", ...(t.engine === "firefox" ? plain : t.context) }),
     reach: async () => {},
     detect: async (page) => {
@@ -110,6 +132,7 @@ async function openAndroid() {
   const context = await device.launchBrowser();
   const ports = [];
   return {
+    keyboard: false,
     // One browser, one context: the device's own Chrome. A second person needs a second device.
     newContext: async () => context,
     // On the device, localhost:<port> becomes this computer's <port>. localhost is what lets

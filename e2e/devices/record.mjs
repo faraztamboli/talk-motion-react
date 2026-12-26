@@ -4,14 +4,14 @@
 // person does that.
 //
 // What a record may not hold: tokens, personal data, real documents. The journeys use made-up
-// words and the stand-in server only.
+// words, and the stand-in server or an isolated staging with made-up accounts (places.mjs).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-export const RUNNER_VERSION = "1";
+export const RUNNER_VERSION = "2";
 const RESULTS = ["pass", "fail", "error", "not-run"];
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -45,16 +45,17 @@ async function busy() {
  * @param {string} o.out      the folder for the record and its files
  * @param {string} o.name     the target's name (targets.mjs), used for the file name only
  * @param {object} o.app      { repo, commit, dirty, build_sha256 }
- * @param {object} o.flags    the flags the stand-in server gave
- * @param {string[]} o.known  every check id this run is expected to give: one that never came is
- *                            written down as "not-run"
- * @param {string[]} o.items  the checklist items those checks are about, for the ones that never came
- * @param {string} o.notCovered  what the journey leaves out of them
+ * @param {object} o.flags    the flags this person was given
+ * @param {object[]} o.known  every check this run is expected to give (journey.mjs, checks): one
+ *                            that never came is written down as "not-run", with its own reason
+ *                            (`cannot`) where this place or device cannot give it
+ * @param {object} o.place    where it runs: { environment, api, isolation } (places.mjs)
  */
-export async function startRecord({ out, name, app, flags, known, items = [], notCovered = null, otherHeavyJobs = null }) {
+export async function startRecord({ out, name, app, flags, known, place, otherHeavyJobs = null }) {
   const started = new Date();
   const run_id = `${started.toISOString().replace(/[-:]|\.\d+/g, "")}-${name}-${crypto.randomBytes(3).toString("hex")}`;
   const checks = [];
+  const outside = new Set();
   const load = { cpu_percent_start: await busy(), other_heavy_jobs: otherHeavyJobs };
   let where = { target: null, settings: null };
   fs.mkdirSync(out, { recursive: true });
@@ -71,6 +72,10 @@ export async function startRecord({ out, name, app, flags, known, items = [], no
         },
       };
     },
+    /** Every address a page asked for that is not the site itself: kept, never dropped. */
+    outside(addresses) {
+      addresses.forEach((address) => outside.add(address));
+    },
     /** `covers`: "full" or "part" of the checklist items; for "part", what is not covered. */
     check({ id, items = [], covers = "part", notCovered = null, result, steps = [], message = "", files = [] }) {
       if (!RESULTS.includes(result)) throw new Error(`${id}: unknown result ${result}`);
@@ -83,17 +88,21 @@ export async function startRecord({ out, name, app, flags, known, items = [], no
       console.log(`${result.toUpperCase().padEnd(7)} [${name}] ${id}${message ? `  (${message})` : ""}`);
       return result === "pass";
     },
-    /** Writes the file. True when every expected check is there and passed. */
+    /** Writes the file. True when every check that can be made here is there and passed. */
     finish(reason = "the run stopped before this check") {
-      known.filter((id) => !checks.some((c) => c.id === id)).forEach((id) => record.check({ id, items, notCovered, result: "not-run", message: reason }));
+      known.filter((k) => !checks.some((c) => c.id === k.id)).forEach(({ cannot, ...k }) => record.check({ ...k, result: "not-run", message: cannot || reason }));
       const all = {
         run_id, started_at: started.toISOString(), finished_at: new Date().toISOString(), runner_version: RUNNER_VERSION,
-        app, api: { commit: "stand-in" }, flags, environment: "stand-in", ...where, checks, load,
+        app, api: place.api, flags, environment: place.environment, ...(place.isolation ? { isolation: place.isolation } : {}), ...where,
+        checks, outside_addresses_asked_for: [...outside].sort(), load,
       };
       fs.writeFileSync(path.join(out, `${run_id}.json`), `${JSON.stringify(all, null, 1)}\n`);
       const count = (r) => checks.filter((c) => c.result === r).length;
       console.log(`[${name}] ${count("pass")} of ${checks.length} passed, ${count("fail")} failed, ${count("error")} stopped by an error, ${count("not-run")} not run`);
-      return count("pass") === checks.length;
+      if (outside.size) console.log(`[${name}] asked for addresses outside: ${[...outside].join(", ")}`);
+      // What this place or device cannot check is in the record as not run; it does not make the run fail.
+      const cannot = new Set(known.filter((k) => k.cannot).map((k) => k.id));
+      return checks.every((c) => c.result === "pass" || (c.result === "not-run" && cannot.has(c.id)));
     },
   };
   return record;
