@@ -34,7 +34,7 @@ import QuickRequests from "./QuickRequests";
 import { isFromOtherPerson, useSpeakPrefs } from "../../speakingForMe/prefs";
 import { dispatchEnvelope, newId } from "../protocol";
 import { endConversation, fetchTranscript, listUtterances, removeParticipant, shareConversation, transcriptToText } from "../api";
-import { clearGuestSession } from "../guestSession";
+import { clearGuestSession, loadGuestSession } from "../guestSession";
 import GroupBar from "./GroupBar";
 import UndeliveredSpeech from "./UndeliveredSpeech";
 import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from "../group";
@@ -55,7 +55,8 @@ import useCompactLayout from "../useCompactLayout";
 import ModeSwitcher, { initialWorkMode } from "./ModeSwitcher";
 import { boardForPreset, forgetSituation, handsFreeAllowed, noticeEachTime, orderRequests, presetById } from "../presets";
 import { clearKeptDraft, hasDraft, useDraftStore } from "../draftStore";
-import { readUndelivered, writeUndelivered } from "../undeliveredStore";
+import { ownerOf } from "../keptWords";
+import { createUndeliveredKeeper } from "../undeliveredStore";
 
 const TEXT_SIZE_KEY = "tm_conv_text_size";
 const THEIR_WORDS_KEY = "tm_conv_their_words";
@@ -212,12 +213,30 @@ export default function ConversationView({
   const online = useOnline();
   // It ended while this page was closed or had no connection (REVIEW-R71, W1). What is on the
   // screen stays there to read; the tab keeps no copy of it any more.
-  const [endedAway, setEndedAway] = useState(null); // the conversation's id
-  const keepsWords = !over && endedAway !== conversationId;
+  const [endedAwayId, setEndedAway] = useState(null); // the conversation's id
+  const endedAway = endedAwayId === conversationId;
+  // What this tab may keep for a reload (keptWords.js has the rules). Whose the words are: the
+  // guest's place in this conversation, or the account the connection is made with.
+  const accountId = useSelector((state) => state.apiAuth?.user?.id);
+  const guestId = useMemo(() => (guest ? loadGuestSession(conversationId)?.participant_id : null), [guest, conversationId]);
+  const whose = () => ownerOf({ guest, guestId, userId: accountId, token: guest ? null : getToken?.() });
+  const owner = whose();
+  // The server has said what kind of conversation this is. Until the state is this conversation's
+  // it still describes the one before, which may not have been private.
+  const told = conv.conversationId === conversationId && Boolean(conv.me);
+  const leavesNothing = told && Boolean(conv.info?.settings?.private || conv.info?.temporary);
+  // "off": nothing is kept, and what is found is removed. "wait": nothing is known yet. "read": the
+  // flag is on and the kind is not known: words are brought back, none are added. "keep": both.
+  const keeping =
+    over || endedAway ? "off"
+      : !told ? (ownOfflineMode ? "read" : "wait")
+        : offlineMode && owner && !leavesNothing ? "keep" : "off";
   const draftStore = useDraftStore({
-    // The reply being written survives a reload (draftStore.js says where it is kept and for how
-    // long). Only with the workspace: without it the words live in the typing box itself.
-    keepFor: offlineMode && workspace && keepsWords ? conversationId : null,
+    // The reply being written survives a reload (draftStore.js says where it is kept). Only with
+    // the workspace: without it the words live in the typing box itself.
+    keepFor: workspace && (keeping === "read" || keeping === "keep") ? conversationId : null,
+    owner,
+    mayAdd: keeping === "keep",
     onRestored: (kept) => {
       if (!kept.text.trim() && !kept.held) return;
       // The words are in the typing box: it is shown, so a person on a shared device sees them.
@@ -241,9 +260,6 @@ export default function ConversationView({
       setShowLarge(null);
     }
   }, [over, clearDraft]);
-  useEffect(() => {
-    if (endedAway) clearKeptDraft();
-  }, [endedAway]);
   // WP12: which situation it was for is not kept on the device once the conversation has ended.
   useEffect(() => {
     if (conv.ended) forgetSituation(conversationId);
@@ -421,6 +437,9 @@ export default function ConversationView({
   }, [conversationId, dispatch, getToken, guest]);
   const heardSinceRef = useRef(() => {});
   const heardNowRef = useRef(() => {});
+  const undeliveredNow = useRef([]); // [{ id, text }], as the newest onSpeech said
+  const readBy = useRef(null); // the keeper that has read what the tab kept
+  const keepNow = useRef(() => {});
 
   const { status, send, sendBinary, settleSpeech, restoreSpeech, heardSince, heardNow, played } = useConversationSocket({
     conversationId,
@@ -436,13 +455,26 @@ export default function ConversationView({
     onEndedAway: () => setEndedAway(conversationId),
     onSpeech: (entries) => {
       setUndelivered(entries);
-      if (keepsWords) writeUndelivered(conversationId, entries.map(({ id, payload }) => ({ id, text: payload.text })));
+      undeliveredNow.current = entries.map(({ id, payload }) => ({ id, text: payload.text }));
+      keepNow.current();
     },
   });
-  // Words that were on their way when the page was reloaded: asked about once connected (R70-W1).
+  // The same words in the tab, for a reload (R70-W1). Nothing is written before the record of the
+  // page before this one was read, or by a page whose person is no longer the one signed in.
+  const keeper = useMemo(() => (owner ? createUndeliveredKeeper({ conversationId, owner }) : null), [conversationId, owner]);
+  keepNow.current = () => {
+    if (!keeper || readBy.current !== keeper || keeping === "off" || whose() !== owner) return;
+    keeper.write(undeliveredNow.current, { add: keeping === "keep" });
+  };
   useEffect(() => {
-    if (!over) restoreSpeech(readUndelivered(conversationId));
-  }, [conversationId, over, restoreSpeech]);
+    if (keeper && readBy.current !== keeper && (keeping === "read" || keeping === "keep" || endedAway)) {
+      // Asked about once connected; said only if the person chooses to.
+      readBy.current = keeper;
+      restoreSpeech(keeper.read(), { over: endedAway });
+    }
+    if (keeping === "off") clearKeptDraft();
+    else keepNow.current();
+  }, [endedAway, keeper, keeping, restoreSpeech]);
   sendRef.current = send;
   statusRef.current = status;
   heardSinceRef.current = heardSince;
@@ -1356,8 +1388,9 @@ export default function ConversationView({
           status={status}
           ended={conv.ended}
           noInternet={offlineMode && !online}
-          draftKept={offlineMode && workspace}
+          draftKept={keeping === "keep" && workspace}
           speakHere={speakHere}
+          endedAway={endedAway}
         />
       )}
       {isPrivate && (
@@ -1400,9 +1433,10 @@ export default function ConversationView({
       <UndeliveredSpeech
         entries={undelivered}
         connected={status === "open"}
-        over={over}
+        over={over || endedAway}
         deviceVoice={offlineMode && deviceVoice()}
         offlineMode={offlineMode}
+        leavesNothing={leavesNothing}
         onSay={sayUndelivered}
         onSayOnDevice={(entry) => sayOnThisDevice(entry.payload)}
         onTakeBack={takeBackWaiting}

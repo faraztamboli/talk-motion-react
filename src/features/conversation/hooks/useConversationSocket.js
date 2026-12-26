@@ -225,7 +225,7 @@ export default function useConversationSocket({
       // Not heard here, and nowhere else. While the moment has not passed it is spoken now, once
       // for this connection; later, and after a reload (this page cannot know what the one before
       // it played), the person is asked.
-      const age = entry.at === null ? null : handlers.current.now() - entry.at;
+      const age = entry.recovered || entry.at === null ? null : handlers.current.now() - entry.at;
       if (sound === "lost" && age !== null && age <= SPEAK_QUEUE_MAX_MS && !serverRef.current.replayed.has(id)) {
         serverRef.current.replayed.add(id);
         sendSpeech(ws, envelope("speak.confirm", { ...entry.payload, replay: true, age_ms: Math.round(age) }));
@@ -251,7 +251,7 @@ export default function useConversationSocket({
       .filter((e) => e.state === STATES.CHECKING && !server.asked.has(e.id))
       .forEach((e) => {
         server.asked.add(e.id);
-        const age = e.at === null ? null : handlers.current.now() - e.at;
+        const age = e.recovered || e.at === null ? null : handlers.current.now() - e.at;
         if (age !== null && age <= SPEAK_QUEUE_MAX_MS) {
           sendSpeech(ws, envelope("speak.confirm", { ...e.payload, age_ms: Math.round(age) }));
         } else askAbout(ws, e.id);
@@ -518,11 +518,15 @@ export default function useConversationSocket({
     [cancelQueued]
   );
 
-  /** Words that were on their way when the page was reloaded (kept by draftStore.js). */
+  /**
+   * Words that were on their way when the page was reloaded (kept by undeliveredStore.js). `over`:
+   * the server has refused the connection for good, so nothing can be found out about them.
+   */
   const restoreSpeech = useCallback(
-    (list) => {
+    (list, { over = false } = {}) => {
       outboxRef.current.restore(list);
-      settleDoubts();
+      if (over) outboxRef.current.closed();
+      else settleDoubts();
     },
     [settleDoubts]
   );

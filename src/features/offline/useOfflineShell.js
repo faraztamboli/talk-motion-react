@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import { useFlag } from "../../hooks/useFlag";
 import { startOfflineShell, stopOfflineShell } from "./shell";
+import useKeptWordsCleanup from "./useKeptWordsCleanup";
 
 /**
  * When a try to keep the files did not work (the connection dropped in the middle, or the site
@@ -52,9 +53,11 @@ export function keepOfflineShell(start = startOfflineShell) {
  * build's files to keep; without it, whatever an earlier visit installed is removed, but only
  * once the answer is known: not while the account is still being asked, and not when the server
  * could not be reached (then the flag is not known to be off, and removing the kept files would
- * take away the very thing they are for).
+ * take away the very thing they are for). The words a conversation keeps in this tab are cleaned up
+ * from here too, on every page (useKeptWordsCleanup.js).
  */
 export default function useOfflineShell() {
+  useKeptWordsCleanup();
   const on = useFlag("offline_mode");
   const status = useSelector((state) => state.apiAuth?.status);
   useEffect(() => {

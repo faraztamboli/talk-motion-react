@@ -125,8 +125,8 @@ async function talk(browser, [width, height]) {
     await typingBox(page).fill(DRAFT);
     await page.waitForFunction((d) => JSON.parse(sessionStorage.getItem("tm_conv_draft") || "{}").text === d, DRAFT, { timeout: 5000 }).catch(() => {});
     const kept = await keptDraft(page);
-    record(where, "what is being written is kept in this tab: the conversation, the time and the words, nothing else",
-      kept?.c === "c1" && kept.text === DRAFT && kept.held === "" && Object.keys(kept).sort().join(",") === "at,c,held,text", JSON.stringify(kept));
+    record(where, "what is being written is kept in this tab: whose it is, the conversation, the time and the words, nothing else",
+      kept?.c === "c1" && kept.o === "account:1" && kept.text === DRAFT && kept.held === "" && Object.keys(kept).sort().join(",") === "at,c,held,o,text", JSON.stringify(kept));
     const elsewhere = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     record(where, "and nowhere else: not in the device's lasting storage, in no request, in nothing sent to the conversation",
       !elsewhere.includes("medicine") && carried.length === 0 && !JSON.stringify(server.sent).includes("medicine"), carried.join(" | "));
@@ -730,13 +730,28 @@ async function voiceFails(browser, [width, height], flag) {
   }
 }
 
-/** The conversation ends while the page is away: the words are shown, and not kept (REVIEW-R71, W1). */
-async function endedWhileAway(browser, flag) {
-  const where = `ended while away, flag ${flag ? "on" : "off"}`;
-  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson() });
+/**
+ * The page is reloaded while words are not delivered (the owner's decision on WP15-D4). `kind`:
+ *   ordinary   they come back, marked; nothing is said until the person taps, and then once
+ *   ended      the conversation ended meanwhile: shown once, and not kept (REVIEW-R71, W1)
+ *   private, not kept   nothing is left on the device, and the screen says so before the reload
+ *   other account, other conversation   they are not shown, and removed
+ *   flag off   nothing is left on the device
+ */
+const RELOADS = ["ordinary", "ended", "private", "not kept", "other account", "other conversation", "flag off"];
+const RECOVERED = "From before this page was reloaded. It is said only if you choose to.";
+const NOT_KEPT_HERE = "Not kept on this device: it is gone if this page is reloaded.";
+async function reloadUndelivered(browser, kind) {
+  const where = `reload, words not delivered, ${kind}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: kind !== "flag off" }, preferences: returningPerson() });
   Object.assign(server, { answers: true, remembers: true, sounds: true });
+  if (kind === "private") server.conversation = { settings: { private: true } };
+  if (kind === "not kept") server.conversation = { temporary: true, delete_after_minutes: 15 };
   const { context, page } = await openPerson(browser, { width: 390, height: 844, server, voice: "local" });
-  const inTab = () => page.evaluate((words) => Object.keys(sessionStorage).filter((k) => sessionStorage.getItem(k).includes(words)), DRAFT);
+  const inTab = () => page.evaluate((words) => [sessionStorage, localStorage].flatMap((s) => Object.keys(s).filter((k) => s.getItem(k).includes(words))), DRAFT);
+  const nothingSaid = async () => (await said(page)).length === 0 && saidInConversation(server) === 0;
+  const comesBack = kind === "ordinary" || kind === "ended";
+  const kept = comesBack || kind.startsWith("other");
   try {
     await goto(page, WEB, "/conversation/c1", ".conv-captions");
     await typingBox(page).waitFor();
@@ -745,21 +760,51 @@ async function endedWhileAway(browser, flag) {
     server.deafen("lost");
     await speakButton(page).click();
     await undelivered(page).waitFor({ timeout: 6000 });
-    record(where, "words that are not delivered are kept in this tab", (await inTab()).length > 0, JSON.stringify(await inTab()));
-    server.endedAway = true;
-    await goto(page, WEB, "/conversation/c1", ".conv-captions");
-    await page.waitForFunction((words) => !Object.keys(sessionStorage).some((k) => sessionStorage.getItem(k).includes(words)), DRAFT, { timeout: 10000 }).catch(() => {});
-    const shown = await oneLine(undelivered(page));
-    record(where, "opened again after the conversation ended: the words are on the screen", shown.includes(DRAFT), shown);
-    record(where, "and no longer kept in the tab", (await inTab()).length === 0, JSON.stringify(await inTab()));
-    await page.screenshot({ path: path.join(OUT, `M-ended-away-${flag ? "on" : "off"}.png`) });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator(".conv-captions").waitFor({ timeout: 30000 });
-    await page.waitForTimeout(2500);
-    record(where, "opened once more: the words are gone, and nothing was said", (await undelivered(page).count()) === 0 && (await inTab()).length === 0 && (await said(page)).length === 0 && saidInConversation(server) === 0);
+    const before = await oneLine(undelivered(page));
+    record(where, "before the reload: the words are on the screen", before.includes(DRAFT), before);
+    record(where, kept ? "they are kept in this tab" : "nothing of them is left on the device", kept ? (await inTab()).join() === "tm_conv_undelivered" : (await inTab()).length === 0, JSON.stringify(await inTab()));
+    const leavesNothing = kind === "private" || kind === "not kept";
+    record(where, leavesNothing ? "the screen says that a reload loses them" : "the screen does not speak of a reload", before.includes(NOT_KEPT_HERE) === leavesNothing, before);
+    if (leavesNothing) await page.screenshot({ path: path.join(OUT, `M-reload-${kind.replace(" ", "-")}.png`) });
+
+    if (kind === "ended") server.endedAway = true;
+    if (kind === "other account") server.setAccount(2, "somebody");
+    await goto(page, WEB, kind === "other conversation" ? "/conversation/c2" : "/conversation/c1", ".conv-captions");
+    if (kind === "ended") await undelivered(page).waitFor({ timeout: 10000 }).catch(() => {});
+    else await online(page);
+    await page.waitForTimeout(6000); // longer than the page waits for an answer
+    const after = await oneLine(undelivered(page));
+    if (comesBack) {
+      record(where, "after it: the words are on the screen, marked as from before", after.includes(DRAFT) && after.includes(RECOVERED), after);
+      record(where, "nothing was said by itself", await nothingSaid());
+      if (kind === "ended") {
+        const line = await page.locator(".conv-speak-here").innerText().catch(() => "");
+        record(where, "the page says that the conversation has ended, and advises no reload", line.startsWith("This conversation has ended.") && !(await page.locator("body").innerText()).includes("Reload the page"), line);
+        record(where, "saying it in the conversation is not offered", (await page.getByRole("button", { name: /^Say it (now|again)$/ }).count()) === 0);
+      }
+      await undelivered(page).first().scrollIntoViewIfNeeded();
+      await checked(where, "the notice", page);
+      await recordText(recorder, where, "no text is cut off", page);
+      await page.screenshot({ path: path.join(OUT, `M-reload-${kind}.png`) });
+    } else {
+      record(where, "after it: the words are not on the screen, and nothing was said", !after && !(await page.locator("body").innerText()).includes(DRAFT) && (await nothingSaid()), after);
+    }
+    if (kind === "ordinary") {
+      await page.getByRole("button", { name: "Say it now", exact: true }).click();
+      await undelivered(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      record(where, "the person's tap says them, once", saidInConversation(server) === 1 && (await said(page)).filter((x) => x.text === DRAFT).length === 1 && (await undelivered(page).count()) === 0, JSON.stringify(await said(page)));
+    }
+    record(where, "in the end nothing of them is left on the device", (await inTab()).length === 0, JSON.stringify(await inTab()));
+    if (kind === "ended") {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator(".conv-captions").waitFor({ timeout: 30000 });
+      await page.waitForTimeout(2500);
+      record(where, "opened once more: the words are gone, and nothing was said", (await undelivered(page).count()) === 0 && (await nothingSaid()));
+    }
   } catch (ex) {
     record(where, "works to the end", false, ex.message.split("\n")[0]);
-    await page.screenshot({ path: path.join(OUT, `M-ended-away-stopped-${flag}.png`) }).catch(() => {});
+    await page.screenshot({ path: path.join(OUT, `M-reload-stopped-${kind.replace(" ", "-")}.png`) }).catch(() => {});
   } finally {
     await context.close();
   }
@@ -807,7 +852,7 @@ async function deadForLong(browser, [width, height], flag) {
     await page.locator(".conv-unsent--checking").waitFor({ timeout: 8000 });
     await looks("Connection dropped");
     const inTab = await page.evaluate(() => JSON.parse(sessionStorage.getItem("tm_conv_undelivered") || "null"));
-    record(where, "the words on their way are kept in this tab, for a reload, and nowhere lasting", inTab?.items?.[0]?.text === DRAFT && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("medicine"), JSON.stringify(inTab));
+    record(where, flag ? "the words on their way are kept in this tab, for a reload, and nowhere lasting" : "the words on their way are kept nowhere on the device", (flag ? inTab?.items?.[0]?.text === DRAFT : inTab === null) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("medicine"), JSON.stringify(inTab));
     await page.waitForTimeout(8000); // longer than words may wait to be said
     server.socketDown = false;
     await online(page, 60000);
@@ -950,7 +995,7 @@ try {
   await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => deadForLong(browser, size, flag))));
   await Promise.all([true, false].flatMap((flag) => ["heard", "before-sound"].flatMap((how) => [false, true].map((late) => keptNotHeard(browser, { flag, how, late })))));
   await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => voiceFails(browser, size, flag))));
-  await Promise.all([true, false].map((flag) => endedWhileAway(browser, flag)));
+  await Promise.all(RELOADS.map((kind) => reloadUndelivered(browser, kind)));
   await releases(browser);
   note("all", "what a person still has to check", "a real phone's own voice saying the words; a phone that drops the page in the background; a real network going away and coming back; a screen reader reading the lines");
 } finally {

@@ -119,6 +119,13 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     serverVoice: null,
     // The conversation ended while the page was away: it is refused with 4409 (REVIEW-R71, W1).
     endedAway: false,
+    // What the server says about the conversation in its hello, for example a private one:
+    // { settings: { private: true } }.
+    conversation: {},
+    /** Another account is signed in from now on (what /me answers). */
+    setAccount(id, username) {
+      Object.assign(me, { id, username, email: `${username}@example.test` });
+    },
     /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either;
      * "before-sound": its next words are still kept and answered, and then nothing gets back. */
     deafen(how) {
@@ -384,7 +391,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         server.sent.push(m);
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
-          back(hello(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}, server.answers ? { speak_ack: 1 } : {}));
+          back(hello({ ...server.conversation, ...(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}) }, server.answers ? { speak_ack: 1 } : {}));
         }
         if (m.type === "ping") back(envelope("pong", { ref_id: m.id }));
         const client = m.payload?.client_msg_id || null;
