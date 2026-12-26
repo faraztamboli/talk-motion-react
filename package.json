@@ -12,6 +12,7 @@
     "test:e2e:subtitles": "node e2e/subtitle-designer/run.mjs",
     "test:e2e:layout": "node e2e/layout/run.mjs",
     "test:e2e:journeys": "node e2e/journeys/run.mjs",
+    "test:e2e:devices": "node e2e/devices/run.mjs",
     "lint": "eslint src --ext .js,.jsx",
     "deploy": "node scripts/deploy.mjs"
   },
