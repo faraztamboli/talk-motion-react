@@ -20,6 +20,11 @@
  * entry stays, marked `kept`, until their sound has arrived here. The connection can go in
  * between, and then nobody heard them though the conversation shows them. The server says with
  * its answer where the sound went (`sound`), and only this device knows whether it got it.
+ * Arrived is not heard either (REVIEW-R71): the device's voice can fail. Then the entry comes back
+ * as `unheard`, marked `notPlayed` (bringBack).
+ * Words brought back after a reload are marked `recovered`. The server is asked about them; they are
+ * never sent again by themselves, in any state, until the person says so (which makes them a new
+ * entry).
  *
  * How an answer is recognised:
  *   - a server that says `speak_ack` in its hello answers each message with `speak.accepted`,
@@ -40,7 +45,12 @@ export const spokenId = (payload) => payload?.client_msg_id || null;
 
 export function createSpeechOutbox(onChange = () => {}) {
   let entries = [];
-  const publish = () => onChange(entries.map(({ id, payload, state, slow, refused }) => ({ id, payload, state, slow: Boolean(slow), refused: Boolean(refused) })));
+  const publish = () =>
+    onChange(
+      entries.map(({ id, payload, state, slow, refused, notPlayed, recovered }) => ({
+        id, payload, state, slow: Boolean(slow), refused: Boolean(refused), notPlayed: Boolean(notPlayed), recovered: Boolean(recovered),
+      }))
+    );
   const find = (id) => entries.find((e) => e.id === id);
   const set = (id, change) => {
     if (!find(id)) return false;
@@ -60,13 +70,13 @@ export function createSpeechOutbox(onChange = () => {}) {
       publish();
     },
 
-    /** Words a reload interrupted: sent before it, with no answer seen (draftStore.js). */
+    /** Words a reload interrupted: sent before it, with no answer seen (undeliveredStore.js). */
     restore(list) {
       const fresh = (list || []).filter((x) => x?.id && x?.text && !find(x.id));
       if (!fresh.length) return;
       entries = [
         ...entries,
-        ...fresh.map((x) => ({ id: x.id, payload: { text: x.text, modality: "typed", client_msg_id: x.id }, state: CHECKING, at: null, slow: true })),
+        ...fresh.map((x) => ({ id: x.id, payload: { text: x.text, modality: "typed", client_msg_id: x.id }, state: CHECKING, at: null, slow: true, recovered: true })),
       ];
       publish();
     },
@@ -79,11 +89,21 @@ export function createSpeechOutbox(onChange = () => {}) {
     /** It is in the conversation, as this utterance; its sound is expected here. */
     kept: (id, utteranceId) => set(id, { kept: true, utteranceId }),
 
-    /** The sound of this utterance arrived on this device: nothing is left to tell. */
+    /** The sound of this utterance arrived on this device: nothing is left to tell, unless the
+     *  device then cannot play it. Returns the entry it was, for bringBack. */
     sounded(utteranceId) {
-      const before = entries.length;
-      entries = entries.filter((e) => !e.utteranceId || e.utteranceId !== utteranceId);
-      if (entries.length !== before) publish();
+      const entry = entries.find((e) => e.utteranceId && e.utteranceId === utteranceId);
+      if (!entry) return null;
+      entries = entries.filter((e) => e !== entry);
+      publish();
+      return entry;
+    },
+
+    /** The sound arrived and this device could not play it: nobody heard the words. */
+    bringBack(entry) {
+      if (find(entry.id)) return; // the person has already asked for them again
+      entries = [...entries, { ...entry, state: UNHEARD, slow: true, kept: false, notPlayed: true }];
+      publish();
     },
 
     slow(id) {
@@ -108,7 +128,7 @@ export function createSpeechOutbox(onChange = () => {}) {
     /** `refused`: the server had it and said no, so it was not the connection. */
     toUnsent: (id, { refused = false } = {}) => set(id, { state: UNSENT, slow: true, refused }),
     toUnknown: (id) => set(id, { state: find(id)?.utteranceId ? UNHEARD : UNKNOWN, slow: true }),
-    toUnheard: (id) => set(id, { state: UNHEARD, slow: true }),
+    toUnheard: (id, { notPlayed = false } = {}) => set(id, { state: UNHEARD, slow: true, notPlayed }),
 
     /** The connection is gone: what was on its way is in doubt. */
     connectionLost() {

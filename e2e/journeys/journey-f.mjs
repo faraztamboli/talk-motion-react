@@ -27,7 +27,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FLAGS, axe, axeText, goto, launch, makePdf, makeRecorder, makeScanPdf, makeServer, openPerson, recordText, returningPerson, sideways, tabTo } from "./lib.mjs";
+import { FLAGS, axe, axeText, goto, launch, makePdf, makePdfWithoutItsFont, makeRecorder, makeScanPdf, makeServer, openPerson, recordText, returningPerson, sideways, tabTo } from "./lib.mjs";
 
 const [WEB, OUT, DIST] = process.argv.slice(2);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -47,11 +47,11 @@ const INFO = {
   max_page_bytes: 921600,
   max_chars: 20000,
   checks: COMPARED_KINDS,
-  check: { version: 2, compared: COMPARED_KINDS, compared_with: "document_text" },
+  check: { version: 3, compared: COMPARED_KINDS, compared_with: "document_text" },
 };
 // The page's sentences about the comparison (src/features/explain/understand.js).
 const NOTE = "What was compared with your document";
-const LIMITS = "Only those details were compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
+const LIMITS = "Only those details were compared. Days of the week, words like \u201ctomorrow\u201d, time zones, percentages, lengths of time and doses are not compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
 const YOURSELF = "Compare each date, time, amount of money and number with the original yourself.";
 // What no sentence about a comparison may say (REVIEW-R65, R65-W1).
 const OVERCLAIM = /\bevery\b|(?<!Not )Checked:|was checked|verified|confirmed|\bcorrect\b|accurate/i;
@@ -674,6 +674,48 @@ async function scans(browser, { width, height, name, how }) {
 }
 
 /**
+ * Pages pdf.js can draw only in part (REVIEW-R68, R68-W4): it leaves the rest out and reports
+ * nothing. None may be offered as a page that is ready. `noDecoder`: the web server answers
+ * every decoder file with the app's page and 200, as the live one does for a file it lacks.
+ */
+async function partlyDrawn(browser, { width, height }) {
+  const where = `${width} a page that can only be drawn in part`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const { context, page } = await openPerson(browser, { width, height, server });
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    let noDecoder = false;
+    await page.route("**/pdfjs-decoders/**", (route) => (noDecoder ? route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>TalkMotion</title>" }) : route.continue()));
+    const picture = fs.readFileSync(path.join(HERE, "fixtures", "left-black-right-white.jp2"));
+    const damaged = Buffer.from(picture);
+    damaged.fill(0x5a, Math.floor(picture.length * 0.35)); // its data; its header is whole
+    const size = { width: 400, height: 200 };
+    const cases = [
+      ["a scan with damaged data", "damaged.pdf", makeScanPdf(damaged, size), false],
+      ["a scan cut off after its header", "cut.pdf", makeScanPdf(picture.subarray(0, 60), size), false],
+      ["Japanese text in a font that is not in the file", "japanese.pdf", makePdfWithoutItsFont(), false],
+      ["a good scan, with the decoder files answered by a web page", "scan.pdf", makeScanPdf(picture, size), true],
+    ];
+    for (const [what, name, buffer, without] of cases) {
+      noDecoder = without;
+      await page.setInputFiles("[data-testid=ud-files]", [{ name, mimeType: "application/pdf", buffer }]);
+      const want = `Part of page 1 of ${Q(name)} could not be drawn here, so words or pictures would be missing. Open the PDF in another app and take a photo or a screenshot of each page instead.`;
+      const alert = page.locator(".ud-root [role=alert]").filter({ hasText: Q(name) });
+      await alert.waitFor({ timeout: 90000 }).catch(() => {});
+      const said = squash(await alert.innerText().catch(() => ""));
+      record(where, `${what}: no page is added, and the page says what to do`, said.includes(want) && (await page.locator(".ud-pages li").count()) === 0, said || squash(await page.locator(".ud-root").innerText()).slice(0, 200));
+    }
+    record(where, "none of this sent anything to the server", kinds(server) === "INFO", kinds(server));
+    await recordText(recorder, where, "no text is cut off", page);
+    await page.screenshot({ path: path.join(OUT, `F-partly-drawn-${width}.png`), fullPage: true });
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
  * A browser too old for pdf.js 6 (it has no Promise.withResolvers: Safari before 17.4, Chrome
  * before 119): photos only, and the page says why. Photos still work.
  */
@@ -708,6 +750,7 @@ try {
   shipped();
   await Promise.all([
     scans(browser, { width: 390, height: 844, name: "scan", how: "decoder" }),
+    partlyDrawn(browser, { width: 390, height: 844 }),
     scans(browser, { width: 1440, height: 900, name: "scan, plain JavaScript", how: "plain" }),
     tooOld(browser, { width: 390, height: 844 }),
     unfinished(browser, { width: 390, height: 844, theme: "light", name: "check not completed", outcome: { check_state: "incomplete", check_reason: "check_timed_out" }, first: "The check could not be completed: it took too long. Nothing in this explanation was compared with your document." }),

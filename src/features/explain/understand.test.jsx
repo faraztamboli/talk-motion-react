@@ -62,7 +62,7 @@ const INFO = {
 // The name of the note about the whole explanation, and its sentences.
 const NOTE = "What was compared with your document";
 const LIMITS =
-  "Only those details were compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
+  "Only those details were compared. Days of the week, words like \u201ctomorrow\u201d, time zones, percentages, lengths of time and doses are not compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
 const YOURSELF = "Compare each date, time, amount of money and number with the original yourself.";
 const FOUND_NONE = (where) => `The check found no date, time, amount of money or long number in this explanation that is missing from ${where}.`;
 const FOUND_NO_OTHER = (where) => `The check found no other date, time, amount of money or long number in this explanation that is missing from ${where}.`;
@@ -155,6 +155,11 @@ describe("the check in words", () => {
     expect(kindWord("length_of_time")).toBe("length of time");
     expect(kindWord("percentage")).toBe("percentage");
     expect(kindWord("year")).toBe("year");
+    // R68-W5: listed by the server from version 3 of its rules
+    expect(kindWord("weekday")).toBe("day of the week");
+    expect(kindWord("relative_day")).toBe("day counted from today");
+    expect(kindWord("time_zone")).toBe("time zone");
+    expect(kindWord("measure")).toBe("amount with a unit");
     expect(kindWord("colour")).toBe("detail");
   });
 

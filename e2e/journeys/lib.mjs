@@ -7,6 +7,7 @@
 // a real phone, screen reader, microphone or person behaves.
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -116,6 +117,18 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     // `played`: every sound that really reached a page, as the words.
     sounds: false,
     played: [],
+    // The server's own voice for the next words: "whole" = all of its sound arrives; "breaks" = it
+    // breaks off half way and the server sends the words for the device's voice (REVIEW-R71, A1).
+    serverVoice: null,
+    // The conversation ended while the page was away: it is refused with 4409 (REVIEW-R71, W1).
+    endedAway: false,
+    // What the server says about the conversation in its hello, for example a private one:
+    // { settings: { private: true } }.
+    conversation: {},
+    /** Another account is signed in from now on (what /me answers). */
+    setAccount(id, username) {
+      Object.assign(me, { id, username, email: `${username}@example.test` });
+    },
     /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either;
      * "before-sound": its next words are still kept and answered, and then nothing gets back. */
     deafen(how) {
@@ -373,6 +386,10 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         ws.close({ code: 1012, reason: "down" });
         return;
       }
+      if (server.endedAway) {
+        ws.close({ code: 4409, reason: "ended" });
+        return;
+      }
       server.socket = ws;
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
@@ -383,13 +400,26 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
           u.to = ws;
           if (dead) return; // sent into a connection that is gone: nobody hears it
           server.played.push(u.text);
+          const voice = server.serverVoice;
+          server.serverVoice = null;
+          if (voice) {
+            const speech = randomUUID();
+            const id = Buffer.from(speech.replace(/-/g, ""), "hex");
+            const wav = silence(400);
+            const part = voice === "whole" ? wav : wav.subarray(0, wav.length / 2);
+            ws.send(envelope("speak.start", { utterance_id: u.id, speech_id: speech, mime_type: "audio/wav", text: u.text }));
+            ws.send(Buffer.concat([id, part]));
+            if (voice === "whole") ws.send(envelope("speak.done", { utterance_id: u.id, speech_id: speech, text: u.text, interrupted: false }));
+            else ws.send(envelope("speak.fallback", { utterance_id: u.id, text: u.text, reason: "tts_interrupted" }));
+            return;
+          }
           ws.send(envelope("speak.fallback", { utterance_id: u.id, text: u.text, reason: "browser_tts" }));
         };
         const where = (u) => (server.sounds ? { sound: u.to === ws ? "here" : "lost" } : {});
         server.sent.push(m);
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
-          back(hello(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}, server.answers ? { speak_ack: 1 } : {}));
+          back(hello({ ...server.conversation, ...(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}) }, server.answers ? { speak_ack: 1 } : {}));
         }
         if (m.type === "draft.request" && server.suggest) {
           back(envelope("draft.suggestions", { draft_id: `d${server.sent.length}`, kind: m.payload.kind, request_id: m.payload.request_id, auto: m.payload.auto, ...server.suggest(m.payload) }));
@@ -404,7 +434,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
             server.spoken.push(u);
             back(envelope("utterance.final", mine(u.id, u.text)));
           }
-          const again = Boolean(known) && server.sounds && m.payload.replay === true && known.to !== ws;
+          const again = Boolean(known) && server.sounds && m.payload.replay === true && (known.to !== ws || m.payload.not_played === true);
           if (again) u.to = ws;
           if (server.answers) back(envelope("speak.accepted", { client_msg_id: client, utterance_id: u.id, duplicate: Boolean(known), ref_id: m.id, ...where(u) }));
           if (server.sounds && (!known || again)) sound(u);
@@ -414,6 +444,25 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     },
   };
   return server;
+}
+
+/** A WAV file with nothing to hear in it, so that a browser really plays a sound to its end. */
+function silence(ms) {
+  const data = Buffer.alloc(Math.round(8 * ms), 128); // 8000 samples a second, 8 bits, one channel
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0, "latin1");
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write("WAVEfmt ", 8, "latin1");
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(8000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36, "latin1");
+  head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
 }
 
 /** Width and height of a JPEG, from its frame header; null when the bytes are not a JPEG. */
@@ -516,6 +565,35 @@ export function makeScanPdf(picture, { width, height }) {
   return Buffer.concat(chunks);
 }
 
+/**
+ * A one-page PDF with a line of Japanese in a font that is not inside the file, and under it a
+ * line of English. pdf.js cannot draw the first line without a character map, which this app
+ * does not ship, and draws the second.
+ */
+export function makePdfWithoutItsFont() {
+  const content = "BT /J 60 Tf 40 600 Td <93FA967B8CEA> Tj ET BT /E 60 Tf 40 200 Td (English) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /J 4 0 R /E 7 0 R >> >> /Contents 8 0 R >>",
+    "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /90ms-RKSJ-H /DescendantFonts [5 0 R] >>",
+    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /FontDescriptor 6 0 R >>",
+    "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let out = "%PDF-1.5\n";
+  const offsets = objects.map((o, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 /** Someone who has used TalkMotion before: the first-time questions are answered. */
 export const returningPerson = (accessibility = {}) => ({ version: 1, accessibility, onboarding: { state: "done", goals: [], dismissed: [] } });
 
@@ -540,14 +618,21 @@ export function seedDevice([t, flags, setup, more, token, kind]) {
   localStorage.setItem("tm_refresh_token", token);
   if (flags) localStorage.setItem("tm_flags", flags);
   if (kind) {
-    window.__tmVoice = { said: [] };
+    window.__tmVoice = { said: [], failed: [], fail: 0 };
     const voices = kind === "local" ? [{ name: "Device voice", voiceURI: "device", lang: "en-US", localService: true, default: true }] : [];
     const synth = {
       speaking: false, pending: false, paused: false,
       getVoices: () => voices,
       speak(u) {
         // the silent utterance that unlocks audio on a tap is not something said
-        if (u.volume !== 0 && String(u.text || "").trim()) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
+        const aloud = u.volume !== 0 && String(u.text || "").trim();
+        if (aloud && window.__tmVoice.fail > 0) {
+          window.__tmVoice.fail -= 1;
+          window.__tmVoice.failed.push(u.text);
+          setTimeout(() => u.onerror?.({ error: "synthesis-failed" }), 50);
+          return;
+        }
+        if (aloud) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
         setTimeout(() => u.onend?.({}), 250);
       },
       cancel() {}, pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
@@ -581,7 +666,8 @@ export function seedDevice([t, flags, setup, more, token, kind]) {
  * account's id from it when the server cannot be asked). `ownFlags: false`: the device has no
  * flag overrides of its own, so every flag is the server's. `voice`: stands in for the device's
  * speech ("local": one voice that runs on the device; "none": no voice); what it is asked to say
- * is kept in window.__tmVoice.said. Headless Chrome has no voices, so this is a stand-in, not a
+ * is kept in window.__tmVoice.said. window.__tmVoice.fail = n: the next n things fail with an error
+ * instead, and are kept in window.__tmVoice.failed. Headless Chrome has no voices, so this is a stand-in, not a
  * check of a real voice.
  */
 export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {}, account = null, ownFlags = true, voice = null }) {

@@ -8,8 +8,12 @@ import { Alert, Button, Space } from "antd";
  * connection, words are said, or they are here. What the states mean: hooks/speechOutbox.js.
  *
  * Words the server answers for at once (the ordinary case) are never shown here.
+ *
+ * With the flag offline_mode they also survive a reload (undeliveredStore.js). Then they say so, and
+ * are said only when the person taps; in a conversation that leaves nothing on the device
+ * (`leavesNothing`) the notice says that a reload loses them.
  */
-export default function UndeliveredSpeech({ entries, connected, over, deviceVoice, offlineMode, onSay, onSayOnDevice, onTakeBack, onDismiss }) {
+export default function UndeliveredSpeech({ entries, connected, over, deviceVoice, offlineMode, leavesNothing = false, onSay, onSayOnDevice, onTakeBack, onDismiss }) {
   const { t } = useTranslation();
   const shown = entries.filter((e) => e.state !== "sending" || e.slow);
   if (!shown.length) return null;
@@ -108,6 +112,12 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
           <>
             <q>{entry.payload.text}</q>
             {more && <span className="conv-waiting__more">{more}</span>}
+            {entry.recovered && (
+              <span className="conv-waiting__more">{t("offline.recoveredText", "From before this page was reloaded. It is said only if you choose to.")}</span>
+            )}
+            {offlineMode && leavesNothing && !over && (
+              <span className="conv-waiting__more">{t("offline.notKeptOnDevice", "Not kept on this device: it is gone if this page is reloaded.")}</span>
+            )}
           </>
         }
         action={action}

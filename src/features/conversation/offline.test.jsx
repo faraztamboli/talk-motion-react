@@ -19,8 +19,9 @@ import { act, fireEvent, renderHook, screen, within } from "@testing-library/rea
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
 import { DRAFT_KEY, DRAFT_MAX_AGE_MS, clearKeptDraft, readKeptDraft, useDraftStore } from "./draftStore";
-import { readUndelivered } from "./undeliveredStore";
+import { UNDELIVERED_KEY } from "./undeliveredStore";
 import { SPEAK_QUEUE_MAX_MS } from "./hooks/useConversationSocket";
+import { saveGuestSession } from "./guestSession";
 import { clearPersonalDeviceData } from "../account/deviceOwner";
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
@@ -83,10 +84,14 @@ const hello = (over = {}) => ({
 });
 
 const ON = { workspace: true, offline_mode: true };
+// Signed in: whose words the tab keeps is written with them (keptWords.js).
+const SIGNED_IN = { apiAuth: { status: "authenticated", user: { id: "1" }, error: null } };
+const MINE = "account:1";
 
 function open({ flags = ON, ack = {}, conversationId = "c1", guest = false, answer = true } = {}) {
+  if (guest) saveGuestSession(conversationId, { participant_token: "tok", participant_id: "g1", role: "partner" });
   const view = renderWithProviders(<ConversationView conversationId={conversationId} getToken={() => "tok"} guest={guest} />, {
-    preloadedState: { flags: flagsState({ conversation_v2: true, ...flags }) },
+    preloadedState: { ...(guest ? {} : SIGNED_IN), flags: flagsState({ conversation_v2: true, ...flags }) },
   });
   const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
   act(() => ws.serverOpen());
@@ -144,7 +149,7 @@ describe("the reply being written survives a reload", () => {
     const first = open();
     type("Could you write the dose down, please?");
     expect(kept()).toMatchObject({ c: "c1", text: "Could you write the dose down, please?", held: "" });
-    expect(Object.keys(kept()).sort()).toEqual(["at", "c", "held", "text"]); // the words and nothing about them
+    expect(Object.keys(kept()).sort()).toEqual(["at", "c", "held", "o", "text"]); // the words, whose they are, and nothing about them
     first.view.unmount(); // the page goes away, as in a reload: nothing tells the store to clear
 
     const { ws } = open();
@@ -162,13 +167,13 @@ describe("the reply being written survives a reload", () => {
     expect(screen.queryByText(RESTORED)).toBeNull();
     // on their way the words stay on the device; once the server has them nothing of them does
     expect(kept()).toBeNull();
-    expect(readUndelivered("c1")).toMatchObject([{ text: "Could you write the dose down, please?" }]);
+    expect(JSON.parse(sessionStorage.getItem(UNDELIVERED_KEY)).items).toMatchObject([{ text: "Could you write the dose down, please?" }]);
     act(() => ws.serverSend({ type: "pong", payload: { ref_id: ws.sentJson().filter((m) => m.type === "ping").at(-1).id } }));
     expect(kept()).toBeNull();
   });
 
   it("brings the typing box back when the person was reading captions, and OK takes the mark away", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "One moment", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "One moment", held: "" }));
     open();
     // the words are shown, not waiting unseen behind another way of taking part
     expect(box().value).toBe("One moment");
@@ -179,7 +184,7 @@ describe("the reply being written survives a reload", () => {
   });
 
   it("emptying the box removes the kept copy and the mark", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "One moment", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "One moment", held: "" }));
     open();
     type("");
     expect(kept()).toBeNull();
@@ -191,7 +196,7 @@ describe("the reply being written survives a reload", () => {
     type("Not kept anywhere");
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     first.view.unmount();
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "left by an earlier visit", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "left by an earlier visit", held: "" }));
     open({ flags: { workspace: true } });
     expect(box().value).toBe("");
     expect(screen.queryByText(RESTORED)).toBeNull();
@@ -204,7 +209,7 @@ describe("the reply being written survives a reload", () => {
   });
 
   it("a guest's device follows the flag of the person who started: kept only once the server says so", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "from the guest", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: "guest:g1", at: Date.now(), text: "from the guest", held: "" }));
     const { ws } = open({ flags: {}, guest: true, answer: false });
     expect(screen.queryByText(RESTORED)).toBeNull();
     act(() => ws.serverSend(hello({ role: "partner", is_owner: false, workspace: true, offline_mode: true })));
@@ -220,7 +225,7 @@ describe("the reply being written survives a reload", () => {
   });
 
   it("another conversation's draft is not brought back, and is removed", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "other", at: Date.now(), text: "said elsewhere", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "other", o: MINE, at: Date.now(), text: "said elsewhere", held: "" }));
     open();
     expect(box().value).toBe("");
     expect(screen.queryByText(RESTORED)).toBeNull();
@@ -228,20 +233,20 @@ describe("the reply being written survives a reload", () => {
   });
 
   it("a draft older than the limit is not brought back, and is removed", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now() - DRAFT_MAX_AGE_MS - 1000, text: "from this morning", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now() - DRAFT_MAX_AGE_MS - 1000, text: "from this morning", held: "" }));
     open();
     expect(box().value).toBe("");
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     // one inside the limit is
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now() - DRAFT_MAX_AGE_MS + 60000, text: "a while ago", held: "" }));
-    expect(readKeptDraft("c1")).toEqual({ text: "a while ago", held: "" });
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now() - DRAFT_MAX_AGE_MS + 60000, text: "a while ago", held: "" }));
+    expect(readKeptDraft("c1", { owner: MINE })).toMatchObject({ text: "a while ago", held: "" });
     expect(DRAFT_MAX_AGE_MS).toBe(60 * 60 * 1000);
   });
 
   it("what is found on the device is treated as text: something else there is removed, not used", () => {
-    for (const bad of ["not json", JSON.stringify({ c: "c1", at: Date.now(), text: { evil: 1 }, held: 7 }), JSON.stringify({ c: "c1", text: "no time" }), JSON.stringify(null)]) {
+    for (const bad of ["not json", JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: { evil: 1 }, held: 7 }), JSON.stringify({ c: "c1", o: MINE, text: "no time" }), JSON.stringify(null)]) {
       sessionStorage.setItem(DRAFT_KEY, bad);
-      expect(readKeptDraft("c1")).toBeNull();
+      expect(readKeptDraft("c1", { owner: MINE })).toBeNull();
       expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     }
   });
@@ -255,14 +260,14 @@ describe("the reply being written survives a reload", () => {
   });
 
   it("an ended conversation opened again brings nothing back and leaves nothing", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "left behind", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "left behind", held: "" }));
     const { ws } = open({ flags: {}, guest: true, answer: false }); // the flag is never learnt: the conversation is over
     act(() => ws.serverSend({ id: "e", type: "conversation.ended", conversation_id: "c1", payload: {} }));
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
   });
 
   it("signing out, or another person signing in, removes it", () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "mine", held: "" }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "mine", held: "" }));
     clearPersonalDeviceData();
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     sessionStorage.setItem(DRAFT_KEY, "x");
@@ -279,12 +284,12 @@ describe("the draft store, kept", () => {
 
   it("keeps a held sign draft's words, and brings them back as a sign draft that waits", () => {
     const storage = store();
-    const first = renderHook(() => useDraftStore({ keepFor: "c1", storage }));
+    const first = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage }));
     act(() => first.result.current.hold({ text: "WATER PLEASE", modality: "sign", draftId: "d1", autoSpoken: true }));
     expect(JSON.parse(storage.getItem(DRAFT_KEY))).toMatchObject({ c: "c1", text: "", held: "WATER PLEASE" });
     first.unmount();
     const onRestored = vi.fn();
-    const second = renderHook(() => useDraftStore({ keepFor: "c1", storage, onRestored }));
+    const second = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage, onRestored }));
     // only the words: no id, and above all nothing that would have it said by itself
     expect(second.result.current.held).toEqual({ text: "WATER PLEASE", modality: "sign" });
     expect(second.result.current.text).toBe("");
@@ -294,8 +299,8 @@ describe("the draft store, kept", () => {
 
   it("words typed in the moment before the kept draft is read stay; the kept ones are offered, not lost", () => {
     const storage = store();
-    storage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "from before", held: "" }));
-    const hook = renderHook(({ keepFor }) => useDraftStore({ keepFor, storage }), { initialProps: { keepFor: null } });
+    storage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "from before", held: "" }));
+    const hook = renderHook(({ keepFor }) => useDraftStore({ keepFor, owner: MINE, storage }), { initialProps: { keepFor: null } });
     act(() => hook.result.current.type("typed just now"));
     hook.rerender({ keepFor: "c1" });
     expect(hook.result.current.text).toBe("typed just now");
@@ -306,9 +311,9 @@ describe("the draft store, kept", () => {
 
   it("bringing the kept draft back never takes it off the device, not even for a moment", () => {
     const storage = store();
-    storage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now(), text: "from before", held: "" }));
+    storage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: MINE, at: Date.now(), text: "from before", held: "" }));
     const removed = vi.spyOn(storage, "removeItem");
-    const hook = renderHook(() => useDraftStore({ keepFor: "c1", storage }));
+    const hook = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage }));
     expect(hook.result.current.text).toBe("from before");
     expect(removed).not.toHaveBeenCalled();
     expect(JSON.parse(storage.getItem(DRAFT_KEY))).toMatchObject({ c: "c1", text: "from before" });
@@ -320,18 +325,18 @@ describe("the draft store, kept", () => {
 
   it("where the words came from is not kept: after a reload they are typed words", () => {
     const storage = store();
-    const first = renderHook(() => useDraftStore({ keepFor: "c1", storage }));
+    const first = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage }));
     act(() => first.result.current.replace("Yes, at nine.", { text: "Yes, at nine.", draftId: "s1", auto: true }));
     expect(storage.getItem(DRAFT_KEY)).not.toMatch(/s1|draftId|auto/);
     first.unmount();
-    const second = renderHook(() => useDraftStore({ keepFor: "c1", storage }));
+    const second = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage }));
     expect(second.result.current.text).toBe("Yes, at nine.");
     expect(second.result.current.origin).toBeNull();
   });
 
   it("a full or blocked storage loses nothing in memory", () => {
     const storage = { getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
-    const hook = renderHook(() => useDraftStore({ keepFor: "c1", storage }));
+    const hook = renderHook(() => useDraftStore({ keepFor: "c1", owner: MINE, storage }));
     act(() => hook.result.current.type("still here"));
     expect(hook.result.current.text).toBe("still here");
   });

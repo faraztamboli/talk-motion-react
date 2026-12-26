@@ -12,8 +12,10 @@ import { useTranslation } from "react-i18next";
  *   advice to reload can say so.
  * @param {boolean} props.speakHere   WP15: while the connection is gone, Speak uses the device's
  *   own voice. Said here, before anyone taps it, with what that means for the conversation.
+ * @param {boolean} props.endedAway   the conversation ended while this page had no connection:
+ *   reloading does not help, so it is not advised.
  */
-export function ConnectionBanner({ status, ended, noInternet = false, draftKept = false, speakHere = false }) {
+export function ConnectionBanner({ status, ended, noInternet = false, draftKept = false, speakHere = false, endedAway = false }) {
   const { t } = useTranslation();
   if (ended || status === "open" || status === "idle") return null;
   const map = {
@@ -27,7 +29,12 @@ export function ConnectionBanner({ status, ended, noInternet = false, draftKept 
     ],
   };
   let [type, message] = map[status] || map.connecting;
-  if (noInternet && status !== "closed") {
+  if (endedAway) {
+    type = "info";
+    message = speakHere
+      ? t("offline.endedAwaySpeakHere", "This conversation has ended. Speak uses this device's own voice: those words are not added to the conversation.")
+      : t("conversation.endedAway", "This conversation has ended. Nothing more can be added to it.");
+  } else if (noInternet && status !== "closed") {
     type = "warning";
     message = draftKept
       ? t("offline.convNoInternetKept", "No internet connection. Captions and speech have stopped. What you write is kept, and TalkMotion reconnects by itself.")
@@ -81,7 +88,7 @@ export function ParticipantsBar({ participants, meId, connection = null, group =
   // a row of every name would take the captions' room. This device's own entry stays here.
   const list = Object.values(participants).filter((p) => !group || p.participantId === meId);
   return (
-    <div className="conv-participants" aria-label={t("conversation.participants", "People in this conversation")}>
+    <div className="conv-participants" role="group" aria-label={t("conversation.participants", "People in this conversation")}>
       {list.map((p) => (
         // WP7: this device's own entry is its connection, in words with an icon. It takes the place
         // of "You (here)", which said the same by a green dot, so the header gets no wider and the

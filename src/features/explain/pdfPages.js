@@ -18,7 +18,11 @@
  *     the same pinned package and are copied into the build by vite.config.js; pdf.js 4 carried
  *     them inside its one file. This page asks for them (`useWorkerFetch: false`), which also
  *     leaves pdf.js's colour-profile module unused and unshipped, as before. No font or
- *     character map files are shipped: a PDF that needs one is drawn with a font of the device.
+ *     character map files are shipped. A font that is not in the PDF is drawn with one of the
+ *     device, except where pdf.js needs a character map for it (many Chinese, Japanese and Korean
+ *     PDFs without their fonts): pdf.js then leaves that text out and goes on.
+ *   - a page pdf.js had to leave something out of is not handed over as a finished page: see
+ *     somethingLeftOut below (REVIEW-R68, R68-W4).
  *   (pdf.js 4 had `isEvalSupported: false` here. From version 5 pdf.js builds no code from a
  *   file at all, and the setting is gone.)
  *
@@ -71,6 +75,20 @@ async function loadPdfjs() {
 
 function toBlob(canvas) {
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+}
+
+/**
+ * Did pdf.js have to leave a picture or some text out of this page? It draws the rest and reports
+ * nothing: a scan it cannot decode is an empty page, and text in a font it cannot use is missing.
+ * What it could not read is in the page's own lists all the same: nothing (null) for a picture,
+ * the error in words for a font. Read after the page is drawn and before it is cleaned up.
+ *
+ * Not seen by this: a damaged fax picture (JBIG2 or CCITT) that decodes into something wrong or
+ * empty, and a picture the page names that is not in the file. pdf.js gives no sign of either.
+ */
+export function somethingLeftOut(page) {
+  const failed = (list) => [...(list || [])].some(([, data]) => data === null || typeof data === "string" || data instanceof Error);
+  return failed(page.objs) || failed(page.commonObjs);
 }
 
 const TOO_OLD = "PDFs cannot be opened in this browser: it is too old for that. Take photos of the pages instead, or use a newer browser.";
@@ -128,6 +146,7 @@ export async function pdfToPages(file, { maxPages, load = loadPdfjs, opensHere =
     const pages = [];
     for (let n = 1; n <= Math.min(total, maxPages); n += 1) {
       let blob = null;
+      let partly = false;
       try {
         // eslint-disable-next-line no-await-in-loop
         const page = await unlessStopped(doc.getPage(n));
@@ -142,11 +161,17 @@ export async function pdfToPages(file, { maxPages, load = loadPdfjs, opensHere =
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         // eslint-disable-next-line no-await-in-loop
         await unlessStopped(page.render({ canvasContext: ctx, canvas, viewport }).promise);
+        partly = somethingLeftOut(page);
         // eslint-disable-next-line no-await-in-loop
-        blob = await toBlob(canvas);
+        if (!partly) blob = await toBlob(canvas);
         page.cleanup();
       } catch {
         blob = null;
+      }
+      if (partly) {
+        throw new Error(
+          `Part of page ${n} of \u201c${file.name}\u201d could not be drawn here, so words or pictures would be missing. Open the PDF in another app and take a photo or a screenshot of each page instead.`
+        );
       }
       if (!blob) throw new Error(`Page ${n} of \u201c${file.name}\u201d could not be drawn. Take a photo of it instead.`);
       // eslint-disable-next-line no-await-in-loop

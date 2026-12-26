@@ -104,6 +104,7 @@ export const CONTRAST_PAIRS = [
   ["status-error-fg", "status-error-bg", "text"],
   ["text-primary", "status-success-bg", "text"],
   ["text-primary", "status-warning-bg", "text"],
+  ["text-primary", "status-error-bg", "text"],
   ["status-success-fg", "surface-primary", "text"],
   ["status-warning-fg", "surface-primary", "text"],
   ["status-error-fg", "surface-primary", "text"],
@@ -203,6 +204,11 @@ export function antdTokens(theme) {
     colorError: v("status-error-fg"),
     colorWarning: v("status-warning-fg"),
     colorSuccess: v("status-success-fg"),
+    // antd mixes a notice's background from the colours above, which are dark in the light theme:
+    // warnings were a dull brown and confirmations grey. These are the ones the contrast test checks.
+    colorErrorBg: v("status-error-bg"),
+    colorWarningBg: v("status-warning-bg"),
+    colorSuccessBg: v("status-success-bg"),
     colorText: v("text-primary"),
     colorTextSecondary: v("text-secondary"),
     colorTextTertiary: v("text-muted"),

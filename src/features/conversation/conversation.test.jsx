@@ -362,4 +362,65 @@ describe("useTTSPlayer", () => {
     expect(spoken.text).toBe("Thank you");
     expect(spoken.lang).toBe("en-GB");
   });
+
+  it("the server's voice broke off: the whole words once, and never the half that had come", async () => {
+    const { result } = renderHook(() => useTTSPlayer());
+    act(() => {
+      result.current.begin({ speech_id: speechId, mime_type: "audio/mpeg", utterance_id: 7 });
+      result.current.chunk(frame(new Uint8Array([1, 2, 3])));
+      result.current.speakText({ text: "I am not allergic to anything.", utterance_id: 7 });
+      // what is left of the broken sound comes to nothing, also when it is called finished
+      result.current.chunk(frame(new Uint8Array([4])));
+      result.current.end({ speech_id: speechId, text: "I am not allergic to anything.", utterance_id: 7 });
+    });
+    await act(() => new Promise((done) => setTimeout(done, 30))); // the voice ends, and whatever waits is played
+    expect(played).toEqual([]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(globalThis.speechSynthesis.speak.mock.calls.map(([u]) => u.text)).toEqual(["I am not allergic to anything."]);
+  });
+
+  describe("tells whether the words were heard", () => {
+    const sayText = (options) => {
+      const onResult = vi.fn();
+      const view = renderHook(() => useTTSPlayer({ onResult, ...options }));
+      act(() => view.result.current.speakText({ text: "Thank you", utterance_id: 3 }));
+      return { onResult, view };
+    };
+    const voice = () => globalThis.speechSynthesis.speak.mock.calls[0][0];
+
+    it("said to the end", () => {
+      globalThis.speechSynthesis.speak = vi.fn();
+      const { onResult } = sayText();
+      expect(onResult).not.toHaveBeenCalled();
+      act(() => voice().onend());
+      expect(onResult.mock.calls).toEqual([[{ utteranceId: 3, said: true }]]);
+    });
+
+    it("the device's voice reports an error", () => {
+      globalThis.speechSynthesis.speak = vi.fn();
+      const { onResult } = sayText();
+      act(() => voice().onerror({ error: "synthesis-failed" }));
+      act(() => voice().onend?.()); // some voices report both
+      expect(onResult.mock.calls).toEqual([[{ utteranceId: 3, said: false }]]);
+    });
+
+    it("the device has no voice", () => {
+      vi.stubGlobal("speechSynthesis", undefined);
+      expect(sayText().onResult.mock.calls).toEqual([[{ utteranceId: 3, said: false }]]);
+    });
+
+    it("private mode and no voice that runs on the device", () => {
+      globalThis.speechSynthesis.getVoices = () => [{ name: "Network voice", lang: "en-US", localService: false }];
+      expect(sayText({ localVoiceOnly: true }).onResult.mock.calls).toEqual([[{ utteranceId: 3, said: false }]]);
+    });
+
+    it("the page was left while it was speaking: nothing to report", () => {
+      globalThis.speechSynthesis.speak = vi.fn();
+      const { onResult, view } = sayText();
+      const speaking = voice();
+      view.unmount();
+      speaking.onerror({ error: "canceled" });
+      expect(onResult).not.toHaveBeenCalled();
+    });
+  });
 });

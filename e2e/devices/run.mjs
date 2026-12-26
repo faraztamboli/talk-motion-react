@@ -1,53 +1,93 @@
 /* eslint-env node */
 // Runs the portable journeys on one or more devices, one after the other, and writes a record
-// for each (record.mjs). Everything is served from this computer by a stand-in server; nothing
-// here reaches staging, production or any other site.
+// for each (record.mjs).
 //
-//   node e2e/devices/run.mjs                               the usual targets
-//   node e2e/devices/run.mjs chrome-desktop android-chrome only these (targets.mjs)
+//   node e2e/devices/run.mjs                               every journey on the usual targets
+//   node e2e/devices/run.mjs chrome-desktop android-chrome only these targets (targets.mjs)
+//   node e2e/devices/run.mjs --journeys keyboard,document  only these journeys
 //   node e2e/devices/run.mjs --dist <dir>                  a build made by an earlier run of this
 //   node e2e/devices/run.mjs --list
 //
-// The records and pictures: e2e/devices/.output/. A target this computer does not have gives a
-// record in which every check is "not-run".
+// Where (places.mjs). Without a word about it, everything is served from this computer by a
+// stand-in server and no other site is reached. Against an isolated staging on this computer:
+//
+//   ... --environment staging --base-url http://localhost:48200 --people <file.mjs> [--dist <dir>]
+//
+// There, --dist is the build that the staging serves: it is compared with what it really serves,
+// and without it the record cannot say which commit the pages are from.
+//
+// The records and pictures: e2e/devices/.output/, or --out <dir>. What this computer, this device
+// or this place cannot check is in the record as "not-run", with the reason.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import * as confirmedFacts from "./confirmed-facts.mjs";
-import * as replySurvives from "./reply-survives.mjs";
+import confirmedFacts from "./journeys/confirmed-facts.mjs";
+import document from "./journeys/document.mjs";
+import keyboard from "./journeys/keyboard.mjs";
+import replySurvives from "./journeys/reply-survives.mjs";
+import showLarge from "./journeys/show-large.mjs";
+import startConversation from "./journeys/start-conversation.mjs";
+import { checkBaseUrl, staging, standIn } from "./places.mjs";
 import { hashBuild, sourceState, startRecord } from "./record.mjs";
-import { NotHere, TARGETS, openTarget } from "./targets.mjs";
+import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const OUT = path.join(HERE, ".output");
-const JOURNEYS = [replySurvives, confirmedFacts];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts];
 
+const stop = (words) => {
+  console.error(words);
+  process.exit(2);
+};
 const args = process.argv.slice(2);
+const option = (name) => {
+  const at = args.indexOf(`--${name}`);
+  if (at < 0) return null;
+  const [, value] = args.splice(at, 2);
+  if (!value || value.startsWith("--")) stop(`--${name} needs a value`);
+  return value;
+};
 if (args.includes("--list")) {
   Object.entries(TARGETS).forEach(([name, t]) => console.log(`${name}${t.usual ? "  (usual)" : ""}`));
+  console.log(`Journeys: ${JOURNEYS.map((j) => j.name).join(", ")}`);
   process.exit(0);
 }
-const at = args.indexOf("--dist");
-const given = at >= 0 ? path.resolve(args.splice(at, 2)[1]) : null;
-const wanted = args.length ? args : Object.keys(TARGETS).filter((name) => TARGETS[name].usual);
-const unknown = wanted.filter((name) => !TARGETS[name]);
-if (unknown.length) {
-  console.error(`Unknown target: ${unknown.join(", ")}. One of ${Object.keys(TARGETS).join(", ")}.`);
-  process.exit(2);
+const environment = option("environment") || "stand-in";
+const baseUrl = option("base-url");
+const people = option("people");
+const names = option("journeys")?.split(",");
+const given = option("dist");
+const OUT = path.resolve(option("out") || path.join(HERE, ".output"));
+const wrong = args.filter((a) => a.startsWith("--"));
+if (wrong.length) stop(`Unknown option: ${wrong.join(", ")}`);
+if (!["stand-in", "staging"].includes(environment)) stop(`Unknown environment: ${environment}. One of stand-in, staging.`);
+if (environment === "stand-in" && (baseUrl || people)) stop("--base-url and --people belong to --environment staging");
+if (environment === "staging") {
+  if (!baseUrl) stop("--environment staging needs --base-url");
+  try {
+    checkBaseUrl(baseUrl);
+  } catch (ex) {
+    stop(ex.message);
+  }
 }
+const wanted = args.length ? args : Object.keys(TARGETS).filter((name) => TARGETS[name].usual);
+const unknown = [...wanted.filter((name) => !TARGETS[name]), ...(names || []).filter((name) => !JOURNEYS.some((j) => j.name === name))];
+if (unknown.length) stop(`Unknown: ${unknown.join(", ")}. Targets: ${Object.keys(TARGETS).join(", ")}. Journeys: ${JOURNEYS.map((j) => j.name).join(", ")}.`);
+const journeys = names ? JOURNEYS.filter((j) => names.includes(j.name)) : JOURNEYS;
+
+const unproven = (build_sha256) => ({ ...sourceState(ROOT), commit: null, dirty: true, build_sha256 });
 
 /** The build, and what it was made from. A build that cannot prove that counts as changed. */
 function build() {
-  const dist = given || path.join(OUT, "dist");
+  const dist = given ? path.resolve(given) : path.join(OUT, "dist");
   const note = `${dist}.json`;
   if (given) {
     const build_sha256 = hashBuild(dist);
     const from = fs.existsSync(note) ? JSON.parse(fs.readFileSync(note, "utf8")) : null;
     if (from?.build_sha256 === build_sha256) return { dist, app: from };
     console.log(`${dist} has no matching ${path.basename(note)}: its record is marked "dirty"`);
-    return { dist, app: { ...sourceState(ROOT), commit: null, dirty: true, build_sha256 } };
+    return { dist, app: unproven(build_sha256) };
   }
   console.log("building the app...");
   const source = sourceState(ROOT);
@@ -59,18 +99,44 @@ function build() {
   return { dist, app };
 }
 
+/** The staging, and which build it serves, as far as that can be shown. */
+async function atStaging() {
+  // Without the accounts nothing can be done there; the records say so.
+  if (!people) return { place: { environment, api: { commit: null }, isolation: null }, app: unproven(null), cannot: "staging needs --people <file>: no made-up accounts were given" };
+  const place = await staging({ baseUrl, people });
+  if (!given) {
+    console.log("no --dist: the record cannot say which build the staging serves");
+    return { place, app: unproven(null) };
+  }
+  const { dist, app } = build();
+  // The page names every script by the hash of its content, so the same page is the same build.
+  const served = await (await fetch(new URL("/index.html", baseUrl))).text();
+  if (served !== fs.readFileSync(path.join(dist, "index.html"), "utf8")) stop(`the staging serves another build than ${dist}`);
+  return { place, app };
+}
+
 fs.mkdirSync(OUT, { recursive: true });
-const { dist, app } = build();
+let site;
+if (environment === "staging") {
+  site = await atStaging();
+} else {
+  const { dist, app } = build();
+  site = { place: standIn({ dist }), app };
+}
 let fine = true;
 for (const name of wanted) {
   const settings = { theme: TARGETS[name].theme || "light", textSize: TARGETS[name].textSize || null };
-  for (const journey of JOURNEYS) {
-    const record = await startRecord({ out: OUT, name, app, flags: journey.flags, known: journey.checks, items: journey.items, notCovered: journey.notCovered, otherHeavyJobs: process.env.OTHER_HEAVY_JOBS || null });
+  for (const journey of journeys) {
+    const known = journey.checks({ environment, keyboard: hasKeyboard(name) });
+    const record = await startRecord({ out: OUT, name, app: site.app, flags: journey.flags, known, place: site.place, otherHeavyJobs: process.env.OTHER_HEAVY_JOBS || null });
     let target;
-    let reason;
+    let reason = site.cannot;
     try {
-      target = await openTarget(name);
-      await journey.run({ target, dist, record, out: OUT, settings });
+      // Nothing to do here: no browser is opened for it.
+      if (!reason && known.some((k) => !k.cannot)) {
+        target = await openTarget(name);
+        await journey.run({ target, place: site.place, record, out: OUT, settings });
+      }
     } catch (ex) {
       reason = ex instanceof NotHere ? ex.message : `could not start: ${ex.message.split("\n")[0]}`;
     } finally {
