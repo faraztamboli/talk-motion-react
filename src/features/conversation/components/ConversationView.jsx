@@ -623,14 +623,15 @@ export default function ConversationView({
   /**
    * "Say it now" / "Say it again" on words that were not said, or may not have been: a new
    * decision by the person. It keeps the id of the first one, so a server that did get the first
-   * does not say the words a second time.
+   * does not store the words a second time. `replay`: if it has them and does not know that their
+   * sound reached anybody, it speaks them now.
    */
   const sayUndelivered = (entry) => {
     player.unlock();
     // eslint-disable-next-line no-unused-vars
     const { age_ms: _age, auto_spoken: _auto, ...rest } = entry.payload;
     lastSpokenRef.current = { text: null, at: 0 };
-    confirmSpeech(rest);
+    confirmSpeech({ ...rest, replay: true });
   };
 
   /**

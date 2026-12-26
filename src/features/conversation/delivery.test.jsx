@@ -17,7 +17,7 @@ import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
 import { DRAFT_KEY } from "./draftStore";
-import useConversationSocket, { ANSWER_WAIT_MS, SLOW_ANSWER_MS, SPEAK_QUEUE_MAX_MS } from "./hooks/useConversationSocket";
+import useConversationSocket, { ANSWER_WAIT_MS, SLOW_ANSWER_MS, SOUND_SLOW_MS, SPEAK_QUEUE_MAX_MS } from "./hooks/useConversationSocket";
 import { resetPreferencesForTests } from "../preferences/store";
 import { FakeWebSocket, installFakeWebSocket } from "../../test/fakeWebSocket";
 
@@ -51,6 +51,7 @@ const TITLE = {
   unsent: "Not said: the connection dropped.",
   refused: "Not said: TalkMotion could not say it just now.",
   unknown: "This may not have been said: the connection dropped.",
+  unheard: "This may not have been heard.",
 };
 
 const hello = (answers) => ({
@@ -273,7 +274,202 @@ describe.each(cases)("%s", (_name, setup) => {
   });
 });
 
+// Kept is not heard (REVIEW-R70, A1): on one shared device this device plays the words, and the
+// connection can go after the server has kept them and before their sound.
+describe.each(Object.entries(FLAGS))("kept by the server, with %s", (_name, flags) => {
+  const setup = { flags, answers: true };
+  const accepted = (ws, sound, over = {}) => {
+    const m = of(ws, "speak.confirm").at(-1);
+    const id = m?.payload.client_msg_id || of(ws, "speak.check").at(-1).payload.client_msg_id;
+    act(() => ws.serverSend({ type: "speak.accepted", payload: { client_msg_id: id, utterance_id: 7, duplicate: false, sound, ref_id: m?.id, ...over } }));
+  };
+  const pong = (ws) => act(() => ws.serverSend({ type: "pong", payload: { ref_id: of(ws, "ping").at(-1).id } }));
+  const sound = (ws, id = 7) => act(() => ws.serverSend({ type: "speak.fallback", payload: { utterance_id: id, text: WORDS, reason: "browser_tts" } }));
+  const nothingShown = () => Object.values(TITLE).forEach((title) => expect(screen.queryByText(title)).toBeNull());
+
+  it("kept and heard: nothing is shown, and nothing is said a second time", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    pong(ws);
+    sound(ws);
+    await pass(ANSWER_WAIT_MS * 5);
+    nothingShown();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(everySent()).toHaveLength(1);
+  });
+
+  it("the server's own voice counts once all of it has arrived", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    pong(ws);
+    act(() => ws.serverSend({ type: "speak.start", payload: { utterance_id: 7, speech_id: "s", mime_type: "audio/mpeg" } }));
+    await pass(SOUND_SLOW_MS);
+    expect(screen.getByText(TITLE.sending)).toBeTruthy();
+    act(() => ws.serverSend({ type: "speak.done", payload: { utterance_id: 7, speech_id: "s", interrupted: false, text: WORDS } }));
+    nothingShown();
+  });
+
+  it("the connection goes before the sound: it is noticed, and the words are asked for again, once", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here"); // and then nothing arrives any more
+    await pass(SOUND_SLOW_MS);
+    expect(screen.getByText(TITLE.sending)).toBeTruthy();
+    await pass(ANSWER_WAIT_MS - SOUND_SLOW_MS);
+    expect(ws.closedWith).toBeTruthy();
+    expect(screen.getByText(TITLE.checking)).toBeTruthy();
+    await pass(1000);
+    const next = await connected(true);
+    const [again] = of(next, "speak.confirm");
+    expect(again.payload).not.toHaveProperty("replay"); // first: what became of them?
+    accepted(next, "lost", { duplicate: true });
+    const replay = of(next, "speak.confirm")[1];
+    expect(replay.payload).toMatchObject({ text: WORDS, replay: true, client_msg_id: again.payload.client_msg_id });
+    expect(replay.payload.age_ms).toBeGreaterThanOrEqual(ANSWER_WAIT_MS);
+    expect(screen.getByText(WORDS)).toBeTruthy();
+    accepted(next, "here", { duplicate: true });
+    pong(next);
+    sound(next);
+    nothingShown();
+    await pass(ANSWER_WAIT_MS * 5);
+    nothingShown();
+    expect(of(next, "speak.confirm")).toHaveLength(2);
+  });
+
+  it("the sound arrived and only the answer was lost: the repeat does not play it again", async () => {
+    const { ws } = await open(setup);
+    say();
+    sound(ws);
+    act(() => ws.serverClose(1006));
+    await pass(1000);
+    const next = await connected(true);
+    accepted(next, "lost", { duplicate: true });
+    nothingShown();
+    expect(of(next, "speak.confirm")).toHaveLength(1);
+    expect(of(next, "speak.confirm")[0].payload).not.toHaveProperty("replay");
+  });
+
+  it("the sound of other words does not count", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    pong(ws);
+    sound(ws, 6);
+    await pass(SOUND_SLOW_MS);
+    expect(screen.getByText(WORDS)).toBeTruthy();
+  });
+
+  it("back too late to say it by itself: the person is told, and can have it said", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    act(() => ws.serverClose(1006));
+    vi.setSystemTime(Date.now() + SPEAK_QUEUE_MAX_MS + 1);
+    await pass(1000);
+    const next = await connected(true);
+    expect(of(next, "speak.confirm")).toHaveLength(0);
+    accepted(next, "lost", { duplicate: true });
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+    expect(screen.getByText(WORDS)).toBeTruthy();
+    expect(of(next, "speak.confirm")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Say it again" }));
+    const [sent] = of(next, "speak.confirm");
+    expect(sent.payload).toMatchObject({ text: WORDS, replay: true, client_msg_id: of(ws, "speak.confirm")[0].payload.client_msg_id });
+    accepted(next, "here", { duplicate: true });
+    sound(next);
+    nothingShown();
+  });
+
+  it("the server was started again and does not know: it may have been heard, so the person is asked at once", async () => {
+    const { ws } = await open(setup);
+    say();
+    act(() => ws.serverClose(1006));
+    await pass(1000);
+    const next = await connected(true);
+    accepted(next, "unknown", { duplicate: true });
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+    expect(of(next, "speak.confirm")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Say it again" }));
+    expect(of(next, "speak.confirm").at(-1).payload.replay).toBe(true);
+    // the connection goes again: asked about first, not said by itself on the strength of that tap
+    act(() => next.serverClose(1006));
+    await pass(1000);
+    const third = await connected(true);
+    expect(of(third, "speak.confirm")[0].payload).not.toHaveProperty("replay");
+  });
+
+  it("still not heard after one repeat on this connection: the person is asked, it does not go round", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "lost");
+    accepted(ws, "lost", { duplicate: true });
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+    expect(of(ws, "speak.confirm")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(WORDS)).toBeNull();
+  });
+
+  it("connected, and the sound never comes: the person is told", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    for (let i = 0; i < 3; i += 1) {
+      pong(ws);
+      await pass(ANSWER_WAIT_MS);
+    }
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+    // it does come, late: then it was heard
+    sound(ws);
+    nothingShown();
+  });
+
+  it("played by the other side's devices: nothing waits here", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "others");
+    pong(ws);
+    await pass(ANSWER_WAIT_MS * 4);
+    nothingShown();
+    expect(everySent()).toHaveLength(1);
+  });
+
+  it("the words were deleted before they could be said again: not said, and said so", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "lost");
+    const replay = of(ws, "speak.confirm")[1];
+    act(() => ws.serverSend({ type: "error", payload: { code: "nothing_to_replay", message: "These words are no longer in the conversation", ref_id: replay.id } }));
+    expect(screen.getByText(TITLE.refused)).toBeTruthy();
+    expect(screen.getByText(WORDS)).toBeTruthy();
+  });
+
+  it("the connection is closed for good before the sound: the screen says it may not have been heard", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    act(() => ws.serverClose(4403));
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+  });
+});
+
 describe("a reload while words are on their way", () => {
+  it("kept, and nobody knows whether they were heard: the person is asked, they are not said by themselves", async () => {
+    const setup = { flags: FLAGS["offline_mode on"], answers: true };
+    const { ws, view } = await open(setup);
+    say();
+    const id = of(ws, "speak.confirm")[0].payload.client_msg_id;
+    act(() => ws.serverSend({ type: "speak.accepted", payload: { client_msg_id: id, utterance_id: 7, duplicate: false, sound: "here" } }));
+    view.unmount();
+    expect(kept().undelivered).toEqual([{ id, text: WORDS }]);
+    const { ws: next } = await open(setup);
+    act(() => next.serverSend({ type: "speak.accepted", payload: { client_msg_id: id, utterance_id: 7, duplicate: true, sound: "lost" } }));
+    expect(of(next, "speak.confirm")).toHaveLength(0);
+    expect(screen.getByText(TITLE.unheard)).toBeTruthy();
+  });
+
   it("with offline_mode they are kept on the device until answered, and asked about after the reload", async () => {
     const setup = { flags: FLAGS["offline_mode on"], answers: true };
     const { ws, view } = await open(setup);
