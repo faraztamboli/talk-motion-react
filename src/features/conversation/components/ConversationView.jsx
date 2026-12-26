@@ -324,11 +324,13 @@ export default function ConversationView({
   const notKeptMinutes = conv.info?.delete_after_minutes;
   const graceMinutes = conv.info?.words_grace_minutes;
 
+  const playedRef = useRef(() => {});
   const player = useTTSPlayer({
     lang,
     localVoiceOnly: isPrivate,
     onStart: (item) => dispatch(speakingStarted(item)),
     onEnd: () => dispatch(speakingEnded()),
+    onResult: (result) => playedRef.current(result),
   });
 
   const onMessage = useCallback(
@@ -413,7 +415,7 @@ export default function ConversationView({
   const heardSinceRef = useRef(() => {});
   const heardNowRef = useRef(() => {});
 
-  const { status, send, sendBinary, settleSpeech, restoreSpeech, heardSince, heardNow } = useConversationSocket({
+  const { status, send, sendBinary, settleSpeech, restoreSpeech, heardSince, heardNow, played } = useConversationSocket({
     conversationId,
     getToken,
     canRefresh: !guest,
@@ -437,6 +439,7 @@ export default function ConversationView({
   statusRef.current = status;
   heardSinceRef.current = heardSince;
   heardNowRef.current = heardNow;
+  playedRef.current = played;
 
   // Server-side recognition (e.g. self-hosted Kyutai): stream the microphone as PCM16 frames.
   // If the server can't recognise speech, fall back to the browser's own recognition.
@@ -625,14 +628,15 @@ export default function ConversationView({
    * "Say it now" / "Say it again" on words that were not said, or may not have been: a new
    * decision by the person. It keeps the id of the first one, so a server that did get the first
    * does not store the words a second time. `replay`: if it has them and does not know that their
-   * sound reached anybody, it speaks them now.
+   * sound reached anybody, it speaks them now. `not_played`: it sent them to this device, which
+   * could not play them.
    */
   const sayUndelivered = (entry) => {
     player.unlock();
     // eslint-disable-next-line no-unused-vars
     const { age_ms: _age, auto_spoken: _auto, ...rest } = entry.payload;
     lastSpokenRef.current = { text: null, at: 0 };
-    confirmSpeech({ ...rest, replay: true });
+    confirmSpeech({ ...rest, replay: true, ...(entry.notPlayed ? { not_played: true } : {}) });
   };
 
   /**
