@@ -10,6 +10,8 @@
  * came, keeps its place in the sentence as a word of status "unknown" with no word of its own: a
  * sentence that lost its NOT says the opposite. The signer picks one of the close guesses, signs it
  * again ("again": the next sign takes this place) or leaves it out. It is never part of the gloss.
+ * The sentence remembers both: `unrecognised` (there was one, whatever became of it) and `dropped`
+ * (how many were left out), because such a sentence is never spoken without a tap.
  *
  * Predictions in flight are tracked by request id within a generation: Clear, Send and Reset
  * start a new generation, so a late answer from before can never land in the next sentence and
@@ -26,8 +28,9 @@ export const CONFIDENCE_TENTATIVE = 0.35;
  * The one rule for Conversation Mode's sign tray and the Translator.
  */
 export function clearEnough(meta) {
-  // A sign is missing from it, so what is left may not say what was signed.
-  if (meta?.leftOut > 0) return false;
+  // A sign was not recognised: also when it was then guessed, signed again or left out, only the
+  // person can say that the sentence is right now.
+  if (meta?.leftOut > 0 || meta?.hadUnrecognised) return false;
   const value = typeof meta?.minConfidence === "number" ? meta.minConfidence : meta?.confidence;
   // A model may ask for more than the usual threshold (its registry entry), never for less.
   const firm = Math.max(CONFIDENCE_FIRM, typeof meta?.firm === "number" ? meta.firm : 0);
@@ -42,6 +45,8 @@ export const initialSentence = {
   error: null, // last prediction error message, cleared by the next success
   nextId: 1,
   again: null, // { id, not }: the next sign takes the place of word `id`; `not`: requests made before that
+  unrecognised: false, // a sign of this sentence was not recognised
+  dropped: 0, // signs that were not recognised and were taken out of the sentence
 };
 
 function cleanPredictions(predictions) {
@@ -70,6 +75,13 @@ const unknownWord = (state, alternatives) => ({ id: state.nextId, word: null, co
 /** "again" belongs to one word: without it there is nothing to sign again. */
 const stillThere = (state) => (state.again && !state.words.some((w) => w.id === state.again.id) ? { ...state, again: null } : state);
 
+/** Takes a word out; one that was not recognised is counted, because something signed is missing then. */
+const without = (state, id) => stillThere({
+  ...state,
+  words: state.words.filter((w) => w.id !== id),
+  dropped: state.dropped + (state.words.some((w) => w.id === id && w.status === "unknown") ? 1 : 0),
+});
+
 export function sentenceReducer(state, action) {
   switch (action.type) {
     case "requested": {
@@ -84,7 +96,7 @@ export function sentenceReducer(state, action) {
       const thresholds = { firm: action.firm ?? CONFIDENCE_FIRM, tentative: action.tentative ?? CONFIDENCE_TENTATIVE };
       if (!top || top.confidence < thresholds.tentative) {
         const missed = { ...state, pending, error: null, lastMiss: { at: action.at ?? Date.now(), best: top || null } };
-        return action.keepUnknown ? place(missed, unknownWord(state, ranked), action.requestId) : missed;
+        return action.keepUnknown ? place({ ...missed, unrecognised: true }, unknownWord(state, ranked), action.requestId) : missed;
       }
       const word = {
         id: state.nextId,
@@ -98,12 +110,12 @@ export function sentenceReducer(state, action) {
     case "failed": {
       if (action.generation !== state.generation) return state;
       const failed = { ...state, pending: state.pending.filter((id) => id !== action.requestId), error: action.message || "Recognition failed" };
-      return action.keepUnknown ? place(failed, unknownWord(state, []), action.requestId) : failed;
+      return action.keepUnknown ? place({ ...failed, unrecognised: true }, unknownWord(state, []), action.requestId) : failed;
     }
     case "undo":
-      return state.words.length ? stillThere({ ...state, words: state.words.slice(0, -1) }) : state;
+      return state.words.length ? without(state, state.words.at(-1).id) : state;
     case "remove":
-      return stillThere({ ...state, words: state.words.filter((w) => w.id !== action.id) });
+      return without(state, action.id);
     case "again":
       // Chosen a second time: the next sign goes to the end as usual.
       return { ...state, again: state.again?.id === action.id ? null : { id: action.id, not: state.pending } };

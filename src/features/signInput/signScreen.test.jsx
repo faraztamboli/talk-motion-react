@@ -100,6 +100,16 @@ describe("a sign that was not recognised keeps its place", () => {
     expect(shape(s)).toBe("not agree today please");
   });
 
+  it("signed again before an earlier sign was answered: that one still comes after, where it was signed", () => {
+    let s = after(initialSentence, [[1, NOT], [2, sure("agree")]]);
+    s = sentenceReducer(s, { type: "requested", generation: 0, requestId: 3 });
+    s = sentenceReducer(s, { type: "again", id: s.words[0].id });
+    s = after(s, [[4, sure("not")]]);
+    expect(shape(s)).toBe("not agree");
+    expect(s.again).toBeNull(); // done: nothing waits to be signed again
+    expect(shape(after(s, [[3, sure("today")]]))).toBe("not agree today");
+  });
+
   it("not recognised again: the place stays, with the new guesses, and the next sign goes to the end", () => {
     let s = after(initialSentence, [[1, NOT], [2, sure("agree")]]);
     s = sentenceReducer(s, { type: "again", id: s.words[0].id });
@@ -114,6 +124,7 @@ describe("a sign that was not recognised keeps its place", () => {
     const { id } = start.words[0];
     const again = sentenceReducer(start, { type: "again", id });
     for (const action of [{ type: "remove", id }, { type: "choose", id, word: "not" }, { type: "again", id }]) {
+      expect(sentenceReducer(again, action).again, action.type).toBeNull();
       const s = after(sentenceReducer(again, action), [[3, sure("today")]]);
       expect(shape(s).endsWith("agree today"), action.type).toBe(true);
     }
@@ -124,6 +135,23 @@ describe("clear enough to be spoken by itself", () => {
   it("never with a sign missing", () => {
     expect(clearEnough({ minConfidence: 0.99 })).toBe(true);
     expect(clearEnough({ minConfidence: 0.99, leftOut: 1 })).toBe(false);
+  });
+  it("never when a sign was not recognised, whatever became of it", () => {
+    const missed = after(initialSentence, [[1, sure("I")], [2, NOT], [3, sure("agree")]]);
+    const { id } = missed.words[1];
+    const signedAgain = after(sentenceReducer(missed, { type: "again", id }), [[4, sure("not")]]);
+    const guessed = sentenceReducer(missed, { type: "choose", id, word: "not" });
+    const out = sentenceReducer(missed, { type: "remove", id });
+    expect([missed, signedAgain, guessed, out].map((s) => s.unrecognised)).toEqual([true, true, true, true]);
+    expect([missed, signedAgain, guessed, out].map((s) => s.dropped)).toEqual([0, 0, 0, 1]);
+    expect(clearEnough({ minConfidence: 0.99, hadUnrecognised: true })).toBe(false);
+    // the next sentence starts clean, and a word that was recognised is not counted when it goes
+    expect(sentenceReducer(out, { type: "sent" })).toMatchObject({ unrecognised: false, dropped: 0 });
+    expect(sentenceReducer(after(initialSentence, [[1, sure("I")]]), { type: "undo" })).toMatchObject({ unrecognised: false, dropped: 0 });
+    const last = after(initialSentence, [[1, sure("I")], [2, NOT]]);
+    expect(sentenceReducer(last, { type: "undo" })).toMatchObject({ unrecognised: true, dropped: 1 });
+    const failed = sentenceReducer(sentenceReducer(initialSentence, { type: "requested", generation: 0, requestId: 1 }), { type: "failed", generation: 0, requestId: 1, keepUnknown: true });
+    expect(failed.unrecognised).toBe(true);
   });
   it("a model can ask for more than the usual threshold, not for less", () => {
     expect(clearEnough({ minConfidence: 0.8, firm: 0.9 })).toBe(false);
@@ -143,10 +171,10 @@ const handsDown = (onFrame) => act(() => {
 const answersInTurn = (...list) => server.rpc.mockImplementation(async (name) => (name === "translateGestureSample" ? { predictions: list.shift() } : { text: "" }));
 
 describe("sending", () => {
-  const use = (keepUnknown = true) => {
+  const use = (keepUnknown = true, toEnglish = vi.fn(async () => null)) => {
     const onSentence = vi.fn();
-    const hook = renderHook(() => useSignRecognizer({ modelId: "7", autoSend: true, idleMs: 400, onSentence, toEnglish: async () => null, keepUnknown }));
-    return { onSentence, rec: () => hook.result.current };
+    const hook = renderHook(() => useSignRecognizer({ modelId: "7", autoSend: true, idleMs: 400, onSentence, toEnglish, keepUnknown }));
+    return { onSentence, toEnglish, rec: () => hook.result.current };
   };
   const settled = (rec, words) => waitFor(() => {
     expect(rec().words.map((w) => w.word || "?").join(" ")).toBe(words);
@@ -209,6 +237,41 @@ describe("sending", () => {
     handsDown((...a) => rec().onFrame(...a));
     await act(async () => answer({ predictions: sure("agree") }));
     await waitFor(() => expect(onSentence).toHaveBeenCalledWith("agree", ["agree"], expect.objectContaining({ leftOut: 1 })));
+  });
+
+  it("left out with the button: said so, and no English is written over the gap", async () => {
+    answersInTurn(sure("I"), NOT, sure("agree"), sure("I"), sure("agree"));
+    const { rec, onSentence, toEnglish } = use(true, vi.fn(async () => "I fully agree with you."));
+    for (let i = 0; i < 3; i += 1) signOnce((...a) => rec().onFrame(...a));
+    await settled(rec, "I ? agree");
+    act(() => rec().remove(rec().words[1].id));
+    handsDown((...a) => rec().onFrame(...a));
+    await waitFor(() => expect(onSentence).toHaveBeenCalledTimes(1));
+    expect(onSentence.mock.calls[0]).toEqual(["I agree", ["I", "agree"], expect.objectContaining({ leftOut: 1, hadUnrecognised: true })]);
+    expect(toEnglish).not.toHaveBeenCalled();
+    // the next sentence, with nothing missing, is written in English as before
+    for (let i = 0; i < 2; i += 1) signOnce((...a) => rec().onFrame(...a));
+    await settled(rec, "I agree");
+    act(() => rec().send());
+    await waitFor(() => expect(onSentence).toHaveBeenCalledTimes(2));
+    expect(onSentence.mock.calls[1][0]).toBe("I fully agree with you.");
+    expect(onSentence.mock.calls[1][2]).not.toHaveProperty("hadUnrecognised");
+    expect(onSentence.mock.calls[1][2]).not.toHaveProperty("leftOut");
+  });
+
+  it("signed again and recognised: whole, and still marked as one to look at", async () => {
+    answersInTurn(sure("I"), NOT, sure("not"));
+    const { rec, onSentence } = use();
+    signOnce((...a) => rec().onFrame(...a));
+    signOnce((...a) => rec().onFrame(...a));
+    await settled(rec, "I ?");
+    act(() => rec().signAgain(rec().words[1].id));
+    signOnce((...a) => rec().onFrame(...a));
+    await settled(rec, "I not");
+    act(() => rec().send());
+    await waitFor(() => expect(onSentence).toHaveBeenCalled());
+    expect(onSentence.mock.calls[0][2]).toMatchObject({ hadUnrecognised: true, minConfidence: 0.9 });
+    expect(onSentence.mock.calls[0][2]).not.toHaveProperty("leftOut");
   });
 
   it("nothing but missing signs is not a sentence", async () => {

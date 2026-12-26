@@ -1,0 +1,105 @@
+/* eslint-env node */
+// A sign that was not recognised (Deaf-first WP16, flag sign_screen; journey E): it keeps its
+// place, nothing is put in for it, the person corrects it, signs it again or skips it, and nothing
+// is said without a tap, although this person has turned automatic speech on.
+import { defineJourney } from "../journey.mjs";
+
+const LABELS = ["hello", "no", "food", "water", "go", "dad"];
+const HELLO = [["hello", 0.93]];
+const FOOD = [["food", 0.88]];
+const NO = [["no", 0.9]];
+const MISSED = [["no", 0.21], ["go", 0.14], ["dad", 0.09]];
+
+const about = {
+  items: [],
+  notCovered: "The hand tracker, the sign model and the camera's picture are stand-ins: nobody signed, and nothing here says how often a sign is recognised. A real camera, a finger, a screen reader and whether signers understand the words are not part of this.",
+  needs: "stand-in",
+  why: "it needs the build in which the hand tracker and the sign model are stand-ins, which staging does not serve",
+};
+
+export default defineJourney({
+  name: "unrecognised-sign",
+  build: "signs",
+  flags: { workspace: true, sign_input: true, sign_screen: true },
+  parts: [
+    { id: "keeps-place", title: "the sign keeps its place between the others, and the page says that it was not recognised", ...about },
+    { id: "nothing-put-in", title: "the close guesses are offered as guesses, and none is put into the sentence", ...about },
+    { id: "waits", title: "with the hands lowered the sentence is not finished and nothing is said", ...about },
+    { id: "corrected", title: "a guess the person chooses goes into that place", ...about },
+    { id: "corrected-waits", title: "the corrected sentence waits for a tap", ...about },
+    { id: "signed-again", title: "signed again, it goes into the same place", ...about },
+    { id: "signed-again-waits", title: "that sentence waits for a tap too", ...about },
+    { id: "skipped", title: "skipped, the draft says that a sign is left out", ...about },
+    { id: "skipped-waits", title: "that sentence waits for a tap too", ...about },
+    { id: "said", title: "after the tap exactly those words are said, once", ...about },
+  ],
+  open: {
+    seed: { storage: { tm_e2e_camera: "drawn" } },
+    server: {
+      signModels: [{
+        kind: "signs", version: "stand-in", format: "onnx", url: "/none.onnx", sha256: "none", labels: LABELS,
+        input: { name: "features", feature_spec: "is1", features: 145, max_frames: 128 },
+        output: { name: "probs", decoder: "softmax" }, thresholds: { firm: 0.65, tentative: 0.35 },
+      }],
+    },
+    prepare: (server) => Object.assign(server, { answers: true, sounds: true }),
+  },
+  async play({ page, site, step, done, appears, goes, quiet, visit }) {
+    const { server } = site;
+    const tray = page.getByRole("region", { name: "Sign to speak" });
+    const sentence = (words) => tray.getByLabel("Sentence so far").filter({ hasText: words });
+    const question = tray.getByRole("region", { name: "A sign that was not recognised" });
+    const press = (name) => tray.getByRole("button", { name, exact: true }).first().click();
+    const draft = (words) => tray.getByText(words, { exact: true });
+    const sign = (words, list) => step(words, () => page.evaluate((all) => all.forEach((one) => window.__tmSign.sign(one)), list));
+    const silent = async () => {
+      await quiet();
+      await quiet(); // longer than the countdown of automatic speech
+      return server.spoken.length === 0;
+    };
+    const said = () => server.spoken.map((u) => u.text).join(" | ");
+    const missing = async () => {
+      await sign("Sign three signs; the middle one is not recognised", [HELLO, MISSED, FOOD]);
+      return appears(sentence(/hello.*not recognised.*food/s));
+    };
+
+    await step("Open the conversation", () => visit("/conversation/c1", page.getByText("Signs", { exact: true })));
+    await step("Choose Signs", () => page.getByText("Signs", { exact: true }).first().click());
+    await step("Turn on speaking automatically", async () => {
+      await appears(tray);
+      await tray.getByRole("switch").first().click();
+    });
+    await step("Start the camera", () => press("Start camera"));
+    await appears(tray.getByRole("button", { name: "Stop camera" }));
+
+    const kept = await missing();
+    await done("keeps-place", kept && (await appears(question.getByText("I didn't recognise that sign."))) && (await appears(question.getByText(/It comes after .hello./))), "its place or the words about it are not there");
+    await done("nothing-put-in", (await appears(question.getByText("Was it one of these? They are guesses."))) && (await sentence(/\bno\b(?!t)/).count()) === 0, "a guess is in the sentence, or the guesses are not called guesses");
+    await step("Lower the hands", () => page.evaluate(() => window.__tmSign.lower()));
+    await done("waits", (await silent()) && (await tray.getByText("Ready to say").count()) === 0 && (await question.count()) === 1, `said: ${said()}`);
+
+    await step("Choose the guess “no”", () => question.getByRole("button", { name: "no", exact: true }).click());
+    await done("corrected", (await appears(sentence(/hello.*no.*food/s))) && (await goes(question)), "the guess is not in the place");
+    await step("Done signing", () => press("Done signing"));
+    await done("corrected-waits", (await appears(draft("hello no food"))) && (await silent()), `said: ${said()}`);
+    await step("Not this", () => press("Not this"));
+
+    await missing();
+    await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
+    await sign("Sign it again, clearly", [NO]);
+    await done("signed-again", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
+    await step("Done signing", () => press("Done signing"));
+    await done("signed-again-waits", (await appears(draft("hello no food"))) && (await silent()), `said: ${said()}`);
+    await step("Not this", () => press("Not this"));
+
+    await missing();
+    await step("Choose Leave it out", () => question.getByRole("button", { name: "Leave it out" }).click());
+    await goes(question);
+    await step("Done signing", () => press("Done signing"));
+    await done("skipped", (await appears(draft("hello food"))) && (await appears(tray.getByText("A sign that was not recognised is left out here"))), "the draft does not say that a sign is left out");
+    await done("skipped-waits", await silent(), `said: ${said()}`);
+    await step("Press Speak", () => press("Speak"));
+    await quiet();
+    await done("said", said() === "hello food", `said: ${said()}`);
+  },
+});

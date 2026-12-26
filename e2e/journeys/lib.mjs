@@ -59,7 +59,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [] } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -378,6 +378,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({}, 204);
       }
       if (p.startsWith("/voices")) return json([]);
+      // The shared sign models this account may use; none unless the journey gives some.
+      if (p === "/sign/models") return json({ models: signModels });
       return json({});
     },
     onSocket(ws) {

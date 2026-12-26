@@ -23,7 +23,7 @@ export const QUIET = 2500;
 export const IN_TIME = 20000; // for things that take a second or two on a phone
 const OPENS = 60000;
 
-export function defineJourney({ name, flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
+export function defineJourney({ name, build = "app", flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
   const idOf = (variant, part) => [name, variant.id, part.id].filter(Boolean).join("/");
   const missing = (part, { environment, keyboard }) => {
     if (part.needs === "stand-in" && environment !== "stand-in") return part.why || "this needs the stand-in server";
@@ -34,6 +34,7 @@ export function defineJourney({ name, flags = {}, variants = [{ id: null, flags:
 
   return {
     name,
+    build, // which build it runs on: "app", or "signs" (run.mjs, BUILDS)
     flags,
     /** Every check a run is expected to give, with whether this place and device can give it. */
     checks: (where) => variants.flatMap((v) => parts.map((p) => ({ id: idOf(v, p), ...about(p), cannot: missing(p, where) }))),

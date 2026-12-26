@@ -154,8 +154,10 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     const gloss = glossOf(stateRef.current);
     const allowed = sendWhenSettledRef.current ?? 0;
     sendWhenSettledRef.current = null;
-    const leftOut = stateRef.current.words.length - gloss.length;
-    if (!gloss.length || leftOut > allowed) return;
+    const missing = stateRef.current.words.length - gloss.length;
+    if (!gloss.length || missing > allowed) return;
+    const leftOut = missing + stateRef.current.dropped;
+    const hadUnrecognised = stateRef.current.unrecognised;
     const confidences = knownWords(stateRef.current).map((w) => w.confidence);
     const confidence = mean(confidences);
     // A sentence is only as sure as its least clear sign (auto-speak uses it).
@@ -166,7 +168,9 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     const startedAt = now();
     let english = null;
     try {
-      english = englishOf(await toEnglishRef.current?.(gloss));
+      // With a sign left out the words stay as they were signed: a language service would write a
+      // smooth sentence over the gap, and nobody signed what it puts there.
+      if (!leftOut) english = englishOf(await toEnglishRef.current?.(gloss));
     } catch {
       // the raw gloss is still a faithful sentence
     } finally {
@@ -182,6 +186,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
       minConfidence,
       ...(sharedRef.current?.thresholds?.firm > CONFIDENCE_FIRM ? { firm: sharedRef.current.thresholds.firm } : {}),
       ...(leftOut ? { leftOut } : {}),
+      ...(hadUnrecognised ? { hadUnrecognised } : {}),
       recognizeMs: recognizeMs === null ? null : Math.round(recognizeMs),
       englishMs: Math.round(now() - startedAt),
       draftId: english?.draftId || null,

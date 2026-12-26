@@ -286,7 +286,7 @@ function SignToSpeechWorking({
           <>
             <p className="tm-tr-output-label">{t("translator.youSigned", "You signed")}</p>
             <p className="tm-tr-output-text">{lastSentence.text}</p>
-            {lastSentence.leftOut > 0 && <p className="tm-si-limits">{t("signInput.leftOut", "Something you signed is missing here")}</p>}
+            {lastSentence.leftOut > 0 && <p className="tm-si-limits">{t("signInput.leftOut", "A sign that was not recognised is left out here")}</p>}
             {lastSentence.gloss.join(" ").toLowerCase() !== lastSentence.text.toLowerCase() && (
               <p className="tm-tr-muted">
                 {t("translator.signs", "Signs")}: {lastSentence.gloss.join(" ")}
