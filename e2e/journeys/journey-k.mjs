@@ -8,7 +8,7 @@ import path from "node:path";
 import { FLAGS, axe, axeText, goto, launch, makeRecorder, makeServer, openPerson, returningPerson } from "./lib.mjs";
 
 const [WEB, OUT] = process.argv.slice(2);
-const { record, finish } = makeRecorder("K", OUT);
+const { record, note, finish } = makeRecorder("K", OUT);
 const SETUP = { role: "primary", mode: "same_device", plainLanguage: false, location: null };
 // Things TalkMotion does not do. (A registry test holds the same three to "nothing".)
 const NOT_BUILT = ["order a pizza", "book a flight to paris", "call an ambulance for me"];
@@ -50,9 +50,15 @@ try {
     record(width, "the first result is the caption size", /caption size/i.test(await first.innerText()), (await first.innerText()).replace(/\s+/g, " "));
     await page.screenshot({ path: path.join(OUT, `K-search-${width}.png`) });
     await box.press("Enter");
-    await page.waitForTimeout(800);
+    // Focus reaches the setting when its page has loaded and drawn; how long that takes depends
+    // on the machine (REVIEW-R66 measured about 1.3 s where a fixed 0.8 s was waited). This waits
+    // for it to happen, and says how long it took; the check still fails when it never does.
+    const pressed = Date.now();
+    await page.waitForFunction(() => location.pathname + location.hash === "/me/accessibility#caption-size" && document.activeElement?.id === "caption-size", null, { timeout: 10000 }).catch(() => {});
+    const took = Date.now() - pressed;
     const at = new URL(page.url());
-    const opened = record(width, "Enter opens that setting, with focus on it", at.pathname + at.hash === "/me/accessibility#caption-size" && (await page.evaluate(() => document.activeElement?.id)) === "caption-size", at.pathname + at.hash);
+    const opened = record(width, "Enter opens that setting, with focus on it", at.pathname + at.hash === "/me/accessibility#caption-size" && (await page.evaluate(() => document.activeElement?.id)) === "caption-size", `${at.pathname + at.hash} after ${took} ms`);
+    if (opened && took > 2000) note(width, "focus reached the setting slowly", `${took} ms after Enter`);
     if (!opened) await goto(page, WEB, "/me/accessibility#caption-size", "h1.tm-a11y__title");
 
     const setting = page.getByRole("region", { name: "Caption size", exact: true });

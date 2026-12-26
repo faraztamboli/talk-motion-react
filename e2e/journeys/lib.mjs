@@ -170,6 +170,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({
           items: rows.slice(start, start + limit).map(({ x, match }) => ({ conversation: x.conversation, mine: x.mine, is_owner: x.is_owner, match })),
           next_cursor: start + limit < rows.length ? String(start + limit) : null,
+          // how long a backup is kept: the server says it with the list (REVIEW-R63, R63-W1)
+          ...(facts?.backup_days ? { backup_days: facts.backup_days } : {}),
         });
       }
       if (p === "/conversations/history/delete" && req.method() === "POST") {
