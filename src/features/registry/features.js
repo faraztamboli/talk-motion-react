@@ -213,7 +213,7 @@ export const FEATURES = [
         flag: "document_check",
         name: "Understand a document",
         description:
-          "Photos, a PDF or pasted text of a letter, bill or form, explained in plain English beside the original, with dates and amounts checked against it.",
+          "Photos, a PDF or pasted text of a letter, bill or form, explained in plain English beside the original, with a mark on dates, times and amounts that are not found in it.",
         home: {
           order: 3,
           label: "Understand a document",

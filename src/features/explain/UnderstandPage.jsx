@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Alert, Button, Input, Skeleton, Spin } from "antd";
 import {
-  CheckCircleOutlined,
   DeleteOutlined,
   DownloadOutlined,
   FileAddOutlined,
   FileTextOutlined,
   InfoCircleOutlined,
+  QuestionCircleOutlined,
   ReloadOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
@@ -14,34 +14,83 @@ import { useTranslation } from "react-i18next";
 import { askAboutDocument, explainPhoto, explainText, getExplainInfo, readPage } from "./api";
 import shrinkImage from "./shrinkImage";
 import { PDF_PAGES, isPdf, pdfToPages } from "./pdfPages";
-import { checkSummary, markSentence, marksFor, pagesText, sentLength, understoodToText, unreadableNotes } from "./understand";
+import {
+  answerNotes,
+  checkState,
+  checkSummary,
+  markSentence,
+  marksFor,
+  notCheckedSentence,
+  pagesText,
+  sentLength,
+  understoodToText,
+  unreadableNotes,
+} from "./understand";
 import { TappableText } from "../conversation/components/CaptionStream";
 import "../conversation/conversation.css";
 import "./explain.css";
 import "./understand.css";
 
-/** "Check the original" beside the part of the explanation it is about: an icon and words. */
-function Marks({ items, source }) {
-  const sentence = markSentence(items, source);
-  if (!sentence) return null;
+/**
+ * Beside the part of the explanation it is about, an icon and words, one line for each kind of
+ * finding so the two are never read as one:
+ *   "Check the original": a detail that is not in the document;
+ *   "Not checked": a detail that was recognised and could not be compared.
+ */
+function Marks({ missing, unsure, source }) {
+  const notIn = markSentence(missing, source);
+  const notCompared = notCheckedSentence(unsure);
+  if (!notIn && !notCompared) return null;
   return (
-    <p className="ud-mark" role="note">
-      <WarningOutlined aria-hidden /> {sentence}
+    <>
+      {notIn && (
+        <p className="ud-mark" role="note">
+          <WarningOutlined aria-hidden /> {notIn}
+        </p>
+      )}
+      {notCompared && (
+        <p className="ud-mark ud-mark--unsure" role="note">
+          <QuestionCircleOutlined aria-hidden /> {notCompared}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One line under an answer, by what it says: a finding, an unfinished check, or no check. */
+function AnswerNote({ level, text }) {
+  const Icon = level === "marked" || level === "incomplete" ? WarningOutlined : level === "unsure" ? QuestionCircleOutlined : InfoCircleOutlined;
+  return (
+    <p className={`ud-mark ud-mark--${level}`} role="note">
+      <Icon aria-hidden /> {text}
     </p>
   );
 }
 
-function CheckNote({ result, source, checks, provider }) {
-  const { level, lines } = checkSummary(result, { source, checks, provider });
-  const Icon = level === "ok" ? CheckCircleOutlined : level === "marked" ? WarningOutlined : InfoCircleOutlined;
+/**
+ * What the comparison did, for the whole explanation. No tick is ever shown here: a comparison
+ * that names nothing is not a sign that the explanation is right (REVIEW-R65, R65-W1).
+ */
+function CheckNote({ result, source, compared, provider }) {
+  const { level, lines, unplaced } = checkSummary(result, { source, compared, provider });
+  const Icon = level === "marked" || level === "incomplete" ? WarningOutlined : level === "unsure" ? QuestionCircleOutlined : InfoCircleOutlined;
+  const elsewhere = unplaced.unsupported.length > 0 || unplaced.notChecked.length > 0;
   return (
-    <div className={`ud-check ud-check--${level}`} role="note" aria-label="How this explanation was checked">
+    <div className={`ud-check ud-check--${level}`} role="note" aria-label="What was compared with your document">
       <p className="ud-check__first">
         <Icon aria-hidden /> {lines[0]}
       </p>
       {lines.slice(1).map((line) => (
         <p key={line}>{line}</p>
       ))}
+      {elsewhere && (
+        // Counted above, and about a part this page does not show on its own: shown here, so
+        // that nothing that is counted is left out (R65-W2).
+        <div className="ud-check__elsewhere">
+          <p>In a part of the explanation that is not shown on its own:</p>
+          <Marks missing={unplaced.unsupported} unsure={unplaced.notChecked} source={source} />
+        </div>
+      )}
     </div>
   );
 }
@@ -85,7 +134,11 @@ function Understood({ result, source, pages, info, onReset }) {
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState(null);
   const heading = useRef(null);
-  const about = { source, checks: info.checks, provider: info.provider };
+  // The kinds that are compared, as the server names them (`check.compared`; `checks` from a
+  // server before REVIEW-R65).
+  const about = { source, compared: info.check?.compared || info.checks, provider: info.provider };
+  // Details are marked beside their parts only when the comparison ran to its end.
+  const compared = checkState(result).state === "compared";
 
   // The explanation has arrived: a screen reader starts at its heading.
   useEffect(() => {
@@ -99,7 +152,19 @@ function Understood({ result, source, pages, info, onReset }) {
     setAskError(null);
     try {
       const res = await askAboutDocument(result.text, q);
-      setAnswers((list) => [...list, { question: q, answer: res.answer, checked: Boolean(res.checked), unsupported: res.unsupported || [] }]);
+      setAnswers((list) => [
+        ...list,
+        {
+          question: q,
+          answer: res.answer,
+          // what the server said about its comparison, as it said it (understand.js reads it)
+          checked: res.checked,
+          check_state: res.check_state,
+          check_reason: res.check_reason,
+          unsupported: res.unsupported || [],
+          not_checked: res.not_checked || [],
+        },
+      ]);
       setQuestion("");
     } catch (err) {
       setAskError(err.message);
@@ -118,7 +183,10 @@ function Understood({ result, source, pages, info, onReset }) {
     URL.revokeObjectURL(url);
   };
 
-  const marks = (part, index = null) => <Marks items={marksFor(result.unsupported, part, index)} source={source} />;
+  const marks = (part, index = null) =>
+    compared ? (
+      <Marks missing={marksFor(result.unsupported, part, index)} unsure={marksFor(result.not_checked, part, index)} source={source} />
+    ) : null;
 
   return (
     <div className="ud-result" data-show={show}>
@@ -214,13 +282,9 @@ function Understood({ result, source, pages, info, onReset }) {
                 <div className="ex-answer">
                   <TappableText text={qa.answer} />
                 </div>
-                {qa.checked ? (
-                  <Marks items={qa.unsupported} source={source} />
-                ) : (
-                  <p className="ud-mark" role="note">
-                    <InfoCircleOutlined aria-hidden /> {t("understand.answerNotChecked", "This answer was not checked against the document.")}
-                  </p>
-                )}
+                {answerNotes(qa, source).map((note) => (
+                  <AnswerNote key={note.level} level={note.level} text={note.text} />
+                ))}
               </div>
             ))}
             {askError && <Alert type="warning" showIcon className="ex-gap" message={askError} />}
@@ -271,8 +335,11 @@ const pageCount = (n) => `${n} ${n === 1 ? "page" : "pages"}`;
  * Nothing leaves the device when a photo or a PDF is chosen. The page first says who the
  * document is sent to, by the name the server gives; when the server cannot be asked, nothing
  * can be sent. One photo is explained as it is; several pages are read one by one and explained
- * as one text. The explanation is shown beside the original, and every date, time, amount of
- * money and long number that the server did not find in the document's text is marked.
+ * as one text. The explanation is shown beside the original. The server compares the dates,
+ * times, amounts of money and long numbers it recognises in the explanation with the document's
+ * text; the page marks the ones it reports as not there, marks apart the ones it could not
+ * compare, and says so when the comparison did not finish (understand.js). That comparison is
+ * of those details only: the page never says the explanation, or its meaning, was verified.
  */
 export default function UnderstandPage() {
   const { t } = useTranslation();

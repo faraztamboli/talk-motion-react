@@ -14,7 +14,21 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import UnderstandPage from "./UnderstandPage";
 import ExplainEntry from "./ExplainEntry";
-import { checkSummary, checkedKinds, kindWord, markSentence, marksFor, pagesText, sentLength, understoodToText, unreadableNotes } from "./understand";
+import {
+  answerNotes,
+  checkState,
+  checkSummary,
+  comparedKinds,
+  kindWord,
+  markSentence,
+  marksFor,
+  marksWithoutPlace,
+  notCheckedSentence,
+  pagesText,
+  sentLength,
+  understoodToText,
+  unreadableNotes,
+} from "./understand";
 
 const api = vi.hoisted(() => ({
   explainText: vi.fn(),
@@ -33,7 +47,26 @@ vi.mock("./pdfPages", () => ({
 }));
 vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
 
-const INFO = { available: true, provider: "OpenAI", outside: true, max_pages: 6, max_page_bytes: 921600, max_chars: 20000, checks: ["date", "time", "amount", "number"] };
+const KINDS = ["date", "time", "amount", "number"];
+const INFO = {
+  available: true,
+  provider: "OpenAI",
+  outside: true,
+  max_pages: 6,
+  max_page_bytes: 921600,
+  max_chars: 20000,
+  checks: KINDS,
+  check: { version: 2, compared: KINDS, compared_with: "document_text" },
+};
+// The name of the note about the whole explanation, and its sentences.
+const NOTE = "What was compared with your document";
+const LIMITS =
+  "Only those details were compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
+const YOURSELF = "Compare each date, time, amount of money and number with the original yourself.";
+const FOUND_NONE = (where) => `The check found no date, time, amount of money or long number in this explanation that is missing from ${where}.`;
+const FOUND_NO_OTHER = (where) => `The check found no other date, time, amount of money or long number in this explanation that is missing from ${where}.`;
+// What no sentence about a comparison may say (REVIEW-R65, R65-W1).
+const OVERCLAIM = /\bevery\b|\ball\b|(?<!Not )Checked:|was checked|verified|confirmed|correct|accurate|nothing is wrong/i;
 const RESULT = {
   title: "Bill from City Water",
   summary: "You owe $42.10. Pay it by December 5.",
@@ -46,7 +79,17 @@ const RESULT = {
   model: "fake",
   checked: true,
   unsupported: [],
+  check_state: "compared",
+  check_reason: null,
+  not_checked: [],
 };
+// Recognised by the server and not compared, each with its reason.
+const UNSURE = [
+  { part: "summary", index: null, kind: "length_of_time", value: "14 days", reason: "kind_not_compared" },
+  { part: "action", index: 0, kind: "amount", value: "fifty dollars", reason: "written_in_words" },
+  { part: "key_fact", index: 0, kind: "percentage", value: "5%", reason: "kind_not_compared" },
+  { part: "key_fact", index: 0, kind: "date", value: "the 15th", reason: "unclear" },
+];
 const MARKED = [
   { part: "title", index: null, kind: "amount", value: "$99" },
   { part: "summary", index: null, kind: "date", value: "December 9" },
@@ -101,12 +144,63 @@ afterEach(() => {
 
 describe("the check in words", () => {
   it("names the kinds the server looks for, and a kind it does not know is a detail", () => {
-    expect(checkedKinds(INFO.checks)).toBe("date, time, amount of money and long number");
-    expect(checkedKinds(["date"])).toBe("date");
-    expect(checkedKinds(["date", "colour", "amount"])).toBe("date and amount of money");
-    expect(checkedKinds(undefined)).toBe("detail");
+    expect(comparedKinds(KINDS)).toBe("date, time, amount of money or long number");
+    expect(comparedKinds(["date"])).toBe("date");
+    expect(comparedKinds(["date", "colour", "amount"])).toBe("date or amount of money");
+    expect(comparedKinds(undefined)).toBe("detail");
     expect(kindWord("amount")).toBe("amount of money");
+    expect(kindWord("length_of_time")).toBe("length of time");
+    expect(kindWord("percentage")).toBe("percentage");
+    expect(kindWord("year")).toBe("year");
     expect(kindWord("colour")).toBe("detail");
+  });
+
+  it("how far the comparison went is the server's word; what the page does not know is never a finished comparison", () => {
+    expect(checkState({ checked: true, check_state: "compared", check_reason: null })).toEqual({ state: "compared", reason: null });
+    expect(checkState({ checked: false, check_state: "incomplete", check_reason: "check_timed_out" })).toEqual({ state: "incomplete", reason: "check_timed_out" });
+    expect(checkState({ checked: false, check_state: "not_compared", check_reason: "check_off" })).toEqual({ state: "not_compared", reason: "check_off" });
+    // a state the page has never heard of, or one that contradicts `checked`
+    expect(checkState({ checked: true, check_state: "partly" }).state).toBe("incomplete");
+    expect(checkState({ checked: false, check_state: "compared" }).state).toBe("incomplete");
+    expect(checkState({ checked: true, check_state: 1 }).state).toBe("incomplete");
+    // a server from before the states: only `checked`
+    expect(checkState({ checked: true })).toEqual({ state: "compared", reason: null });
+    expect(checkState({ checked: false })).toEqual({ state: "not_compared", reason: null });
+    expect(checkState({})).toEqual({ state: "not_compared", reason: null });
+    expect(checkState(undefined)).toEqual({ state: "not_compared", reason: null });
+    expect(checkState({ checked: "yes" }).state).toBe("not_compared");
+  });
+
+  it("a detail that was not compared is said apart from one that is not in the document, with why", () => {
+    expect(notCheckedSentence([])).toBe("");
+    expect(notCheckedSentence([{ kind: "date", value: "" }])).toBe("");
+    expect(notCheckedSentence(marksFor(UNSURE, "summary"))).toBe(
+      `Not checked: ${Q("14 days")} (length of time; this kind of detail is not compared). Look for it in the original.`
+    );
+    expect(notCheckedSentence(marksFor(UNSURE, "action", 0))).toBe(`Not checked: ${Q("fifty dollars")} (amount of money; it is written in words). Look for it in the original.`);
+    expect(notCheckedSentence(marksFor(UNSURE, "key_fact", 0))).toBe(
+      `Not checked: ${Q("5%")} (percentage; this kind of detail is not compared), ${Q("the 15th")} (date; it is not clear which date it means). Look for them in the original.`
+    );
+    expect(notCheckedSentence([{ kind: "amount", value: "900", reason: "no_currency" }])).toBe(`Not checked: ${Q("900")} (amount of money; it has no currency). Look for it in the original.`);
+    // a reason the page does not know is still a reason not to rely on it
+    expect(notCheckedSentence([{ kind: "colour", value: "blue", reason: "new_reason" }])).toBe(`Not checked: ${Q("blue")} (detail; it could not be compared). Look for it in the original.`);
+    // it never borrows the words of a finding
+    expect(notCheckedSentence(UNSURE)).not.toMatch(/Check the original|is not in/);
+  });
+
+  it("a mark for a part the page does not show has no place, and is found so it can be shown (R65-W2)", () => {
+    const strays = [
+      { part: "action", index: 3, kind: "date", value: "May 1" }, // one action only
+      { part: "key_fact", index: -1, kind: "date", value: "May 2" },
+      { part: "footer", index: null, kind: "amount", value: "$7" }, // a part the page does not know
+      { part: "title", index: 2, kind: "amount", value: "$8" }, // the title is not a list
+      { part: "hard_word", index: null, kind: "amount", value: "$9" }, // a list needs a place
+      { part: "summary", index: null, kind: "date", value: "" }, // nothing to show: not counted either
+    ];
+    expect(marksWithoutPlace([...MARKED, ...strays], RESULT).map((u) => u.value)).toEqual(["May 1", "May 2", "$7", "$8", "$9"]);
+    expect(marksWithoutPlace(MARKED, RESULT)).toEqual([]);
+    expect(marksWithoutPlace(undefined, RESULT)).toEqual([]);
+    expect(marksWithoutPlace(MARKED.slice(2, 3), { ...RESULT, actions: [] }).map((u) => u.value)).toEqual(["December 9"]);
   });
 
   it("a mark belongs to one part: the title and the summary by name, the lists by place", () => {
@@ -132,30 +226,123 @@ describe("the check in words", () => {
     expect(markSentence(marksFor(MARKED, "hard_word", 0), "pages")).toBe(`Check the original. ${Q("$5")} (amount of money) is not in the text read from your pages.`);
   });
 
-  it("the note for the whole explanation: not checked, checked, or how many are marked; never that it is right", () => {
-    const about = { source: "text", checks: INFO.checks, provider: "OpenAI" };
-    const none = checkSummary({ ...RESULT, checked: false }, about);
-    expect(none.level).toBe("none");
-    expect(none.lines).toEqual(["Not checked: there was no text to compare this explanation with. Check every date, time and amount of money in the original."]);
+  it("the note for the whole explanation keeps three outcomes apart: compared, not completed, not compared", () => {
+    const about = { source: "text", compared: KINDS, provider: "OpenAI" };
+
+    // ---- compared, and nothing named: said as what the check found, with what it does not look at
     const ok = checkSummary(RESULT, about);
-    expect(ok.level).toBe("ok");
-    expect(ok.lines).toEqual([
-      "Checked: every date, time, amount of money and long number in this explanation is also in the text you pasted.",
-      "This check does not show that the explanation is right. It does not look at names, percentages, short numbers or what the words mean.",
-    ]);
+    expect(ok).toMatchObject({ state: "compared", level: "compared" });
+    expect(ok.lines).toEqual([FOUND_NONE("the text you pasted"), LIMITS]);
+
+    // ---- compared: details that are not in the document
     const one = checkSummary({ ...RESULT, unsupported: MARKED.slice(0, 1) }, about);
     expect(one.level).toBe("marked");
-    expect(one.lines[0]).toBe(`1 detail in this explanation is not in the text you pasted. It is marked ${Q("Check the original")}.`);
+    expect(one.lines).toEqual([
+      `1 detail in this explanation is not in the text you pasted. It is marked ${Q("Check the original")}.`,
+      FOUND_NO_OTHER("the text you pasted"),
+      LIMITS,
+    ]);
     const many = checkSummary({ ...RESULT, unsupported: MARKED }, { ...about, source: "photo" });
     expect(many.lines[0]).toBe(`6 details in this explanation are not in the text read from your photo. They are marked ${Q("Check the original")}.`);
     // a photo or pages: the text itself was read by the service, and the page says so by name
-    expect(many.lines[2]).toBe("That text was read from your photo by OpenAI. The reading can be wrong too: compare it with the page.");
-    expect(checkSummary(RESULT, { ...about, source: "pages" }).lines[2]).toMatch(/^That text was read from your pages by OpenAI\./);
-    expect(checkSummary(RESULT, about).lines).toHaveLength(2);
-    // the kinds in the sentence are the ones the server says it looks for, not a list in the page
-    expect(checkSummary(RESULT, { ...about, checks: ["date", "amount"] }).lines[0]).toBe(
-      "Checked: every date and amount of money in this explanation is also in the text you pasted."
+    expect(many.lines.at(-1)).toBe("That text was read from your photo by OpenAI. The reading can be wrong too: compare it with the page.");
+    expect(checkSummary(RESULT, { ...about, source: "pages" }).lines.at(-1)).toMatch(/^That text was read from your pages by OpenAI\./);
+
+    // ---- compared: details that could not be compared are counted apart, never as fine
+    const unsure = checkSummary({ ...RESULT, not_checked: UNSURE.slice(0, 1) }, about);
+    expect(unsure.level).toBe("unsure");
+    expect(unsure.lines).toEqual([
+      `1 detail in this explanation could not be compared. It is marked ${Q("Not checked")}.`,
+      FOUND_NO_OTHER("the text you pasted"),
+      LIMITS,
+    ]);
+    const both = checkSummary({ ...RESULT, unsupported: MARKED.slice(0, 2), not_checked: UNSURE }, about);
+    expect(both.level).toBe("marked");
+    expect(both.lines.slice(0, 3)).toEqual([
+      `2 details in this explanation are not in the text you pasted. They are marked ${Q("Check the original")}.`,
+      `4 details in this explanation could not be compared. They are marked ${Q("Not checked")}.`,
+      FOUND_NO_OTHER("the text you pasted"),
+    ]);
+
+    // ---- the comparison could not be completed: nothing counts as compared, whatever the lists hold
+    for (const [reason, words] of [
+      ["no_document_text", "there was no text of the document to compare with"],
+      ["check_failed", "it stopped with an error"],
+      ["check_timed_out", "it took too long"],
+    ]) {
+      const stopped = checkSummary({ ...RESULT, checked: false, check_state: "incomplete", check_reason: reason, unsupported: MARKED, not_checked: UNSURE }, about);
+      expect(stopped).toMatchObject({ state: "incomplete", level: "incomplete" });
+      expect(stopped.lines).toEqual([
+        `The check could not be completed: ${words}.`,
+        `Nothing in this explanation was compared with your document. ${YOURSELF}`,
+      ]);
+      expect(stopped.unplaced).toEqual({ unsupported: [], notChecked: [] });
+    }
+    expect(checkSummary({ ...RESULT, checked: false, check_state: "incomplete", check_reason: "something_new" }, about).lines[0]).toBe("The check could not be completed.");
+
+    // ---- nothing was compared
+    const none = checkSummary({ ...RESULT, checked: false, check_state: "not_compared", check_reason: "check_off", unsupported: MARKED }, about);
+    expect(none).toMatchObject({ state: "not_compared", level: "none" });
+    expect(none.lines).toEqual(["This explanation was not compared with your document.", YOURSELF]);
+    // a server from before the states
+    expect(checkSummary({ ...RESULT, check_state: undefined, checked: false }, about).level).toBe("none");
+    expect(checkSummary({ ...RESULT, check_state: undefined, checked: true }, about).lines[0]).toBe(FOUND_NONE("the text you pasted"));
+
+    // the kinds in the sentence are the ones the server says it compares, not a list in the page
+    expect(checkSummary(RESULT, { ...about, compared: ["date", "amount"] }).lines[0]).toBe(
+      "The check found no date or amount of money in this explanation that is missing from the text you pasted."
     );
+  });
+
+  it("no sentence about a comparison says the explanation was verified, in any outcome (R65-W1)", () => {
+    const outcomes = [
+      RESULT,
+      { ...RESULT, unsupported: MARKED },
+      { ...RESULT, not_checked: UNSURE },
+      { ...RESULT, unsupported: MARKED, not_checked: UNSURE },
+      { ...RESULT, checked: false, check_state: "incomplete", check_reason: "check_failed" },
+      { ...RESULT, checked: false, check_state: "not_compared", check_reason: "check_off" },
+    ];
+    for (const source of ["text", "photo", "pages"]) {
+      for (const result of outcomes) {
+        const { lines, state } = checkSummary(result, { source, compared: KINDS, provider: "OpenAI" });
+        const said = lines.join(" ");
+        expect(said).not.toMatch(OVERCLAIM);
+        // a finished comparison always says what it is not
+        if (state === "compared") expect(said).toContain("It does not show that the explanation is right, or that nothing is missing.");
+      }
+    }
+    for (const answer of [
+      { check_state: "compared", checked: true, unsupported: [{ kind: "date", value: "May 1" }], not_checked: [{ kind: "year", value: "2031", reason: "kind_not_compared" }] },
+      { check_state: "incomplete", checked: false, check_reason: "check_timed_out" },
+      { check_state: "not_compared", checked: false, check_reason: "check_off" },
+    ]) {
+      expect(answerNotes(answer, "text").map((n) => n.text).join(" ")).not.toMatch(OVERCLAIM);
+    }
+  });
+
+  it("under an answer: findings, details not compared, an unfinished check and no check are four different lines", () => {
+    expect(answerNotes({ check_state: "compared", checked: true, unsupported: [], not_checked: [] }, "text")).toEqual([]);
+    expect(
+      answerNotes(
+        { check_state: "compared", checked: true, unsupported: [{ kind: "date", value: "May 1" }], not_checked: [{ kind: "year", value: "2031", reason: "kind_not_compared" }] },
+        "photo"
+      )
+    ).toEqual([
+      { level: "marked", text: `Check the original. ${Q("May 1")} (date) is not in the text read from your photo.` },
+      { level: "unsure", text: `Not checked: ${Q("2031")} (year; this kind of detail is not compared). Look for it in the original.` },
+    ]);
+    // not completed: what the lists hold is not shown as a result
+    expect(answerNotes({ check_state: "incomplete", checked: false, check_reason: "check_timed_out", unsupported: [{ kind: "date", value: "May 1" }] }, "text")).toEqual([
+      { level: "incomplete", text: "The check of this answer could not be completed: it took too long. Nothing in it was compared with the document." },
+    ]);
+    expect(answerNotes({ check_state: "incomplete", checked: false }, "text")[0].text).toBe(
+      "The check of this answer could not be completed. Nothing in it was compared with the document."
+    );
+    expect(answerNotes({ check_state: "not_compared", checked: false, check_reason: "check_off" }, "text")).toEqual([
+      { level: "none", text: "This answer was not compared with the document." },
+    ]);
+    expect(answerNotes({}, "text")).toEqual([{ level: "none", text: "This answer was not compared with the document." }]);
   });
 
   it("several pages become one text that says where each page starts", () => {
@@ -173,24 +360,41 @@ describe("the check in words", () => {
   });
 
   it("the saved text carries every mark, and what the check did and did not do", () => {
+    const stray = { part: "action", index: 7, kind: "date", value: "May 1" };
     const saved = understoodToText(
-      { ...RESULT, unsupported: MARKED },
+      { ...RESULT, unsupported: [...MARKED, stray], not_checked: UNSURE },
       [
-        { question: "When?", answer: "By December 9.", checked: true, unsupported: [{ kind: "date", value: "December 9" }] },
-        { question: "How much?", answer: "$42.10.", checked: true, unsupported: [] },
-        { question: "Who?", answer: "City Water.", checked: false, unsupported: [] },
+        { question: "When?", answer: "By December 9.", checked: true, check_state: "compared", unsupported: [{ kind: "date", value: "December 9" }], not_checked: [] },
+        { question: "How much?", answer: "$42.10.", checked: true, check_state: "compared", unsupported: [], not_checked: [] },
+        { question: "Who?", answer: "City Water.", checked: false, check_state: "not_compared", check_reason: "check_off", unsupported: [] },
+        { question: "Why?", answer: "A late fee.", checked: false, check_state: "incomplete", check_reason: "check_failed" },
       ],
-      { source: "text", checks: INFO.checks, provider: "OpenAI" }
+      { source: "text", compared: KINDS, provider: "OpenAI" }
     );
     expect(saved).toContain(`Bill from City Water\n  [Check the original. ${Q("$99")} (amount of money) is not in the text you pasted.]`);
     expect(saved).toContain(`- Pay $42.10 (by December 5)\n  [Check the original. These are not in the text you pasted: ${Q("December 9")} (date), ${Q("5 pm")} (time).]`);
     expect(saved).toContain(`- Account 12345678\n  [Check the original. ${Q("12345679")} (number) is not in the text you pasted.]`);
-    expect(saved).toContain("- Amount due: $42.10\n- Account 12345678");
     expect(saved).toContain(`A: By December 9.\n  [Check the original. ${Q("December 9")} (date) is not in the text you pasted.]`);
     expect(saved).toContain("A: $42.10.\n\nQ: Who?");
-    expect(saved).toContain("A: City Water.\n  [Not checked against the document.]");
-    expect(saved).toContain("6 details in this explanation are not in the text you pasted.");
-    expect(saved).toContain("This check does not show that the explanation is right.");
+    expect(saved).toContain("A: City Water.\n  [This answer was not compared with the document.]");
+    expect(saved).toContain("A: A late fee.\n  [The check of this answer could not be completed: it stopped with an error. Nothing in it was compared with the document.]");
+    // what was not compared is saved beside its part too, on its own line
+    expect(saved).toContain(
+      `You owe $42.10. Pay it by December 5.\n  [Check the original. ${Q("December 9")} (date) is not in the text you pasted.]\n  [Not checked: ${Q("14 days")} (length of time; this kind of detail is not compared). Look for it in the original.]`
+    );
+    expect(saved).toContain(`- Amount due: $42.10\n  [Not checked: ${Q("5%")} (percentage; this kind of detail is not compared), ${Q("the 15th")} (date; it is not clear which date it means). Look for them in the original.]`);
+    // the count and what is shown agree: the one with no place of its own is saved under the note
+    expect(saved).toContain("7 details in this explanation are not in the text you pasted.");
+    expect(saved).toContain("4 details in this explanation could not be compared.");
+    expect(saved).toContain(`In a part of the explanation that is not shown on its own:\n  [Check the original. ${Q("May 1")} (date) is not in the text you pasted.]`);
+    expect(saved).toContain("It does not show that the explanation is right, or that nothing is missing.");
+    expect(saved).not.toMatch(/Checked:|\bevery\b/);
+
+    // a comparison that did not finish: no mark is saved beside any part
+    const stopped = understoodToText({ ...RESULT, checked: false, check_state: "incomplete", check_reason: "check_timed_out", unsupported: MARKED }, [], { source: "text", compared: KINDS });
+    expect(stopped).not.toContain("Check the original.");
+    expect(stopped).toContain("The check could not be completed: it took too long.");
+    expect(stopped).toContain("Nothing in this explanation was compared with your document.");
   });
 });
 
@@ -335,10 +539,15 @@ describe("sending", () => {
     expect(api.explainText).not.toHaveBeenCalled();
     // a screen reader starts at the explanation
     expect(document.activeElement).toBe(heading);
-    const note = screen.getByRole("note", { name: "How this explanation was checked" });
-    expect(note.textContent).toContain("Checked: every date, time, amount of money and long number in this explanation is also in the text read from your photo.");
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent).toContain(FOUND_NONE("the text read from your photo"));
     expect(note.textContent).toContain("That text was read from your photo by OpenAI. The reading can be wrong too: compare it with the page.");
-    expect(note.textContent).toContain("This check does not show that the explanation is right.");
+    expect(note.textContent).toContain(LIMITS);
+    expect(note.textContent).not.toMatch(OVERCLAIM);
+    // nothing named is not shown as a pass: no tick, and not the look of a finding either
+    expect(note.className).toContain("ud-check--compared");
+    expect(note.querySelector(".anticon-check-circle, .anticon-check")).toBeNull();
+    expect(note.querySelector(".anticon-info-circle")).toBeTruthy();
     const original = screen.getByRole("heading", { level: 2, name: "Your document" }).closest("section");
     expect(within(original).getByRole("img").getAttribute("alt")).toBe("Page 1 of 1 of your document");
     expect(within(original).getByRole("heading", { level: 3, name: "The text read from your photo" })).toBeTruthy();
@@ -366,7 +575,7 @@ describe("sending", () => {
     const original = screen.getByRole("heading", { level: 2, name: "Your document" }).closest("section");
     expect(within(original).getAllByRole("img").map((img) => img.getAttribute("alt"))).toEqual(["Page 1 of 2 of your document", "Page 2 of 2 of your document"]);
     expect(within(original).getByRole("heading", { level: 3, name: "The text read from your pages" })).toBeTruthy();
-    expect(screen.getByRole("note", { name: "How this explanation was checked" }).textContent).toContain("is also in the text read from your pages.");
+    expect(screen.getByRole("note", { name: NOTE }).textContent).toContain("that is missing from the text read from your pages.");
   });
 
   it("a page that cannot be read stops everything, by its number; a second try does not read the first page again", async () => {
@@ -425,7 +634,7 @@ describe("sending", () => {
     expect(within(original).queryByRole("img")).toBeNull();
     expect(within(original).getByRole("heading", { level: 3, name: "The text you pasted" })).toBeTruthy();
     expect(within(original).queryByText(/^Read by/)).toBeNull();
-    expect(screen.getByRole("note", { name: "How this explanation was checked" }).textContent).not.toContain("was read from");
+    expect(screen.getByRole("note", { name: NOTE }).textContent).not.toContain("was read from");
   });
 
   it("an error from the server is shown, and the pages stay to try again", async () => {
@@ -516,7 +725,7 @@ describe("the explanation with the original", () => {
 
   it("what the server did not find is marked beside the part it is in, in words", async () => {
     await explained({ ...RESULT, unsupported: MARKED });
-    const note = screen.getByRole("note", { name: "How this explanation was checked" });
+    const note = screen.getByRole("note", { name: NOTE });
     expect(note.textContent).toContain(`6 details in this explanation are not in the text you pasted. They are marked ${Q("Check the original")}.`);
     const section = screen.getByRole("heading", { level: 2, name: RESULT.title }).closest("section");
     const marks = [...section.querySelectorAll(".ud-mark")].map((p) => p.textContent.trim());
@@ -536,11 +745,137 @@ describe("the explanation with the original", () => {
     expect(section.querySelector(".ex-summary").nextElementSibling.textContent).toContain(Q("December 9"));
   });
 
+  it("a detail that could not be compared is marked apart from one that is not in the document, beside its part", async () => {
+    await explained({ ...RESULT, unsupported: MARKED.slice(1, 2), not_checked: UNSURE });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent).toContain(`1 detail in this explanation is not in the text you pasted. It is marked ${Q("Check the original")}.`);
+    expect(note.textContent).toContain(`4 details in this explanation could not be compared. They are marked ${Q("Not checked")}.`);
+    expect(note.textContent).toContain(FOUND_NO_OTHER("the text you pasted"));
+    expect(note.className).toContain("ud-check--marked");
+    const section = screen.getByRole("heading", { level: 2, name: RESULT.title }).closest("section");
+    // the summary has one of each: two lines, the finding first, and they do not look the same
+    const [finding, unsure] = [section.querySelector(".ex-summary").nextElementSibling, section.querySelector(".ex-summary").nextElementSibling.nextElementSibling];
+    expect(finding.textContent.trim()).toBe(`Check the original. ${Q("December 9")} (date) is not in the text you pasted.`);
+    expect(finding.className).toBe("ud-mark");
+    expect(unsure.textContent.trim()).toBe(`Not checked: ${Q("14 days")} (length of time; this kind of detail is not compared). Look for it in the original.`);
+    expect(unsure.className).toBe("ud-mark ud-mark--unsure");
+    expect(unsure.querySelector(".anticon-question-circle")).toBeTruthy();
+    expect(finding.querySelector(".anticon-warning")).toBeTruthy();
+    // in the lists, each sits in the item it is about
+    expect(within(screen.getByText("Pay $42.10").closest("li")).getByRole("note").textContent.trim()).toBe(
+      `Not checked: ${Q("fifty dollars")} (amount of money; it is written in words). Look for it in the original.`
+    );
+    expect(within(screen.getByText("Amount due: $42.10").closest("li")).getByRole("note").textContent).toContain(Q("the 15th"));
+    expect(within(screen.getByText("Account 12345678").closest("li")).queryByRole("note")).toBeNull();
+  });
+
+  it("only details that could not be compared: the note is not a finding and not a pass", async () => {
+    await explained({ ...RESULT, not_checked: UNSURE.slice(0, 1) });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.className).toContain("ud-check--unsure");
+    expect(note.textContent).toContain(`1 detail in this explanation could not be compared. It is marked ${Q("Not checked")}.`);
+    expect(note.textContent).not.toContain("is not in the text you pasted");
+    expect(note.querySelector(".anticon-check-circle")).toBeNull();
+  });
+
+  it("a mark for a part the page does not show is still shown, under the note that counts it (R65-W2)", async () => {
+    const strays = [
+      { part: "action", index: 5, kind: "date", value: "May 1" },
+      { part: "footer", index: null, kind: "amount", value: "$7" },
+    ];
+    const strayUnsure = [{ part: "key_fact", index: 9, kind: "year", value: "2031", reason: "kind_not_compared" }];
+    await explained({ ...RESULT, unsupported: [...MARKED.slice(0, 1), ...strays], not_checked: strayUnsure });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent).toContain("3 details in this explanation are not in the text you pasted.");
+    expect(note.textContent).toContain("1 detail in this explanation could not be compared.");
+    const elsewhere = note.querySelector(".ud-check__elsewhere");
+    expect(elsewhere.textContent).toContain("In a part of the explanation that is not shown on its own:");
+    expect([...elsewhere.querySelectorAll(".ud-mark")].map((p) => p.textContent.trim())).toEqual([
+      `Check the original. These are not in the text you pasted: ${Q("May 1")} (date), ${Q("$7")} (amount of money).`,
+      `Not checked: ${Q("2031")} (year; this kind of detail is not compared). Look for it in the original.`,
+    ]);
+    // as many are shown as are counted: 3 findings (1 beside the title, 2 here) and 1 not compared
+    const all = [...document.querySelectorAll(".ud-explained .ud-mark")].map((p) => p.textContent);
+    expect(all.filter((s) => /Check the original/.test(s)).join(" ").match(/\u201c/g)).toHaveLength(3);
+    expect(all.filter((s) => /Not checked/.test(s)).join(" ").match(/\u201c/g)).toHaveLength(1);
+    // with a place for each, that part of the note is not there
+    expect(screen.getByRole("heading", { level: 2, name: RESULT.title }).nextElementSibling.textContent).toContain(Q("$99"));
+  });
+
+  it("with a place for each mark, the note has no list of its own", async () => {
+    await explained({ ...RESULT, unsupported: MARKED, not_checked: UNSURE });
+    expect(screen.getByRole("note", { name: NOTE }).querySelector(".ud-check__elsewhere")).toBeNull();
+  });
+
+  it("the check could not be completed: the page says so and why, and marks nothing as found or as fine", async () => {
+    await explained({ ...RESULT, checked: false, check_state: "incomplete", check_reason: "check_timed_out", unsupported: MARKED, not_checked: UNSURE });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent.trim()).toBe(
+      `The check could not be completed: it took too long.Nothing in this explanation was compared with your document. ${YOURSELF}`
+    );
+    expect(note.className).toContain("ud-check--incomplete");
+    expect(note.querySelector(".anticon-warning")).toBeTruthy();
+    // no mark beside any part, and none of the sentences of a finished comparison
+    expect(document.querySelectorAll(".ud-mark")).toHaveLength(0);
+    expect(document.querySelector(".ud-explained").textContent).not.toMatch(/The check found no|Check the original\.|Not checked:/);
+    // the explanation itself is still shown
+    expect(screen.getByText("Pay $42.10")).toBeTruthy();
+  });
+
+  it("no text of the document to compare with is an unfinished check, not 'nothing found'", async () => {
+    await explained({ ...RESULT, text: "", checked: false, check_state: "incomplete", check_reason: "no_document_text" });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent).toContain("The check could not be completed: there was no text of the document to compare with.");
+    expect(note.textContent).not.toContain("The check found no");
+  });
+
   it("nothing was compared: the page says so and marks nothing", async () => {
-    await explained({ ...RESULT, checked: false, unsupported: MARKED });
-    const note = screen.getByRole("note", { name: "How this explanation was checked" });
-    expect(note.textContent.trim()).toBe("Not checked: there was no text to compare this explanation with. Check every date, time and amount of money in the original.");
+    await explained({ ...RESULT, checked: false, check_state: "not_compared", check_reason: "check_off", unsupported: MARKED, not_checked: UNSURE });
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent.trim()).toBe(`This explanation was not compared with your document.${YOURSELF}`);
     expect(note.className).toContain("ud-check--none");
+    expect(document.querySelectorAll(".ud-mark")).toHaveLength(0);
+  });
+
+  it("the three outcomes never look like each other: a different first sentence and a different look", async () => {
+    const seen = [];
+    for (const result of [
+      RESULT,
+      { ...RESULT, unsupported: MARKED.slice(0, 1) },
+      { ...RESULT, not_checked: UNSURE.slice(0, 1) },
+      { ...RESULT, checked: false, check_state: "incomplete", check_reason: "check_failed" },
+      { ...RESULT, checked: false, check_state: "not_compared", check_reason: "check_off" },
+    ]) {
+      const view = renderWithProviders(<UnderstandPage />, { route: "/explain" });
+      api.explainText.mockResolvedValue(result);
+      await within(view.container).findByRole("heading", { level: 2, name: "Before you send anything" });
+      fireEvent.change(within(view.container).getByLabelText("Text of the document"), { target: { value: "Your balance is due." } });
+      fireEvent.click(within(view.container).getByRole("button", { name: "Explain this text" }));
+      const note = await within(view.container).findByRole("note", { name: NOTE });
+      seen.push({ look: note.className, first: note.querySelector(".ud-check__first").textContent.trim() });
+      view.unmount();
+    }
+    expect(new Set(seen.map((s) => s.look)).size).toBe(5);
+    expect(new Set(seen.map((s) => s.first)).size).toBe(5);
+  });
+
+  it("the kinds named are the ones the server says it compares; an older server's list is used when that is all there is", async () => {
+    api.getExplainInfo.mockResolvedValue({ ...INFO, check: { ...INFO.check, compared: ["date", "amount"] } });
+    await explained(RESULT);
+    expect(screen.getByRole("note", { name: NOTE }).textContent).toContain("The check found no date or amount of money in this explanation that is missing from the text you pasted.");
+  });
+
+  it("from a server that says only 'checked', the page still says no more than that", async () => {
+    api.getExplainInfo.mockResolvedValue({ ...INFO, check: undefined, checks: ["date", "time"] });
+    const old = { ...RESULT, unsupported: MARKED.slice(0, 1) };
+    delete old.check_state;
+    delete old.check_reason;
+    delete old.not_checked;
+    await explained(old);
+    const note = screen.getByRole("note", { name: NOTE });
+    expect(note.textContent).toContain("1 detail in this explanation is not in the text you pasted.");
+    expect(note.textContent).toContain("The check found no other date or time in this explanation that is missing from the text you pasted.");
+    expect(note.textContent).not.toMatch(OVERCLAIM);
   });
 
   it("important, and what could not be read, are said in words", async () => {
@@ -549,12 +884,22 @@ describe("the explanation with the original", () => {
     expect(screen.getByText("Some parts could not be read.").closest("p").textContent).toContain("The bottom line is cut off.");
   });
 
-  it("an answer is marked like the explanation; one that was not checked says so", async () => {
+  it("an answer is marked like the explanation; one that was not compared, or whose check did not finish, says so", async () => {
     await explained(RESULT);
     api.askAboutDocument
-      .mockResolvedValueOnce({ answer: "By December 9.", model: "fake", checked: true, unsupported: [{ kind: "date", value: "December 9" }] })
-      .mockResolvedValueOnce({ answer: "$42.10.", model: "fake", checked: true, unsupported: [] })
-      .mockResolvedValueOnce({ answer: "City Water.", model: "fake" });
+      .mockResolvedValueOnce({ answer: "By December 9.", model: "fake", checked: true, check_state: "compared", check_reason: null, unsupported: [{ kind: "date", value: "December 9" }], not_checked: [] })
+      .mockResolvedValueOnce({ answer: "$42.10.", model: "fake", checked: true, check_state: "compared", check_reason: null, unsupported: [], not_checked: [] })
+      .mockResolvedValueOnce({ answer: "City Water.", model: "fake" })
+      .mockResolvedValueOnce({
+        answer: "Within 14 days, or by December 9.",
+        model: "fake",
+        checked: true,
+        check_state: "compared",
+        check_reason: null,
+        unsupported: [{ kind: "date", value: "December 9" }],
+        not_checked: [{ kind: "length_of_time", value: "14 days", reason: "kind_not_compared" }],
+      })
+      .mockResolvedValueOnce({ answer: "A late fee of $5.", model: "fake", checked: false, check_state: "incomplete", check_reason: "check_failed", unsupported: [{ kind: "amount", value: "$5" }], not_checked: [] });
     const ask = async (q) => {
       fireEvent.change(screen.getByLabelText("Your question"), { target: { value: q } });
       await act(async () => {
@@ -568,14 +913,31 @@ describe("the explanation with the original", () => {
     await ask("How much?");
     expect(within(screen.getByText("How much?").closest(".ex-qa")).queryByRole("note")).toBeNull();
     await ask("Who sent it?");
-    expect(within(screen.getByText("Who sent it?").closest(".ex-qa")).getByRole("note").textContent.trim()).toBe("This answer was not checked against the document.");
+    const third = within(screen.getByText("Who sent it?").closest(".ex-qa")).getByRole("note");
+    expect(third.textContent.trim()).toBe("This answer was not compared with the document.");
+    expect(third.className).toBe("ud-mark ud-mark--none");
+    // a finding and a detail that was not compared, in one answer: two lines, the finding first
+    await ask("How long do I have?");
+    const fourth = within(screen.getByText("How long do I have?").closest(".ex-qa")).getAllByRole("note");
+    expect(fourth.map((n) => n.textContent.trim())).toEqual([
+      `Check the original. ${Q("December 9")} (date) is not in the text you pasted.`,
+      `Not checked: ${Q("14 days")} (length of time; this kind of detail is not compared). Look for it in the original.`,
+    ]);
+    expect(fourth.map((n) => n.className)).toEqual(["ud-mark ud-mark--marked", "ud-mark ud-mark--unsure"]);
+    // a check that did not finish: said, and what it had listed is not shown as a result
+    await ask("Is there a fee?");
+    const fifth = within(screen.getByText("Is there a fee?").closest(".ex-qa")).getAllByRole("note");
+    expect(fifth.map((n) => n.textContent.trim())).toEqual([
+      "The check of this answer could not be completed: it stopped with an error. Nothing in it was compared with the document.",
+    ]);
+    expect(fifth[0].className).toBe("ud-mark ud-mark--incomplete");
     // the box says where the question goes
     expect(screen.getByLabelText("Your question").getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByText(/Your question and the document's text are sent to OpenAI\./)).toBeTruthy();
   });
 
   it("with no text read, no question can be asked, and the page says why", async () => {
-    await explained({ ...RESULT, text: "", checked: false });
+    await explained({ ...RESULT, text: "", checked: false, check_state: "incomplete", check_reason: "no_document_text" });
     expect(screen.queryByLabelText("Your question")).toBeNull();
     expect(screen.getByText("No text could be read, so questions about it cannot be answered.")).toBeTruthy();
     expect(screen.getByText("No text could be read.")).toBeTruthy();

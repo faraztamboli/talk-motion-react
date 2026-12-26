@@ -31,7 +31,23 @@ const ON = { ...FLAGS, document_check: true };
 const THEME_PREFS = { light: {}, dark: { theme: "dark" }, "high-contrast": { contrast: "high" } };
 const Q = (s) => `\u201c${s}\u201d`;
 
-const INFO = { available: true, provider: "OpenAI", outside: true, max_pages: 6, max_page_bytes: 921600, max_chars: 20000, checks: ["date", "time", "amount", "number"] };
+const COMPARED_KINDS = ["date", "time", "amount", "number"];
+const INFO = {
+  available: true,
+  provider: "OpenAI",
+  outside: true,
+  max_pages: 6,
+  max_page_bytes: 921600,
+  max_chars: 20000,
+  checks: COMPARED_KINDS,
+  check: { version: 2, compared: COMPARED_KINDS, compared_with: "document_text" },
+};
+// The page's sentences about the comparison (src/features/explain/understand.js).
+const NOTE = "What was compared with your document";
+const LIMITS = "Only those details were compared. The check does not look at names, addresses, numbers written as words, short numbers or what the words mean. It does not show that the explanation is right, or that nothing is missing.";
+const YOURSELF = "Compare each date, time, amount of money and number with the original yourself.";
+// What no sentence about a comparison may say (REVIEW-R65, R65-W1).
+const OVERCLAIM = /\bevery\b|(?<!Not )Checked:|was checked|verified|confirmed|\bcorrect\b|accurate/i;
 const PAGE_1 = ["City Water", "Account 12345678", "Your balance of $42.10", "is due December 5, 2026."];
 const PAGE_2 = ["Pay before 5 pm.", "Questions: (555) 123-4567"];
 const READ = [
@@ -46,7 +62,7 @@ const EXPLAINED = {
     { what: "Pay $42.10", when: "by December 5, 2026, before 6 pm" },
     { what: "Call (555) 123-4567 if you have questions", when: null },
   ],
-  key_facts: ["Account 12345678", "Amount due: $42.10"],
+  key_facts: ["Account 12345678", "Amount due: $42.10", "A late fee of 5% is added after 14 days"],
   hard_words: [{ word: "balance", meaning: "the money you still owe" }],
   important: true,
   unreadable: null,
@@ -58,6 +74,12 @@ const NAMED = [
   { part: "summary", index: null, kind: "date", value: "December 9, 2026" },
   { part: "action", index: 0, kind: "time", value: "6 pm" },
 ];
+// What it names as recognised and not compared: two details in the third key fact.
+const UNSURE = [
+  { part: "key_fact", index: 2, kind: "percentage", value: "5%", reason: "kind_not_compared" },
+  { part: "key_fact", index: 2, kind: "length_of_time", value: "14 days", reason: "kind_not_compared" },
+];
+const UNSURE_SENTENCE = `Not checked: ${Q("5%")} (percentage; this kind of detail is not compared), ${Q("14 days")} (length of time; this kind of detail is not compared). Look for them in the original.`;
 /** Something the stand-in waits for before it answers, so the page is seen while it waits. */
 const hold = () => {
   let open;
@@ -67,7 +89,9 @@ const hold = () => {
   return { promise, open };
 };
 // `firstRead`: the first page is not answered until it opens. `text`: the same for pasted text.
-const documents = ({ firstRead = null, text = null } = {}) => ({
+// `outcome`: how far the stand-in says its comparison went, { check_state, check_reason }; the
+// default is a comparison that ran to its end.
+const documents = ({ firstRead = null, text = null, outcome = null } = {}) => ({
   info: INFO,
   read: async (n) => {
     if (n === 1 && firstRead) await firstRead.promise;
@@ -75,9 +99,14 @@ const documents = ({ firstRead = null, text = null } = {}) => ({
   },
   explain: async (sent) => {
     if (!sent.image && text) await text.promise;
-    return { ...EXPLAINED, text: sent.text ?? READ[0], checked: true, unsupported: sent.image ? [] : NAMED };
+    // As the API answers: when the comparison did not run to its end, the lists are empty.
+    if (outcome) return { ...EXPLAINED, text: sent.text ?? READ[0], checked: false, ...outcome, unsupported: [], not_checked: [] };
+    return { ...EXPLAINED, text: sent.text ?? READ[0], checked: true, check_state: "compared", check_reason: null, unsupported: sent.image ? [] : NAMED, not_checked: sent.image ? [] : UNSURE };
   },
-  ask: () => ({ answer: "Pay by December 9.", model: "stand-in", checked: true, unsupported: [{ kind: "date", value: "December 9" }] }),
+  ask: () =>
+    outcome
+      ? { answer: "Pay by December 9.", model: "stand-in", checked: false, ...outcome, unsupported: [], not_checked: [] }
+      : { answer: "Pay by December 9.", model: "stand-in", checked: true, check_state: "compared", check_reason: null, unsupported: [{ kind: "date", value: "December 9" }], not_checked: [] },
 });
 
 // Words inside the summary can be tapped and are narrower than 24 px; WCAG 2.5.8 excepts a
@@ -100,8 +129,8 @@ const squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
 const lines = (s) => String(s ?? "").replace(/\r\n/g, "\n");
 // What is going on is said in the part of the page that was used: "pages" or "text".
 const status = async (page, part = "pages") => squash(await page.locator(`.ud-status[data-part=${part}]`).innerText());
-const statusIs = async (page, text, part = "pages") => {
-  await page.waitForFunction(([want, where]) => (document.querySelector(`.ud-status[data-part=${where}]`)?.textContent || "").replace(/\s+/g, " ").trim() === want, [text, part], { timeout: 30000 }).catch(() => {});
+const statusIs = async (page, text, part = "pages", timeout = 30000) => {
+  await page.waitForFunction(([want, where]) => (document.querySelector(`.ud-status[data-part=${where}]`)?.textContent || "").replace(/\s+/g, " ").trim() === want, [text, part], { timeout }).catch(() => {});
   return status(page, part);
 };
 /** Where the line of a part is, against the button of that part: how far above it, and whether it is inside the screen's width. */
@@ -242,13 +271,23 @@ async function letter(browser, { width, height, theme }) {
 
     // ---- the explanation
     record(where, "focus is on the heading of the explanation", await page.evaluate(() => document.activeElement?.tagName === "H2" && /Bill from City Water/.test(document.activeElement.textContent)));
-    const check = squash(await page.getByRole("note", { name: "How this explanation was checked" }).innerText());
-    record(where, "the page says how many details are not in the text read from the pages, that the check does not show the explanation is right, and that the reading can be wrong",
-      check.includes(`2 details in this explanation are not in the text read from your pages. They are marked ${Q("Check the original")}.`) && check.includes("This check does not show that the explanation is right.") && check.includes("That text was read from your pages by OpenAI. The reading can be wrong too: compare it with the page."), check);
-    const marks = (await page.locator(".ud-explained .ud-mark").allInnerTexts()).map(squash);
+    const checkNote = page.getByRole("note", { name: NOTE });
+    const check = squash(await checkNote.innerText());
+    record(where, "the page says how many details are not in the text read from the pages, what the check does not look at, and that the reading can be wrong",
+      check.includes(`2 details in this explanation are not in the text read from your pages. They are marked ${Q("Check the original")}.`) && check.includes(LIMITS) && check.includes("That text was read from your pages by OpenAI. The reading can be wrong too: compare it with the page."), check);
+    record(where, "apart from those, it says how many details could not be compared, and that it found no other one missing",
+      check.includes(`2 details in this explanation could not be compared. They are marked ${Q("Not checked")}.`) && check.includes("The check found no other date, time, amount of money or long number in this explanation that is missing from the text read from your pages."), check);
+    record(where, "it does not say the explanation was verified: no 'every', no 'Checked:', no tick", !OVERCLAIM.test(check) && (await checkNote.locator(".anticon-check-circle, .anticon-check").count()) === 0, check);
+    const marks = (await page.locator(".ud-explained .ud-mark:not(.ud-mark--unsure)").allInnerTexts()).map(squash);
     record(where, "each one is marked in words: what, of what kind, and not in which text", marks.length === 2 && marks[0] === `Check the original. ${Q("December 9, 2026")} (date) is not in the text read from your pages.` && marks[1] === `Check the original. ${Q("6 pm")} (time) is not in the text read from your pages.`, marks.join(" | "));
     record(where, "the mark is beside the part it is about: after the summary, and inside the first thing to do",
       (await page.locator(".ud-explained .ex-summary + .ud-mark").count()) === 1 && (await page.locator(".ud-explained .ud-list").first().locator("li").first().locator(".ud-mark").count()) === 1 && (await page.locator(".ud-explained .ud-list").first().locator("li").nth(1).locator(".ud-mark").count()) === 0);
+    const unsure = page.locator(".ud-explained .ud-mark--unsure");
+    const unsureLook = await unsure.first().evaluate((el) => ({ border: getComputedStyle(el).borderLeftColor, icon: Boolean(el.querySelector(".anticon-question-circle")) })).catch(() => null);
+    const findingLook = await page.locator(".ud-explained .ud-mark:not(.ud-mark--unsure)").first().evaluate((el) => ({ border: getComputedStyle(el).borderLeftColor, icon: Boolean(el.querySelector(".anticon-warning")) })).catch(() => null);
+    record(where, "what could not be compared is marked apart, in its own words, inside the key fact it is about",
+      (await unsure.count()) === 1 && squash(await unsure.first().innerText()) === UNSURE_SENTENCE && (await page.locator(".ud-explained .ud-list").nth(1).locator("li").nth(2).locator(".ud-mark--unsure").count()) === 1, squash(await unsure.first().innerText().catch(() => "")));
+    record(where, "and it does not look like a finding: another icon, and another colour beside it", Boolean(unsureLook?.icon && findingLook?.icon) && unsureLook.border !== findingLook.border, JSON.stringify([unsureLook, findingLook]));
     const explained = squash(await page.locator(".ud-explained").innerText());
     record(where, "important, and what could not be read on page 2, are said in words", /Important\. This looks important/.test(explained) && explained.includes("Some parts could not be read. Page 2: The bottom line is cut off."), explained.slice(0, 200));
 
@@ -305,8 +344,8 @@ async function letter(browser, { width, height, theme }) {
     // ---- saved
     const [download] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.getByRole("button", { name: "Save the explanation" }).click()]);
     const saved = fs.readFileSync(await download.path(), "utf8");
-    record(where, "the saved text carries the marks, the answer's mark, and what the check does not do",
-      saved.includes(`[Check the original. ${Q("December 9, 2026")} (date) is not in the text read from your pages.]`) && saved.includes(`A: Pay by December 9.\n  [Check the original. ${Q("December 9")} (date) is not in the text read from your pages.]`) && saved.includes("This check does not show that the explanation is right."), saved.slice(0, 300));
+    record(where, "the saved text carries the marks, what could not be compared, the answer's mark, and what the check does not do",
+      saved.includes(`[Check the original. ${Q("December 9, 2026")} (date) is not in the text read from your pages.]`) && saved.includes(`- A late fee of 5% is added after 14 days\n  [${UNSURE_SENTENCE}]`) && saved.includes(`A: Pay by December 9.\n  [Check the original. ${Q("December 9")} (date) is not in the text read from your pages.]`) && saved.includes(LIMITS) && !OVERCLAIM.test(saved), saved.slice(0, 300));
 
     // ---- another document
     await page.getByRole("button", { name: "Another document" }).click();
@@ -335,8 +374,11 @@ async function photoAndText(browser, { width, height, theme }) {
     await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
     const sent = server.documentCalls.slice(1);
     record(where, "one photo is sent once, as a JPEG photo to be explained, not read first", sent.length === 1 && sent[0][0] === "EXPLAIN" && Boolean(sent[0][1].image?.jpeg) && sent[0][1].image.bytes <= INFO.max_page_bytes && !("text" in sent[0][1]), JSON.stringify(sent).slice(0, 200));
-    const check = squash(await page.getByRole("note", { name: "How this explanation was checked" }).innerText());
-    record(where, "nothing named: the page says what was compared, and still not that the explanation is right", check.includes("Checked: every date, time, amount of money and long number in this explanation is also in the text read from your photo.") && check.includes("This check does not show that the explanation is right.") && (await page.locator(".ud-mark").count()) === 0, check);
+    const checkNote = page.getByRole("note", { name: NOTE });
+    const check = squash(await checkNote.innerText());
+    record(where, "nothing named: the page says what the check found and what it does not look at, and marks nothing", check.includes("The check found no date, time, amount of money or long number in this explanation that is missing from the text read from your photo.") && check.includes(LIMITS) && (await page.locator(".ud-mark").count()) === 0, check);
+    record(where, "nothing named is not shown as a pass: no 'every', no 'Checked:', no tick, no green", !OVERCLAIM.test(check) && (await checkNote.locator(".anticon-check-circle, .anticon-check").count()) === 0 && (await checkNote.locator(".anticon-info-circle").count()) === 1, check);
+    await page.screenshot({ path: path.join(OUT, `F-nothing-named-${width}-${theme}.png`) });
     await scan(page, where, "The explanation of one photo");
     await page.getByRole("button", { name: "Another document" }).click();
     await page.locator(".ud-notice").waitFor({ timeout: 15000 });
@@ -381,7 +423,15 @@ async function limits(browser, { width, height }) {
     const nine = Array.from({ length: 9 }, (_, i) => [`Page ${i + 1} of nine`]);
     await page.setInputFiles("[data-testid=ud-files]", [{ name: "long.pdf", mimeType: "application/pdf", buffer: makePdf(nine) }]);
     const want = `6 pages added. 6 pages ready; nothing has been sent. ${Q("long.pdf")} has 9 pages: only the first 6 were added.`;
-    const said = await statusIs(page, want);
+    // Drawing six pages takes this browser a few seconds, and much longer on a loaded machine
+    // (REVIEW-R66 measured about 34 s in its most loaded run, where 30 s was waited). This waits
+    // for the page to say it is done, up to 90 s, and notes how long it took: the check below
+    // still fails when it never says so. How long a real phone takes is for a person to measure.
+    const started = Date.now();
+    const said = await statusIs(page, want, "pages", 90000);
+    const took = Date.now() - started;
+    note(where, "six pages of a nine-page PDF were drawn on the device", `${took} ms`);
+    if (took > 15000) note(where, "drawing the pages took long", `${took} ms: a loaded machine, or a slow one`);
     record(where, "a PDF of nine pages: the first six are added and the page says so", (await page.locator(".ud-pages li").count()) === 6 && said === want, said);
     record(where, "no more can be added, and the page says why", (await page.getByRole("button", { name: "Add another page" }).isDisabled()) && squash(await page.locator(".ud-root").innerText()).includes("6 pages at most. Remove one to add another."));
     await scan(page, where, "Six pages chosen");
@@ -457,9 +507,82 @@ async function names(browser, { width, height }) {
   }
 }
 
+/**
+ * The comparison did not run to its end, or was not made (REVIEW-R65): the page says which, marks
+ * nothing, and says nothing that belongs to a finished comparison.
+ */
+async function unfinished(browser, { width, height, theme, outcome, first, name }) {
+  const where = `${width} ${theme} ${name}`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(THEME_PREFS[theme]), documents: documents({ outcome }) });
+  const { context, page } = await openPerson(browser, { width, height, theme, server });
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    await page.getByLabel("Text of the document").fill("Your balance of $42.10 is due December 5, 2026.");
+    await page.getByRole("button", { name: "Explain this text" }).click();
+    await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
+    const checkNote = page.getByRole("note", { name: NOTE });
+    const check = squash(await checkNote.innerText());
+    record(where, "the page says so first, and to compare the details with the original yourself", check.startsWith(first) && check.includes(YOURSELF), check);
+    record(where, "it says nothing that belongs to a finished comparison, and marks nothing", !/The check found no|Check the original|Not checked:|Only those details were compared/.test(squash(await page.locator(".ud-explained").innerText())) && (await page.locator(".ud-explained .ud-mark").count()) === 0 && !OVERCLAIM.test(check), check);
+    record(where, "the explanation itself is still shown", (await page.locator(".ud-explained .ud-list li").count()) >= 3);
+    await page.getByLabel("Your question").fill("When do I pay?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await page.locator(".ex-qa .ud-mark").waitFor({ timeout: 15000 }).catch(() => {});
+    const answer = squash(await page.locator(".ex-qa").innerText().catch(() => ""));
+    record(where, "an answer says the same about itself, and is not marked as compared", answer.includes("Pay by December 9.") && (outcome.check_state === "incomplete" ? /The check of this answer could not be completed.*Nothing in it was compared with the document\./.test(answer) : answer.includes("This answer was not compared with the document.")) && !answer.includes("Check the original"), answer);
+    record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "no text is cut off", page);
+    await scan(page, where, "The explanation");
+    await page.screenshot({ path: path.join(OUT, `F-${name.replace(/\s+/g, "-")}-${width}-${theme}.png`), fullPage: true });
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * A small tablet turned, or a window made narrow, while a document is being worked on
+ * (REVIEW-R66, R66-W1): the page used to be built again when the layout changed between wide and
+ * phone, and the chosen pages, the typed text and the explanation were lost.
+ */
+async function turned(browser, { wide, narrow, name }) {
+  const where = name;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const { context, page } = await openPerson(browser, { ...wide, server });
+  const layout = () => page.evaluate(() => (document.querySelector(".tm-phone") ? "phone" : "wide"));
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "photo.png", mimeType: "image/png", buffer: await photoBytes(page) }]);
+    await statusIs(page, "1 page added. 1 page ready; nothing has been sent.");
+    await page.getByLabel("Text of the document").fill("Typed before turning.");
+    const before = await layout();
+    await page.setViewportSize(narrow);
+    await page.waitForFunction((was) => (document.querySelector(".tm-phone") ? "phone" : "wide") !== was, before, { timeout: 8000 }).catch(() => {});
+    const after = await layout();
+    record(where, "the layout changed between wide and phone (else this checks nothing)", before === "wide" && after === "phone", `${before} -> ${after}`);
+    record(where, "the page chosen and the text typed are still there, and the server was not asked again", (await page.locator(".ud-pages li").count()) === 1 && (await page.getByLabel("Text of the document").inputValue()) === "Typed before turning." && kinds(server) === "INFO", `${await page.locator(".ud-pages li").count()} page(s) | ${kinds(server)}`);
+    await page.getByRole("button", { name: "Explain this page" }).click();
+    await page.locator(".ud-explained h2").first().waitFor({ timeout: 60000 });
+    const sent = kinds(server);
+    await page.setViewportSize({ width: wide.width, height: wide.height });
+    await page.waitForFunction(() => !document.querySelector(".tm-phone"), null, { timeout: 8000 }).catch(() => {});
+    record(where, "turned back with the explanation on the screen: it is still there, and nothing was sent again", (await layout()) === "wide" && (await page.locator(".ud-explained h2").count()) === 1 && kinds(server) === sent && sent === "INFO EXPLAIN", kinds(server));
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await launch();
 try {
   await Promise.all([
+    unfinished(browser, { width: 390, height: 844, theme: "light", name: "check not completed", outcome: { check_state: "incomplete", check_reason: "check_timed_out" }, first: "The check could not be completed: it took too long. Nothing in this explanation was compared with your document." }),
+    unfinished(browser, { width: 1440, height: 900, theme: "dark", name: "check not completed", outcome: { check_state: "incomplete", check_reason: "check_failed" }, first: "The check could not be completed: it stopped with an error. Nothing in this explanation was compared with your document." }),
+    unfinished(browser, { width: 320, height: 568, theme: "high-contrast", name: "not compared", outcome: { check_state: "not_compared", check_reason: "check_off" }, first: "This explanation was not compared with your document." }),
+    turned(browser, { wide: { width: 960, height: 600 }, narrow: { width: 600, height: 960 }, name: "small tablet turned" }),
+    turned(browser, { wide: { width: 1440, height: 900 }, narrow: { width: 600, height: 900 }, name: "desktop window narrowed" }),
     letter(browser, { width: 320, height: 568, theme: "light" }),
     letter(browser, { width: 390, height: 844, theme: "dark" }),
     letter(browser, { width: 390, height: 844, theme: "high-contrast" }),
