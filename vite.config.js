@@ -11,6 +11,49 @@ import react from "@vitejs/plugin-react";
 // properties of emitted files must be ... neither absolute nor relative paths".
 const root = fs.realpathSync.native(path.dirname(fileURLToPath(import.meta.url)));
 
+// pdf.js (Understand a document) keeps its two image decoders, for scans stored as JBIG2 or
+// JPEG 2000 pictures, in files beside its code. They are copied from the pinned package into the
+// build under pdfjs-decoders/ and served from there in dev, so they come from this site and from
+// nowhere else. This list is all that is copied: each decoder, its plain-JavaScript stand-in for
+// a browser that cannot run the first, and their licences. pdf.js's script sandbox
+// (quickjs-eval.*) is in the same folder of the package and must never be added: a PDF's own
+// scripts are not run in this app.
+export const PDF_DECODER_FILES = [
+  "jbig2.wasm",
+  "jbig2_nowasm_fallback.js",
+  "openjpeg.wasm",
+  "openjpeg_nowasm_fallback.js",
+  "LICENSE_JBIG2",
+  "LICENSE_PDFJS_JBIG2",
+  "LICENSE_OPENJPEG",
+  "LICENSE_PDFJS_OPENJPEG",
+];
+const PDF_DECODERS_PATH = "pdfjs-decoders/"; // the same words as in src/features/explain/pdfPages.js
+
+function pdfjsDecoders() {
+  const from = path.join(root, "node_modules", "pdfjs-dist", "wasm");
+  const kind = (name) => (name.endsWith(".wasm") ? "application/wasm" : name.endsWith(".js") ? "text/javascript" : "text/plain; charset=utf-8");
+  return {
+    name: "tm-pdfjs-decoders",
+    generateBundle() {
+      // a missing file stops the build here, with its name
+      for (const name of PDF_DECODER_FILES) {
+        this.emitFile({ type: "asset", fileName: `${PDF_DECODERS_PATH}${name}`, source: fs.readFileSync(path.join(from, name)) });
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const asked = (req.url || "").split("?")[0];
+        const at = asked.indexOf(`/${PDF_DECODERS_PATH}`);
+        const name = at < 0 ? null : asked.slice(at + PDF_DECODERS_PATH.length + 1);
+        if (!name || !PDF_DECODER_FILES.includes(name)) return next();
+        res.setHeader("Content-Type", kind(name));
+        return res.end(fs.readFileSync(path.join(from, name)));
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, "");
@@ -21,7 +64,13 @@ export default defineConfig(({ mode }) => {
   return {
     root,
     // Fast Refresh needs a browser preamble; vitest renders without one.
-    plugins: [react({ fastRefresh: !process.env.VITEST })],
+    plugins: [react({ fastRefresh: !process.env.VITEST }), pdfjsDecoders()],
+    // The app's one worker is pdf.js's (src/features/explain/pdfPages.js). It is built as a
+    // module, the form pdf.js itself starts it in: built the older way, the worker's image
+    // decoders asked for `document`, which a worker does not have, and a scan kept as JPEG 2000
+    // or JBIG2 came out as a blank page (journey F, "scan"). Every browser that pdf.js 6 runs in
+    // has module workers.
+    worker: { format: "es" },
     server: {
       proxy: {
         "/api": { target: apiTarget, changeOrigin: true },

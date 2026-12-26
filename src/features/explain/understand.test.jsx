@@ -37,12 +37,13 @@ const api = vi.hoisted(() => ({
   getExplainInfo: vi.fn(),
   readPage: vi.fn(),
 }));
-const pdf = vi.hoisted(() => ({ pdfToPages: vi.fn() }));
+const pdf = vi.hoisted(() => ({ pdfToPages: vi.fn(), opensHere: vi.fn(() => true) }));
 vi.mock("./api", () => api);
 vi.mock("./shrinkImage", async (importOriginal) => ({ ...(await importOriginal()), default: vi.fn(async (file) => file) }));
 vi.mock("./pdfPages", () => ({
   PDF_PAGES: true,
   isPdf: (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""),
+  pdfOpensHere: pdf.opensHere,
   pdfToPages: pdf.pdfToPages,
 }));
 vi.mock("../signBoard/useSignBoardRole", () => ({ default: () => null }));
@@ -129,6 +130,8 @@ let made;
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
   pdf.pdfToPages.mockReset();
+  pdf.opensHere.mockReset();
+  pdf.opensHere.mockReturnValue(true);
   api.getExplainInfo.mockResolvedValue(INFO);
   made = 0;
   URL.createObjectURL = vi.fn(() => {
@@ -521,6 +524,32 @@ describe("choosing pages", () => {
     expect(screen.getByRole("alert").textContent).toContain("is locked with a password.");
     expect(status()).toBe("1 page added. 1 page ready; nothing has been sent.");
     nothingSent();
+  });
+
+  it("a browser too old to open PDFs is offered photos only, is told why, and a PDF chosen anyway is refused by name", async () => {
+    pdf.opensHere.mockReturnValue(false);
+    renderPage();
+    await ready();
+    expect(screen.getByRole("heading", { name: "Photos" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Photos or a PDF" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose photos" })).toBeTruthy();
+    expect(files().getAttribute("accept")).toBe("image/*");
+    expect(screen.getByTestId("ud-no-pdf").textContent).toBe(
+      "PDFs cannot be opened in this browser: it is too old for that. Take a photo of each page instead."
+    );
+    await choose(photo("one.jpg"), new File(["%PDF"], "letter.pdf", { type: "application/pdf" }), new File(["x"], "notes.docx", { type: "application/msword" }));
+    expect(pdf.pdfToPages).not.toHaveBeenCalled();
+    expect(status()).toBe(
+      `1 page added. 1 page ready; nothing has been sent. ${Q("letter.pdf")} was not added: PDFs cannot be opened in this browser. Take photos of the pages instead. ${Q("notes.docx")} was not added: it is not a photo.`
+    );
+    nothingSent();
+  });
+
+  it("where PDFs can be opened, nothing says they cannot", async () => {
+    renderPage();
+    await ready();
+    expect(screen.queryByTestId("ud-no-pdf")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Photos or a PDF" })).toBeTruthy();
   });
 });
 

@@ -11,6 +11,11 @@
 //            original" in words beside the part it is in; an answer to a question is marked the
 //            same way; the saved text carries the marks;
 //   limits   more pages than the server takes, a file that is not a PDF, a file that is neither;
+//   scans    a PDF whose page is a JPEG 2000 picture is drawn by pdf.js 6 with its decoder, which
+//            comes from this site and from nowhere else; when that file cannot be had the
+//            plain-JavaScript one draws the same page; a browser too old for pdf.js 6 is
+//            offered photos only and told why; the build holds the two decoders and their
+//            licences and nothing of pdf.js's script sandbox;
 //   off      with the flag off the page is the one from before.
 // The server here is a stand-in (lib.mjs): it decides nothing about what is in a document. It
 // answers with marks that this journey gave it, so that the page's handling of them is seen.
@@ -18,12 +23,14 @@
 // Not covered: the real API and a real language service, whether a real letter is read rightly,
 // a real phone and its camera, a screen reader, and whether the sentences are the ones people
 // want (Deaf and hard of hearing reviewers).
-// Usage: node journey-f.mjs <webUrl> <outDir>
+// Usage: node journey-f.mjs <webUrl> <outDir> [<the build's folder>]
 import fs from "node:fs";
 import path from "node:path";
-import { FLAGS, axe, axeText, goto, launch, makePdf, makeRecorder, makeServer, openPerson, recordText, returningPerson, sideways, tabTo } from "./lib.mjs";
+import { fileURLToPath } from "node:url";
+import { FLAGS, axe, axeText, goto, launch, makePdf, makeRecorder, makeScanPdf, makeServer, openPerson, recordText, returningPerson, sideways, tabTo } from "./lib.mjs";
 
-const [WEB, OUT] = process.argv.slice(2);
+const [WEB, OUT, DIST] = process.argv.slice(2);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const recorder = makeRecorder("F", OUT);
 const { record, note, finish } = recorder;
 
@@ -575,9 +582,134 @@ async function turned(browser, { wide, narrow, name }) {
   }
 }
 
+// The files of pdf.js that the build may hold besides its code (vite.config.js: PDF_DECODER_FILES).
+const DECODER_FILES = ["LICENSE_JBIG2", "LICENSE_OPENJPEG", "LICENSE_PDFJS_JBIG2", "LICENSE_PDFJS_OPENJPEG", "jbig2.wasm", "jbig2_nowasm_fallback.js", "openjpeg.wasm", "openjpeg_nowasm_fallback.js"];
+
+/** What the build holds of pdf.js besides its code: the two decoders, and never the sandbox. */
+function shipped() {
+  const where = "the build";
+  if (!DIST) {
+    note(where, "the build's folder was not given: what it holds of pdf.js was not looked at");
+    return;
+  }
+  const folder = path.join(DIST, "pdfjs-decoders");
+  const held = fs.existsSync(folder) ? fs.readdirSync(folder).sort() : [];
+  record(where, "pdfjs-decoders/ holds the two image decoders, their plain-JavaScript stand-ins and their licences, and nothing else", JSON.stringify(held) === JSON.stringify([...DECODER_FILES].sort()), held.join(", "));
+  const all = [];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : all.push(path.relative(DIST, path.join(dir, e.name)))));
+  walk(DIST);
+  const never = all.filter((f) => /quickjs|sandbox|qcms|\.bcmap$|standard_fonts|pdf\.renderer/i.test(f));
+  record(where, "nothing of pdf.js's script sandbox, colour profiles, character maps, fonts or renderer worker is in the build", never.length === 0, never.join(", "));
+  const outside = all.filter((f) => /\.wasm$/i.test(f) && !f.startsWith("pdfjs-decoders"));
+  note(where, "other .wasm files in the build (not pdf.js's)", outside.join(", ") || "none");
+}
+
+/** How much of the left and of the right half of a drawn page is dark. */
+const halves = (page, selector) => page.locator(selector).first().evaluate(async (img) => {
+  if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; });
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext("2d");
+  x.drawImage(img, 0, 0);
+  const share = (from, to) => {
+    const d = x.getImageData(from, 0, to - from, c.height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) dark += 1;
+    return Math.round((1000 * dark) / (d.length / 4)) / 10;
+  };
+  const mid = Math.floor(c.width / 2);
+  // a few pixels beside the middle are left out: the edge between the halves is not sharp
+  return { w: c.width, h: c.height, left: share(0, mid - 8), right: share(mid + 8, c.width) };
+});
+
+/**
+ * A scan kept as JPEG 2000 (pdf.js 6 keeps the decoder for it in a file of its own; pdf.js 4
+ * carried it inside). `how`: "decoder" = as shipped; "plain" = the decoder file cannot be had
+ * (here the web server answers 404 for it; a browser with WebAssembly switched off, as an iPhone
+ * in Lockdown Mode, ends the same way inside pdf.js): the plain-JavaScript stand-in, which the
+ * worker loads by itself, must draw the same page.
+ */
+async function scans(browser, { width, height, name, how }) {
+  const where = `${width} ${name}`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const { context, page } = await openPerson(browser, { width, height, server });
+  const asked = [];
+  const heard = [];
+  try {
+    await goto(page, WEB, "/explain", ".ud-notice");
+    // every request for a decoder file, also the worker's own, passes here
+    await page.route("**/pdfjs-decoders/**", (route) => {
+      asked.push(route.request().url());
+      return how === "plain" && route.request().url().endsWith("/openjpeg.wasm") ? route.fulfill({ status: 404, body: "" }) : route.continue();
+    });
+    page.on("request", (request) => asked.push(request.url()));
+    // what pdf.js says while it works (it reports a picture it could not decode as a warning)
+    page.on("console", (message) => heard.push(message.text().slice(0, 200)));
+    page.on("pageerror", (error) => heard.push(String(error).slice(0, 200)));
+    const picture = fs.readFileSync(path.join(HERE, "fixtures", "left-black-right-white.jp2"));
+    await page.setInputFiles("[data-testid=ud-files]", [{ name: "scan.pdf", mimeType: "application/pdf", buffer: makeScanPdf(picture, { width: 400, height: 200 }) }]);
+    const want = "1 page added. 1 page ready; nothing has been sent.";
+    const said = await statusIs(page, want, "pages", 90000);
+    const alert = squash(await page.locator(".ud-root [role=alert]").innerText().catch(() => ""));
+    record(where, "a PDF whose page is a JPEG 2000 picture becomes a page", said === want && (await page.locator(".ud-pages li").count()) === 1, `${said} ${alert}`);
+    const drawn = await halves(page, ".ud-pages img").catch((ex) => ({ error: ex.message.split("\n")[0] }));
+    record(where, "the picture was decoded and drawn: the left half of the page is black and the right half white, as in the file", Math.max(drawn.w, drawn.h) === 1600 && drawn.left > 95 && drawn.right < 5, `${JSON.stringify(drawn)} ${heard.join(" | ")}`);
+    const own = new URL(WEB).origin;
+    const elsewhere = asked.filter((u) => !u.startsWith("blob:") && !u.startsWith("data:") && new URL(u).origin !== own);
+    const paths = [...new Set(asked.filter((u) => u.startsWith(own)).map((u) => new URL(u).pathname))];
+    record(where, "opening the PDF asked no other site for anything", elsewhere.length === 0, elsewhere.join(" "));
+    const decoders = paths.filter((p) => p.startsWith("/pdfjs-decoders/"));
+    const others = paths.filter((p) => !p.startsWith("/pdfjs-decoders/") && !p.startsWith("/assets/"));
+    record(where, "from this site it asked only for the app's own program files and pdf.js's decoder", others.length === 0, others.join(" "));
+    if (how === "plain") record(where, "the decoder file could not be had, and the plain-JavaScript one was used in its place", JSON.stringify([...decoders].sort()) === JSON.stringify(["/pdfjs-decoders/openjpeg.wasm", "/pdfjs-decoders/openjpeg_nowasm_fallback.js"]), decoders.join(" "));
+    else record(where, "the decoder asked for is the JPEG 2000 one, and only that", JSON.stringify(decoders) === JSON.stringify(["/pdfjs-decoders/openjpeg.wasm"]), decoders.join(" "));
+    record(where, "none of this sent anything to the server", kinds(server) === "INFO", kinds(server));
+    await page.screenshot({ path: path.join(OUT, `F-${name.replace(/[\s,]+/g, "-")}-${width}.png`), fullPage: true });
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * A browser too old for pdf.js 6 (it has no Promise.withResolvers: Safari before 17.4, Chrome
+ * before 119): photos only, and the page says why. Photos still work.
+ */
+async function tooOld(browser, { width, height }) {
+  const where = `${width} a browser too old for PDFs`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(), documents: documents() });
+  const { context, page } = await openPerson(browser, { width, height, server });
+  try {
+    await context.addInitScript(() => { delete Promise.withResolvers; });
+    await goto(page, WEB, "/explain", ".ud-notice");
+    record(where, "this browser has no Promise.withResolvers (else this checks nothing)", await page.evaluate(() => typeof Promise.withResolvers === "undefined"));
+    const hint = squash(await page.locator("[data-testid=ud-no-pdf]").innerText().catch(() => ""));
+    record(where, "the page offers photos only, and says PDFs cannot be opened in this browser and what to do", (await page.getByRole("heading", { name: "Photos", exact: true }).count()) === 1 && (await page.getByRole("button", { name: "Choose photos", exact: true }).count()) === 1 && (await page.locator("[data-testid=ud-files]").getAttribute("accept")) === "image/*" && hint === "PDFs cannot be opened in this browser: it is too old for that. Take a photo of each page instead.", hint);
+    await page.setInputFiles("[data-testid=ud-files]", [PDF(), { name: "photo.png", mimeType: "image/png", buffer: await photoBytes(page) }]);
+    const want = `1 page added. 1 page ready; nothing has been sent. ${Q("letter.pdf")} was not added: PDFs cannot be opened in this browser. Take photos of the pages instead.`;
+    const said = await statusIs(page, want, "pages", 30000);
+    record(where, "a PDF chosen anyway is refused by name; the photo chosen with it is added", said === want && (await page.locator(".ud-pages li").count()) === 1, said);
+    record(where, "everything a finger presses is at least 44 px and inside the screen", (await targets(page)).length === 0, JSON.stringify(await targets(page)).slice(0, 400));
+    record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
+    await recordText(recorder, where, "no text is cut off", page);
+    await scan(page, where, "Photos only");
+    await page.screenshot({ path: path.join(OUT, `F-too-old-for-pdf-${width}.png`), fullPage: true });
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await launch();
 try {
+  shipped();
   await Promise.all([
+    scans(browser, { width: 390, height: 844, name: "scan", how: "decoder" }),
+    scans(browser, { width: 1440, height: 900, name: "scan, plain JavaScript", how: "plain" }),
+    tooOld(browser, { width: 390, height: 844 }),
     unfinished(browser, { width: 390, height: 844, theme: "light", name: "check not completed", outcome: { check_state: "incomplete", check_reason: "check_timed_out" }, first: "The check could not be completed: it took too long. Nothing in this explanation was compared with your document." }),
     unfinished(browser, { width: 1440, height: 900, theme: "dark", name: "check not completed", outcome: { check_state: "incomplete", check_reason: "check_failed" }, first: "The check could not be completed: it stopped with an error. Nothing in this explanation was compared with your document." }),
     unfinished(browser, { width: 320, height: 568, theme: "high-contrast", name: "not compared", outcome: { check_state: "not_compared", check_reason: "check_off" }, first: "This explanation was not compared with your document." }),

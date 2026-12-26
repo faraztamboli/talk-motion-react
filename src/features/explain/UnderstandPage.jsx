@@ -13,7 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { askAboutDocument, explainPhoto, explainText, getExplainInfo, readPage } from "./api";
 import shrinkImage from "./shrinkImage";
-import { PDF_PAGES, isPdf, pdfToPages } from "./pdfPages";
+import { PDF_PAGES, isPdf, pdfOpensHere, pdfToPages } from "./pdfPages";
 import {
   answerNotes,
   checkState,
@@ -412,6 +412,8 @@ export default function UnderstandPage() {
 
   const room = Math.max(0, info.max_pages - pages.length);
   const working = Boolean(busy);
+  // An older browser cannot run the part that opens PDFs: it is offered photos only, and told.
+  const pdfs = PDF_PAGES && pdfOpensHere();
 
   const addFiles = async (event) => {
     const chosen = [...(event.target.files || [])];
@@ -426,7 +428,7 @@ export default function UnderstandPage() {
     let left = room;
     try {
       for (const file of chosen) {
-        if (isPdf(file) && PDF_PAGES) {
+        if (isPdf(file) && pdfs) {
           if (left <= 0) {
             notes.push(`\u201c${file.name}\u201d was not added: ${pageCount(info.max_pages)} at most.`);
             continue;
@@ -447,7 +449,11 @@ export default function UnderstandPage() {
           added.push(await shrinkImage(file));
           left -= 1;
         } else {
-          notes.push(`\u201c${file.name}\u201d was not added: it is not a photo${PDF_PAGES ? " or a PDF" : ""}.`);
+          notes.push(
+            isPdf(file) && PDF_PAGES
+              ? `\u201c${file.name}\u201d was not added: PDFs cannot be opened in this browser. Take photos of the pages instead.`
+              : `\u201c${file.name}\u201d was not added: it is not a photo${pdfs ? " or a PDF" : ""}.`
+          );
         }
       }
     } catch (err) {
@@ -609,14 +615,19 @@ export default function UnderstandPage() {
       </section>
 
       <section className="ud-section" aria-labelledby={`${ids}-ph`}>
-        <h2 id={`${ids}-ph`}>{PDF_PAGES ? t("understand.pagesPdf", "Photos or a PDF") : t("understand.pagesOnly", "Photos")}</h2>
+        <h2 id={`${ids}-ph`}>{pdfs ? t("understand.pagesPdf", "Photos or a PDF") : t("understand.pagesOnly", "Photos")}</h2>
         <p className="ud-hint">
           {`Up to ${pageCount(info.max_pages)}. One page in each photo, flat, in good light, with all the edges in the picture.`}
         </p>
+        {PDF_PAGES && !pdfs && (
+          <p className="ud-hint" data-testid="ud-no-pdf">
+            {t("understand.noPdfHere", "PDFs cannot be opened in this browser: it is too old for that. Take a photo of each page instead.")}
+          </p>
+        )}
         <input
           ref={fileRef}
           type="file"
-          accept={PDF_PAGES ? "image/*,application/pdf" : "image/*"}
+          accept={pdfs ? "image/*,application/pdf" : "image/*"}
           multiple
           hidden
           onChange={addFiles}
@@ -638,7 +649,7 @@ export default function UnderstandPage() {
         {status("pages")}
         <div className="ud-buttons">
           <Button icon={<FileAddOutlined aria-hidden />} onClick={() => fileRef.current?.click()} disabled={working || room === 0}>
-            {pages.length ? t("understand.addMore", "Add another page") : PDF_PAGES ? t("understand.addPdf", "Choose photos or a PDF") : t("understand.add", "Choose photos")}
+            {pages.length ? t("understand.addMore", "Add another page") : pdfs ? t("understand.addPdf", "Choose photos or a PDF") : t("understand.add", "Choose photos")}
           </Button>
           <Button type="primary" onClick={sendPages} disabled={working || pages.length === 0} aria-describedby={noticeId}>
             {pages.length > 1 ? `Explain these ${pages.length} pages` : t("understand.explainPage", "Explain this page")}

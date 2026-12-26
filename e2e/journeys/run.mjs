@@ -104,7 +104,7 @@ try {
   web = await serveBuild();
   const url = `http://127.0.0.1:${web.address().port}`;
   const t0 = Date.now();
-  const codes = await Promise.all(wanted.map((w) => run(path.join(HERE, FILES[w]), [url, OUTPUT])));
+  const codes = await Promise.all(wanted.map((w) => run(path.join(HERE, FILES[w]), [url, OUTPUT, dist])));
   code = codes.some(Boolean) ? 1 : 0;
   console.log(`\n${wanted.map((w, i) => `${w}: ${codes[i] ? "FAILED" : "passed"}`).join("   ")}   (${Math.round((Date.now() - t0) / 1000)} s)`);
   console.log(`Results and screenshots: ${OUTPUT}`);
