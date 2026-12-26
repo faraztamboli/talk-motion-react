@@ -486,6 +486,20 @@ describe.each(Object.entries(FLAGS))("kept by the server, with %s", (_name, flag
     expect(kept()).toBeNull();
   });
 
+  it("said again after it failed, and this time no sound comes: that is not taken for heard", async () => {
+    const { ws } = await open(setup);
+    say();
+    accepted(ws, "here");
+    sound(ws);
+    played(false);
+    fireEvent.click(screen.getByRole("button", { name: "Say it again" }));
+    accepted(ws, "here", { duplicate: true });
+    pong(ws);
+    await pass(SOUND_SLOW_MS);
+    expect(screen.getByText(TITLE.sending)).toBeTruthy();
+    expect(screen.getByText(WORDS)).toBeTruthy();
+  });
+
   it("the voice fails before the server's answer is read: told all the same", async () => {
     const { ws } = await open(setup);
     say();

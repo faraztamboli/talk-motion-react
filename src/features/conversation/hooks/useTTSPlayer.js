@@ -117,7 +117,7 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, onResult,
     const bytes = new Uint8Array(data);
     if (bytes.length <= 16) return;
     const entry = buffers.current.get(speechIdHex(bytes));
-    if (entry) entry.chunks.push(bytes.slice(16));
+    if (entry && !entry.dropped) entry.chunks.push(bytes.slice(16));
   }, []);
 
   const end = useCallback(
@@ -125,6 +125,7 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, onResult,
       const id = speechIdHex(speechId);
       const entry = buffers.current.get(id);
       buffers.current.delete(id);
+      if (entry?.dropped) return; // these words were handed to the device's voice already
       if (entry?.chunks.length) {
         enqueue({ blob: new Blob(entry.chunks, { type: entry.mime }), text, utteranceId });
       } else {
@@ -136,9 +137,10 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, onResult,
 
   const speakText = useCallback(
     ({ text, utterance_id: utteranceId }) => {
-      // Half of these words may be here already, from a server voice that broke off.
-      buffers.current.forEach((entry, id) => {
-        if (entry.utteranceId === utteranceId) buffers.current.delete(id);
+      // Half of these words may be here already, from a server voice that broke off. Whatever
+      // still comes of that sound, its end included, is not played.
+      buffers.current.forEach((entry) => {
+        if (entry.utteranceId === utteranceId) Object.assign(entry, { chunks: [], dropped: true });
       });
       enqueue({ text, utteranceId });
     },

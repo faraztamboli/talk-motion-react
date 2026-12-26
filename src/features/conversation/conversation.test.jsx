@@ -363,15 +363,17 @@ describe("useTTSPlayer", () => {
     expect(spoken.lang).toBe("en-GB");
   });
 
-  it("the server's voice broke off: the whole words once, and never the half that had come", () => {
+  it("the server's voice broke off: the whole words once, and never the half that had come", async () => {
     const { result } = renderHook(() => useTTSPlayer());
     act(() => {
       result.current.begin({ speech_id: speechId, mime_type: "audio/mpeg", utterance_id: 7 });
       result.current.chunk(frame(new Uint8Array([1, 2, 3])));
       result.current.speakText({ text: "I am not allergic to anything.", utterance_id: 7 });
-      // what is left of the broken sound comes to nothing
+      // what is left of the broken sound comes to nothing, also when it is called finished
       result.current.chunk(frame(new Uint8Array([4])));
+      result.current.end({ speech_id: speechId, text: "I am not allergic to anything.", utterance_id: 7 });
     });
+    await act(() => new Promise((done) => setTimeout(done, 30))); // the voice ends, and whatever waits is played
     expect(played).toEqual([]);
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(globalThis.speechSynthesis.speak.mock.calls.map(([u]) => u.text)).toEqual(["I am not allergic to anything."]);
