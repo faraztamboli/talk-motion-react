@@ -36,6 +36,7 @@ import { dispatchEnvelope, newId } from "../protocol";
 import { endConversation, fetchTranscript, listUtterances, removeParticipant, shareConversation, transcriptToText } from "../api";
 import { clearGuestSession } from "../guestSession";
 import GroupBar from "./GroupBar";
+import UndeliveredSpeech from "./UndeliveredSpeech";
 import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from "../group";
 import {
   conversationOpened,
@@ -212,12 +213,16 @@ export default function ConversationView({
     // The reply being written survives a reload (draftStore.js says where it is kept and for how
     // long). Only with the workspace: without it the words live in the typing box itself.
     keepFor: offlineMode && workspace && !over ? conversationId : null,
-    onRestored: () => {
+    onRestored: (kept) => {
+      // Words that were on their way when the page was reloaded: asked about once connected.
+      if (kept.undelivered.length) restoreSpeechRef.current(kept.undelivered);
+      if (!kept.text.trim() && !kept.held) return;
       // The words are in the typing box: it is shown, so a person on a shared device sees them.
       setWorkMode((m) => (m === "captions" ? "type" : m));
       announce(t("offline.draftRestoredSpoken", "What you were writing before the page was reloaded is back in the box. It has not been sent."));
     },
   });
+  const restoreSpeechRef = useRef(() => {});
   const [workMode, setWorkMode] = useState(() => initialWorkMode(startWith, { signAvailable: true }));
   // WP8: the reply shown large over the conversation ("Show" in the mode row). It reads and writes
   // the same draft store, sends nothing and speaks nothing, and closing it changes nothing else.
@@ -294,12 +299,11 @@ export default function ConversationView({
   const autoTimerRef = useRef(null);
   // The last thing sent to be spoken, to ignore an accidental double tap.
   const lastSpokenRef = useRef({ text: null, at: 0 });
-  // Words that waited offline too long and were not spoken: the person decides again.
-  const [unsent, setUnsent] = useState(null);
-  // WP15: words the person chose to say while there is no connection. They wait in the socket's
-  // queue (for at most SPEAK_QUEUE_MAX_MS); meanwhile the person is told so and can have this
-  // device say them, or take them back. `saidHere`: what became of words said by the device.
-  const [waiting, setWaiting] = useState(null);
+  // Words the person chose to say that the server has not answered for, with what is known about
+  // each (hooks/speechOutbox.js). Whatever happens to the connection they are on the screen until
+  // they are said or the person has dealt with them (REVIEW-R68, R68-W1); with no flag.
+  const [undelivered, setUndelivered] = useState([]);
+  // WP15: what became of words said by the device itself.
   const [saidHere, setSaidHere] = useState(null);
   // Read by the socket callback, which is created once.
   const autoRef = useRef({ enabled: false, mode: null, meId: null });
@@ -351,6 +355,9 @@ export default function ConversationView({
           setAudioReady(false);
         }
         dispatchEnvelope(dispatch, msg);
+        if (msg.type === "utterance.final" && msg.payload?.source !== "speech" && msg.payload?.participant_id && msg.payload.participant_id === autoRef.current.meId) {
+          heardNowRef.current(msg.payload.text);
+        }
         // Never for speech marked unclear: suggestions would answer words that may not have been said.
         if (
           msg.type === "utterance.final" &&
@@ -398,11 +405,17 @@ export default function ConversationView({
   const onOpen = useCallback(() => {
     // Catch up on anything said while we were disconnected.
     listUtterances(conversationId, { afterId: lastIdRef.current, token: guest ? getToken() : undefined })
-      .then((res) => dispatch(utterancesLoaded(res.items)))
-      .catch(() => {});
+      .then((res) => {
+        dispatch(utterancesLoaded(res.items));
+        const mine = autoRef.current.meId;
+        heardSinceRef.current(res.items.filter((u) => mine && u.participant_id === mine && u.source !== "speech").map((u) => u.text));
+      })
+      .catch(() => heardSinceRef.current([]));
   }, [conversationId, dispatch, getToken, guest]);
+  const heardSinceRef = useRef(() => {});
+  const heardNowRef = useRef(() => {});
 
-  const { status, send, sendBinary, cancelQueued } = useConversationSocket({
+  const { status, send, sendBinary, settleSpeech, restoreSpeech, heardSince, heardNow } = useConversationSocket({
     conversationId,
     getToken,
     canRefresh: !guest,
@@ -413,17 +426,16 @@ export default function ConversationView({
     onStatus: (next) => dispatch(socketChanged(next)),
     onOpen,
     getHello,
-    onExpired: (_type, payload) => {
-      setWaiting(null);
-      setUnsent(payload);
+    onSpeech: (entries) => {
+      setUndelivered(entries);
+      draftStore.setUndelivered(entries.map(({ id, payload }) => ({ id, text: payload.text })));
     },
   });
   sendRef.current = send;
   statusRef.current = status;
-  // Connected again: what waited has been sent (or was too old, and `unsent` asks again).
-  useEffect(() => {
-    if (status === "open") setWaiting(null);
-  }, [status]);
+  restoreSpeechRef.current = restoreSpeech;
+  heardSinceRef.current = heardSince;
+  heardNowRef.current = heardNow;
 
   // Server-side recognition (e.g. self-hosted Kyutai): stream the microphone as PCM16 frames.
   // If the server can't recognise speech, fall back to the browser's own recognition.
@@ -562,20 +574,15 @@ export default function ConversationView({
     const last = lastSpokenRef.current;
     if (last.text === payload.text && at - last.at < DOUBLE_TAP_MS) return false;
     lastSpokenRef.current = { text: payload.text, at };
-    setUnsent(null);
     if (speakHere) {
       // Nothing is put in the queue for the connection: what the device says is never sent.
       sayOnThisDevice({ text: payload.text });
       return true;
     }
-    const message = { ...payload, client_msg_id: newId() };
-    const sent = send("speak.confirm", message);
-    // WP15: not sent, it waits for the connection. The person is told at once, not ten seconds
-    // later, and can choose what happens to the words.
-    if (offlineMode) {
-      setSaidHere(null);
-      setWaiting(sent ? null : message);
-    }
+    // What becomes of the words is followed from here (`undelivered`). Not sent, they wait for the
+    // connection: the person is told at once, not ten seconds later, and can choose.
+    setSaidHere(null);
+    send("speak.confirm", { ...payload, client_msg_id: payload.client_msg_id || newId() });
     return true;
   };
 
@@ -613,12 +620,15 @@ export default function ConversationView({
     dispatch(suggestionsCleared());
   };
 
-  /** "Say it now" on words that were not spoken while offline: a new, separate decision. */
-  const onSayUnsent = () => {
-    if (!unsent) return;
+  /**
+   * "Say it now" / "Say it again" on words that were not said, or may not have been: a new
+   * decision by the person. It keeps the id of the first one, so a server that did get the first
+   * does not say the words a second time.
+   */
+  const sayUndelivered = (entry) => {
     player.unlock();
     // eslint-disable-next-line no-unused-vars
-    const { age_ms: _age, client_msg_id: _old, auto_spoken: _auto, ...rest } = unsent;
+    const { age_ms: _age, auto_spoken: _auto, ...rest } = entry.payload;
     lastSpokenRef.current = { text: null, at: 0 };
     confirmSpeech(rest);
   };
@@ -631,9 +641,7 @@ export default function ConversationView({
    */
   const sayOnThisDevice = (payload) => {
     if (!payload?.text) return;
-    if (payload.client_msg_id) cancelQueued((type, queued) => type === "speak.confirm" && queued.client_msg_id === payload.client_msg_id);
-    setWaiting(null);
-    setUnsent(null);
+    if (payload.client_msg_id) settleSpeech(payload.client_msg_id);
     player.unlock();
     setSaidHere({ text: payload.text, state: "saying" });
     player.sayOnDevice(payload.text, (said) => {
@@ -645,12 +653,11 @@ export default function ConversationView({
   };
 
   /** "Do not say it": taken back from what waits, and put in the typing box, not thrown away. */
-  const takeBackWaiting = () => {
-    if (!waiting) return;
-    cancelQueued((type, queued) => type === "speak.confirm" && queued.client_msg_id === waiting.client_msg_id);
+  const takeBackWaiting = (entry) => {
+    settleSpeech(entry.id);
     lastSpokenRef.current = { text: null, at: 0 };
-    if (workspace) draftStore.replace(waiting.text, null);
-    setWaiting(null);
+    if (workspace) draftStore.replace(entry.payload.text, null);
+    else setPrefill({ text: entry.payload.text, nonce: Date.now() });
   };
 
   const onReject = (draft) => {
@@ -914,6 +921,7 @@ export default function ConversationView({
     player.unlock();
     clearTimeout(autoTimerRef.current);
     send("speak.confirm", {
+      client_msg_id: newId(),
       text: t("audio.repeatPhrase", "Sorry, could you say that again?"),
       modality: "quick_phrase",
       ...voiceField,
@@ -1375,57 +1383,17 @@ export default function ConversationView({
           message={conv.error.message || conv.error.code}
         />
       )}
-      {unsent && (
-        <Alert
-          type="warning"
-          showIcon
-          role="alert"
-          className="conv-unsent"
-          message={t("conversation.unsentTitle", "Not spoken: the connection dropped before it was sent.")}
-          description={<q>{unsent.text}</q>}
-          action={
-            <Space direction="vertical">
-              <Button type="primary" onClick={onSayUnsent} disabled={status !== "open"}>
-                {t("conversation.sayItNow", "Say it now")}
-              </Button>
-              {offlineMode && status !== "open" && deviceVoice() && (
-                <Button onClick={() => sayOnThisDevice(unsent)}>{t("offline.sayOnDevice", "Say it on this device")}</Button>
-              )}
-              <Button onClick={() => setUnsent(null)}>{t("common.dismiss", "Dismiss")}</Button>
-            </Space>
-          }
-        />
-      )}
-      {waiting && !unsent && (
-        // WP15: said while there is no connection. Told at once, in words, with what can be done.
-        <Alert
-          type="warning"
-          showIcon
-          role="alert"
-          className="conv-unsent conv-waiting"
-          message={t("offline.waitingTitle", "Not said yet: there is no connection.")}
-          description={
-            <>
-              <q>{waiting.text}</q>
-              <span className="conv-waiting__more">
-                {deviceVoice()
-                  ? t("offline.waitingText", "It is said if the connection is back within 10 seconds. Or this device can say it now, with its own voice.")
-                  : t("offline.waitingTextNoVoice", "It is said if the connection is back within 10 seconds. This device has no voice of its own to say it.")}
-              </span>
-            </>
-          }
-          action={
-            <Space direction="vertical">
-              {deviceVoice() && (
-                <Button type="primary" onClick={() => sayOnThisDevice(waiting)}>
-                  {t("offline.sayOnDevice", "Say it on this device")}
-                </Button>
-              )}
-              <Button onClick={takeBackWaiting}>{t("offline.takeBack", "Do not say it")}</Button>
-            </Space>
-          }
-        />
-      )}
+      <UndeliveredSpeech
+        entries={undelivered}
+        connected={status === "open"}
+        over={over}
+        deviceVoice={offlineMode && deviceVoice()}
+        offlineMode={offlineMode}
+        onSay={sayUndelivered}
+        onSayOnDevice={(entry) => sayOnThisDevice(entry.payload)}
+        onTakeBack={takeBackWaiting}
+        onDismiss={(entry) => settleSpeech(entry.id)}
+      />
       {saidHere && (
         <Alert
           type={saidHere.state === "failed" ? "warning" : "info"}

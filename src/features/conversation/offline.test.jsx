@@ -158,9 +158,11 @@ describe("the reply being written survives a reload", () => {
     expect(spoken(ws)).toHaveLength(1);
     expect(spoken(ws)[0].payload).toMatchObject({ text: "Could you write the dose down, please?", modality: "typed" });
     expect(spoken(ws)[0].payload).not.toHaveProperty("auto_spoken");
-    // said: nothing of it stays on the device, and the mark goes
-    expect(kept()).toBeNull();
     expect(screen.queryByText(RESTORED)).toBeNull();
+    // on their way the words stay on the device; once the server has them nothing of them does
+    expect(kept()).toMatchObject({ text: "", undelivered: [{ text: "Could you write the dose down, please?" }] });
+    act(() => ws.serverSend({ type: "pong", payload: { ref_id: ws.sentJson().filter((m) => m.type === "ping").at(-1).id } }));
+    expect(kept()).toBeNull();
   });
 
   it("brings the typing box back when the person was reading captions, and OK takes the mark away", () => {
@@ -230,7 +232,7 @@ describe("the reply being written survives a reload", () => {
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
     // one inside the limit is
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", at: Date.now() - DRAFT_MAX_AGE_MS + 60000, text: "a while ago", held: "" }));
-    expect(readKeptDraft("c1")).toEqual({ text: "a while ago", held: "" });
+    expect(readKeptDraft("c1")).toEqual({ text: "a while ago", held: "", undelivered: [] });
     expect(DRAFT_MAX_AGE_MS).toBe(60 * 60 * 1000);
   });
 
@@ -578,7 +580,7 @@ describe("words sent in the moment the connection drops", () => {
     const next = reconnect();
     expect(everySpoken()).toEqual([]);
     expect(screen.queryByText(WAITING)).toBeNull();
-    expect(screen.getByText("Not spoken: the connection dropped before it was sent.")).toBeTruthy();
+    expect(screen.getByText("Not said: the connection dropped.")).toBeTruthy();
     // connected again: the ordinary way is offered, not the device's voice
     expect(screen.getByRole("button", { name: "Say it now" }).disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Say it on this device" })).toBeNull();
@@ -589,10 +591,13 @@ describe("words sent in the moment the connection drops", () => {
     expect(everySpoken()).toEqual([]);
   });
 
-  it("without the flag it is as before: no panel, the words wait and are sent on reconnect", () => {
+  it("without the flag the person is told as well (REVIEW-R68), with no offer of the device's voice; the words are sent on reconnect", () => {
     const { ws } = open({ flags: { workspace: true } });
     sayIt(ws);
-    expect(screen.queryByText(WAITING)).toBeNull();
+    const alert = screen.getByText(WAITING).closest(".ant-alert");
+    expect(alert.textContent).toContain("Where is platform four?");
+    expect(alert.textContent).toContain("It is said if the connection is back within 10 seconds.");
+    expect(alert.textContent).not.toMatch(/this device/i);
     expect(screen.queryByRole("button", { name: "Say it on this device" })).toBeNull();
     notice(ws);
     const next = reconnect();

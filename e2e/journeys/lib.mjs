@@ -34,7 +34,8 @@ export const launch = (args = []) => chromium.launch({ executablePath: findChrom
 export const FLAGS = { conversation_v2: true, theme_choice: true, launcher: true, destinations: true, preferences: true, legacy_models_visible: false };
 
 const envelope = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
-const hello = (conversation = {}) => envelope("hello.ack", {
+const hello = (conversation = {}, server = {}) => envelope("hello.ack", {
+  ...server,
   participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
   conversation: { mode: "same_device", settings: {}, spoken_language: "en", ...conversation },
   asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true, audio_intent: false,
@@ -43,7 +44,8 @@ const hello = (conversation = {}) => envelope("hello.ack", {
     { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
   ],
 });
-const HELLO = hello();
+
+const mine = (id, text) => ({ id, participant_id: "me", source: "typed", modality: "text", text, spoken_ts: "2026-12-24T10:01:00Z" });
 
 const setPath = (obj, dotted, value) => {
   const keys = dotted.split(".");
@@ -98,6 +100,19 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     drop(code = 1012) {
       server.socket?.close({ code, reason: "gone" });
     },
+    // Words and a connection that is gone while the browser calls it open (REVIEW-R68, R68-W1).
+    // `answers`: the server says speak_ack, answers for each message and never says one twice;
+    // without it the server is the one from before, which answers pings in order. Either way
+    // `spoken` is what was really said in the conversation. `remembers`: the list of what was
+    // said is given to a page that asks for it.
+    answers: false,
+    remembers: false,
+    spoken: [], // { id, text, client }
+    /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either. */
+    deafen(how) {
+      server.dead = { ws: server.socket, how };
+    },
+    dead: null,
     /** The server changes this person's flags (what /me answers from now on). */
     setFlags(next) {
       me.flags = next;
@@ -275,7 +290,10 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({ id: "c1", mode: "same_device" }, 201);
       }
       if (p === "/conversations") return json([]); // no past conversations
-      if (/^\/conversations\/[^/]+\/utterances/.test(p)) return json({ items: [] });
+      if (/^\/conversations\/[^/]+\/utterances/.test(p)) {
+        const after = Number(new URL(req.url()).searchParams.get("after_id") || 0);
+        return json({ items: server.remembers ? server.spoken.filter((u) => u.id > after).map((u) => mine(u.id, u.text)) : [] });
+      }
       if (p.startsWith("/learn/sets")) return json({ sets: [] });
       if (p.startsWith("/learn/progress")) return json({ words: [] });
       if (p === "/phrases" || p.startsWith("/phrases/")) {
@@ -324,13 +342,25 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       server.socket = ws;
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
+        const dead = server.dead?.ws === ws ? server.dead.how : null;
+        if (dead === "lost") return;
+        const back = (text) => dead || ws.send(text);
         server.sent.push(m);
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
-          ws.send(server.created.at(-1)?.temporary ? hello({ temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 }) : HELLO);
+          back(hello(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}, server.answers ? { speak_ack: 1 } : {}));
         }
+        if (m.type === "ping") back(envelope("pong", { ref_id: m.id }));
+        const client = m.payload?.client_msg_id || null;
+        const known = server.answers && client && server.spoken.some((u) => u.client === client);
+        if (m.type === "speak.check") back(envelope(known ? "speak.accepted" : "speak.unknown", { client_msg_id: client, ref_id: m.id, ...(known ? { duplicate: true } : { pending: false }) }));
         if (m.type === "speak.confirm") {
-          ws.send(envelope("utterance.final", { id: 900 + server.sent.length, participant_id: "me", source: "typed", modality: "text", text: m.payload.text, spoken_ts: "2026-12-24T10:01:00Z" }));
+          if (!known) {
+            const id = 900 + server.sent.length;
+            server.spoken.push({ id, text: m.payload.text, client });
+            back(envelope("utterance.final", mine(id, m.payload.text)));
+          }
+          if (server.answers) back(envelope("speak.accepted", { client_msg_id: client, duplicate: Boolean(known), ref_id: m.id }));
         }
       });
     },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshTokens, wsUrl } from "../../../api/http";
 import { envelope } from "../protocol";
+import { STATES, createSpeechOutbox, spokenId } from "./speechOutbox";
 
 // Close codes from the server (see conversations_ws.py). These mean "don't retry".
 // 4426: this page is older than the server's listening rules (audio_intent); reload, don't retry.
@@ -12,6 +13,15 @@ const MAX_QUEUE = 50;
 // sent when the connection comes back: the person is asked again (the server refuses after 15 s).
 export const SPEAK_QUEUE_MAX_MS = 10000;
 const SPEAK_TYPES = new Set(["speak.confirm"]);
+// Words the server has not answered for after this long: the connection is taken to be gone,
+// whatever the browser says about it, and a new one is made (REVIEW-R68, R68-W1). Every server
+// answers in order, so a slow answer costs a reconnect and never the words.
+export const ANSWER_WAIT_MS = 5000;
+// From here on the page says that the words are still on their way.
+export const SLOW_ANSWER_MS = 1500;
+// A server that keeps not answering about the same words: the person is asked instead.
+const MAX_ASKS = 2;
+const ASK_AGAIN_MS = 1000;
 
 export function backoffDelay(attempt, random = Math.random) {
   const base = Math.min(30000, 1000 * 2 ** attempt);
@@ -34,6 +44,10 @@ export function backoffDelay(attempt, random = Math.random) {
  *   server knows this page and whether its microphone is listening before any queued message
  * @param {(type: string, payload: object) => void} opts.onExpired  a queued speak.confirm that
  *   waited too long and was not sent
+ * @param {(entries: {id: string, payload: object, state: string, slow: boolean}[]) => void} opts.onSpeech
+ *   the words a person chose to say that the server has not answered for (speechOutbox.js says
+ *   what the states mean); called on every change. Only a speak.confirm with a client_msg_id is
+ *   followed.
  */
 export default function useConversationSocket({
   conversationId,
@@ -46,6 +60,7 @@ export default function useConversationSocket({
   onOpen,
   getHello,
   onExpired,
+  onSpeech,
   now = Date.now,
 }) {
   const [status, setStatus] = useState("idle");
@@ -55,22 +70,186 @@ export default function useConversationSocket({
   const timerRef = useRef(null);
   const stoppedRef = useRef(false);
   const handlers = useRef({});
-  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello, onExpired, now };
+  handlers.current = { getToken, onMessage, onBinary, onStatus, onOpen, getHello, onExpired, onSpeech, now };
+
+  const outboxRef = useRef(null);
+  if (!outboxRef.current) outboxRef.current = createSpeechOutbox((entries) => handlers.current.onSpeech?.(entries));
+  // About this connection: has the server said hello, does it answer for each message
+  // (speak_ack), and what this person is known to have said while we were away.
+  // `asked`: the words this connection has already been asked about.
+  const serverRef = useRef({ known: false, answers: false, said: null, asked: new Set() });
+  const waitsRef = useRef(new Set()); // timers that belong to this connection
+  const asksRef = useRef(new Map()); // how often the server was asked about the same words
+  const probeRef = useRef(null);
+  const dropRef = useRef(() => {});
+  const forRef = useRef(conversationId);
 
   const report = useCallback((next) => {
     setStatus(next);
     handlers.current.onStatus?.(next);
   }, []);
 
+  const wait = useCallback((ms, then) => {
+    const timer = setTimeout(() => {
+      waitsRef.current.delete(timer);
+      then();
+    }, ms);
+    waitsRef.current.add(timer);
+  }, []);
+  const stopWaiting = useCallback(() => {
+    waitsRef.current.forEach((timer) => clearTimeout(timer));
+    waitsRef.current.clear();
+    probeRef.current = null;
+  }, []);
+
+  /** Send words, with a ping straight after them, and expect an answer (speechOutbox.js). */
+  const sendSpeech = useCallback(
+    (ws, message) => {
+      const id = spokenId(message.payload);
+      ws.send(JSON.stringify(message));
+      if (!id) return;
+      const ping = envelope("ping", {});
+      ws.send(JSON.stringify(ping));
+      outboxRef.current.sent(id, { messageId: message.id, pingId: ping.id });
+      const waitingFor = () => {
+        const entry = outboxRef.current.find(id);
+        return Boolean(entry && entry.state === STATES.SENDING && entry.messageId === message.id);
+      };
+      wait(SLOW_ANSWER_MS, () => waitingFor() && outboxRef.current.slow(id));
+      wait(ANSWER_WAIT_MS, () => waitingFor() && dropRef.current(ws));
+    },
+    [wait]
+  );
+
+  /** Ask a server that answers for each message whether it had this one. Speaks nothing. */
+  const askAbout = useCallback(
+    (ws, id) => {
+      const asked = (asksRef.current.get(id) || 0) + 1;
+      asksRef.current.set(id, asked);
+      if (asked > MAX_ASKS) {
+        outboxRef.current.toUnknown(id);
+        return;
+      }
+      ws.send(JSON.stringify(envelope("speak.check", { client_msg_id: id })));
+      wait(ANSWER_WAIT_MS, () => outboxRef.current.find(id)?.state === STATES.CHECKING && dropRef.current(ws));
+    },
+    [wait]
+  );
+
+  /** What was in doubt when the last connection was lost, once this one can tell. */
+  const settleDoubts = useCallback(() => {
+    const ws = wsRef.current;
+    const server = serverRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !server.known) return;
+    const box = outboxRef.current;
+    if (!server.answers) {
+      if (server.said === null) return; // the conversation is still being read
+      box.lookFor(server.said);
+      box.giveUpChecking();
+      return;
+    }
+    box
+      .list()
+      .filter((e) => e.state === STATES.CHECKING && !server.asked.has(e.id))
+      .forEach((e) => {
+        server.asked.add(e.id);
+        const age = e.at === null ? null : handlers.current.now() - e.at;
+        if (age !== null && age <= SPEAK_QUEUE_MAX_MS) {
+          sendSpeech(ws, envelope("speak.confirm", { ...e.payload, age_ms: Math.round(age) }));
+        } else askAbout(ws, e.id);
+      });
+  }, [askAbout, sendSpeech]);
+
+  /** What a server message says about the words on their way. True: it was only about them. */
+  const hearAnswer = useCallback(
+    (message) => {
+      const box = outboxRef.current;
+      const payload = message?.payload || {};
+      if (message?.type === "hello.ack") {
+        serverRef.current.known = true;
+        serverRef.current.answers = Number(payload.speak_ack) >= 1;
+        settleDoubts();
+        return false;
+      }
+      if (message?.type === "pong") {
+        if (payload.ref_id && payload.ref_id === probeRef.current) probeRef.current = null;
+        if (!serverRef.current.answers) {
+          const handled = box.list().find((e) => e.state === STATES.SENDING && e.pingId === payload.ref_id);
+          if (handled) box.remove(handled.id);
+        }
+        return true;
+      }
+      if (message?.type === "speak.accepted") {
+        asksRef.current.delete(payload.client_msg_id);
+        box.remove(payload.client_msg_id);
+        return true;
+      }
+      if (message?.type === "speak.unknown") {
+        const id = payload.client_msg_id;
+        if (box.find(id)?.state !== STATES.CHECKING) return true;
+        if (payload.pending) {
+          const ws = wsRef.current;
+          wait(ASK_AGAIN_MS, () => {
+            if (ws === wsRef.current && box.find(id)?.state === STATES.CHECKING) askAbout(ws, id);
+          });
+        } else {
+          asksRef.current.delete(id);
+          box.toUnsent(id);
+        }
+        return true;
+      }
+      if (message?.type === "error" && payload.ref_id) {
+        const refused = box.list().find((e) => e.state === STATES.SENDING && e.messageId === payload.ref_id);
+        if (!refused) return false;
+        const late = payload.code === "speak_stale";
+        box.toUnsent(refused.id, { refused: !late });
+        return late; // the notice about the words says it already; any other error is shown too
+      }
+      return false;
+    },
+    [askAbout, settleDoubts, wait]
+  );
+
+  useEffect(() => {
+    if (forRef.current === conversationId) return;
+    // Another conversation: the words of the one before are not shown or sent in it.
+    forRef.current = conversationId;
+    queueRef.current = [];
+    outboxRef.current.clear();
+  }, [conversationId]);
+
   useEffect(() => {
     if (!enabled || !conversationId) return undefined;
     stoppedRef.current = false;
 
+    /** Nothing will be sent any more: words that waited are not said, and the person is told. */
+    const closedForGood = () => {
+      queueRef.current = queueRef.current.filter(({ message }) => !SPEAK_TYPES.has(message.type));
+      outboxRef.current.closed();
+    };
+
     const scheduleReconnect = () => {
       report("reconnecting");
-      const wait = backoffDelay(attemptRef.current);
+      const delay = backoffDelay(attemptRef.current);
       attemptRef.current += 1;
-      timerRef.current = setTimeout(connect, wait);
+      timerRef.current = setTimeout(connect, delay);
+    };
+
+    /** The browser calls this connection open, but what is sent into it is not answered. */
+    dropRef.current = (ws) => {
+      if (stoppedRef.current || wsRef.current !== ws) return;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      wsRef.current = null;
+      try {
+        ws.close();
+      } catch {
+        // already gone
+      }
+      stopWaiting();
+      outboxRef.current.connectionLost();
+      scheduleReconnect();
     };
 
     function connect() {
@@ -82,6 +261,7 @@ export default function useConversationSocket({
 
       ws.onopen = () => {
         attemptRef.current = 0;
+        serverRef.current = { known: false, answers: false, said: null, asked: new Set() };
         report("open");
         const hello = handlers.current.getHello?.();
         if (hello) ws.send(JSON.stringify(envelope(hello.type, hello.payload)));
@@ -92,10 +272,13 @@ export default function useConversationSocket({
             const age = at - queuedAt;
             if (age > SPEAK_QUEUE_MAX_MS) {
               handlers.current.onExpired?.(message.type, message.payload);
+              outboxRef.current.toUnsent(spokenId(message.payload));
               return;
             }
             // The server refuses one that is too old, and ignores a repeat of its client_msg_id.
             message.payload = { ...message.payload, age_ms: Math.round(age) };
+            sendSpeech(ws, message);
+            return;
           }
           ws.send(JSON.stringify(message));
         });
@@ -104,7 +287,8 @@ export default function useConversationSocket({
       ws.onmessage = (event) => {
         if (typeof event.data === "string") {
           try {
-            handlers.current.onMessage?.(JSON.parse(event.data));
+            const message = JSON.parse(event.data);
+            if (!hearAnswer(message)) handlers.current.onMessage?.(message);
           } catch {
             // ignore malformed frames
           }
@@ -115,16 +299,23 @@ export default function useConversationSocket({
       ws.onclose = (event) => {
         wsRef.current = null;
         if (stoppedRef.current) return;
+        stopWaiting();
         if (FINAL_CLOSE_CODES.has(event.code)) {
+          closedForGood();
           report("closed");
           return;
         }
+        outboxRef.current.connectionLost();
         if (event.code === UNAUTHORIZED) {
-          if (!canRefresh) {
+          const refused = () => {
+            closedForGood();
             report("closed");
+          };
+          if (!canRefresh) {
+            refused();
             return;
           }
-          refreshTokens().then(connect, () => report("closed"));
+          refreshTokens().then(connect, refused);
           return;
         }
         scheduleReconnect();
@@ -132,8 +323,22 @@ export default function useConversationSocket({
     }
 
     connect();
+
+    // The browser says the network is gone: find out now, not when the person next speaks.
+    const probe = () => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const ping = envelope("ping", {});
+      probeRef.current = ping.id;
+      ws.send(JSON.stringify(ping));
+      wait(ANSWER_WAIT_MS, () => probeRef.current === ping.id && dropRef.current(ws));
+    };
+    window.addEventListener("offline", probe);
+
     return () => {
       stoppedRef.current = true;
+      window.removeEventListener("offline", probe);
+      stopWaiting();
       clearTimeout(timerRef.current);
       const ws = wsRef.current;
       wsRef.current = null;
@@ -141,27 +346,38 @@ export default function useConversationSocket({
         ws.onclose = null;
         ws.close(1000);
       }
+      closedForGood();
       report("idle");
     };
-  }, [conversationId, enabled, canRefresh, report]);
+  }, [conversationId, enabled, canRefresh, report, hearAnswer, sendSpeech, stopWaiting, wait]);
 
   /**
    * Send a JSON message; queued while reconnecting (audio is never queued). With queue: false
    * a message that cannot go now is dropped: speech heard while the connection was down is not
    * sent later as if it had just been said.
    */
-  const send = useCallback((type, payload = {}, { queue = true } = {}) => {
-    const message = envelope(type, payload);
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(message));
-      return true;
-    }
-    if (queue && queueRef.current.length < MAX_QUEUE) {
-      queueRef.current.push({ message, queuedAt: handlers.current.now() });
-    }
-    return false;
-  }, []);
+  const send = useCallback(
+    (type, payload = {}, { queue = true } = {}) => {
+      const message = envelope(type, payload);
+      const ws = wsRef.current;
+      const speech = SPEAK_TYPES.has(type);
+      const followed = speech && Boolean(spokenId(payload));
+      const at = handlers.current.now();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        if (followed) outboxRef.current.add(payload, { state: STATES.SENDING, at });
+        if (speech) sendSpeech(ws, message);
+        else ws.send(JSON.stringify(message));
+        return true;
+      }
+      // Words are never dropped because other messages filled the queue.
+      if (queue && (speech || queueRef.current.length < MAX_QUEUE)) {
+        queueRef.current.push({ message, queuedAt: at });
+        if (followed) outboxRef.current.add(payload, { state: STATES.QUEUED, at });
+      }
+      return false;
+    },
+    [sendSpeech]
+  );
 
   /**
    * Take back messages that are still waiting for the connection (Deaf-first WP15): the ones
@@ -171,9 +387,47 @@ export default function useConversationSocket({
    * @returns {number} how many were taken back
    */
   const cancelQueued = useCallback((match) => {
-    const before = queueRef.current.length;
-    queueRef.current = queueRef.current.filter(({ message }) => !match(message.type, message.payload));
-    return before - queueRef.current.length;
+    const taken = queueRef.current.filter(({ message }) => match(message.type, message.payload));
+    queueRef.current = queueRef.current.filter((item) => !taken.includes(item));
+    taken.forEach(({ message }) => outboxRef.current.remove(spokenId(message.payload)));
+    return taken.length;
+  }, []);
+
+  /** The person has dealt with these words (dismissed, took back, had the device say them). */
+  const settleSpeech = useCallback(
+    (id) => {
+      cancelQueued((type, payload) => SPEAK_TYPES.has(type) && spokenId(payload) === id);
+      asksRef.current.delete(id);
+      outboxRef.current.remove(id);
+    },
+    [cancelQueued]
+  );
+
+  /** Words that were on their way when the page was reloaded (kept by draftStore.js). */
+  const restoreSpeech = useCallback(
+    (list) => {
+      outboxRef.current.restore(list);
+      settleDoubts();
+    },
+    [settleDoubts]
+  );
+
+  /**
+   * What this person is known to have said since we were last connected, read from the
+   * conversation ([] when it could not be read). Used only with a server that does not answer
+   * for each message.
+   */
+  const heardSince = useCallback(
+    (texts) => {
+      serverRef.current.said = texts;
+      settleDoubts();
+    },
+    [settleDoubts]
+  );
+
+  /** The same, for one utterance of this person that has just arrived. */
+  const heardNow = useCallback((text) => {
+    if (serverRef.current.known && !serverRef.current.answers) outboxRef.current.lookFor([text]);
   }, []);
 
   const sendBinary = useCallback((data) => {
@@ -185,5 +439,5 @@ export default function useConversationSocket({
     return false;
   }, []);
 
-  return { status, send, sendBinary, cancelQueued };
+  return { status, send, sendBinary, cancelQueued, settleSpeech, restoreSpeech, heardSince, heardNow };
 }

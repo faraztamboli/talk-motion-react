@@ -1592,6 +1592,32 @@
   margin-top: 4px;
 }
 
+/* Words that were not said, or may not have been (REVIEW-R68, R68-W1). On a phone the notice is
+   small, with its buttons side by side: the captions and the typing box keep their room. */
+@media (max-width: 767px), (max-height: 500px) {
+  .conv-root .conv-unsent.ant-alert {
+    padding: 8px 12px;
+  }
+  .conv-root .conv-unsent .ant-alert-icon {
+    font-size: 16px;
+    margin-top: 4px;
+    margin-inline-end: 8px;
+  }
+  .conv-root .conv-unsent .ant-alert-message {
+    font-size: 1rem;
+    margin-bottom: 0;
+  }
+  .conv-root .conv-unsent .ant-alert-action {
+    margin-top: 6px;
+  }
+  .conv-root .conv-unsent .ant-alert-action .ant-space {
+    flex-flow: row wrap;
+  }
+  .conv-root .conv-waiting__more {
+    margin-top: 0;
+  }
+}
+
 /* Said by the device itself (WP15): what happened, the words, and one button beside them. */
 .conv-said-here.ant-alert {
   align-items: center;
