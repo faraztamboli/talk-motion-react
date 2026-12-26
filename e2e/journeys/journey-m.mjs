@@ -125,8 +125,8 @@ async function talk(browser, [width, height]) {
     await typingBox(page).fill(DRAFT);
     await page.waitForFunction((d) => JSON.parse(sessionStorage.getItem("tm_conv_draft") || "{}").text === d, DRAFT, { timeout: 5000 }).catch(() => {});
     const kept = await keptDraft(page);
-    record(where, "what is being written is kept in this tab: the conversation, the time and the words, nothing else",
-      kept?.c === "c1" && kept.text === DRAFT && kept.held === "" && Object.keys(kept).sort().join(",") === "at,c,held,text", JSON.stringify(kept));
+    record(where, "what is being written is kept in this tab: whose it is, the conversation, the time and the words, nothing else",
+      kept?.c === "c1" && kept.o === "account:1" && kept.text === DRAFT && kept.held === "" && Object.keys(kept).sort().join(",") === "at,c,held,o,text", JSON.stringify(kept));
     const elsewhere = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     record(where, "and nowhere else: not in the device's lasting storage, in no request, in nothing sent to the conversation",
       !elsewhere.includes("medicine") && carried.length === 0 && !JSON.stringify(server.sent).includes("medicine"), carried.join(" | "));
@@ -613,6 +613,203 @@ async function deadConnection(browser, { flag, answers, how }) {
   }
 }
 
+/**
+ * Kept is not heard (REVIEW-R70, A1). One shared device: the words reach the server and are in
+ * the conversation, and the connection goes before their sound. `how`: "heard" = no answer comes
+ * back either; "before-sound" = the answer does, and then nothing. `late`: the connection is
+ * back only after words may still be said by themselves.
+ */
+async function keptNotHeard(browser, { flag, how, late }) {
+  const where = `kept, not heard, flag ${flag ? "on" : "off"}, ${how === "heard" ? "no answer" : "answered, no sound"}, back ${late ? "late" : "in time"}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson() });
+  Object.assign(server, { answers: true, remembers: true, sounds: true });
+  const { context, page } = await openPerson(browser, { width: late ? 320 : 390, height: late ? 568 : 844, server, voice: "local" });
+  const played = () => server.played.filter((x) => x === DRAFT).length;
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+    await typingBox(page).fill("Hello.");
+    await speakButton(page).click();
+    await page.waitForFunction(() => window.__tmVoice.said.some((x) => x.text === "Hello."), null, { timeout: 5000 });
+    await page.waitForTimeout(3500); // longer than the page waits before it mentions a missing sound
+    record(where, "words that are heard at once: no notice, said once", (await undelivered(page).count()) === 0 && server.played.length === 1, await oneLine(undelivered(page)));
+    await typingBox(page).fill(DRAFT);
+    server.deafen(how);
+    if (late) server.socketDown = true;
+    await speakButton(page).click();
+    await undelivered(page).waitFor({ timeout: 6000 });
+    const early = await oneLine(undelivered(page));
+    record(where, "the words are kept by the server and heard by nobody: the screen says they are not said yet", saidInConversation(server) === 1 && played() === 0 && early.startsWith("Still sending. Not said yet.") && early.includes(DRAFT), early);
+    if (late) {
+      await page.locator(".conv-unsent--checking").waitFor({ timeout: 20000 });
+      await page.waitForTimeout(8000);
+      server.socketDown = false;
+      await online(page, 60000);
+      await page.locator(".conv-unsent--unheard").waitFor({ timeout: 10000 });
+      const text = await oneLine(undelivered(page));
+      record(where, "too late to be said by itself: the screen says it may not have been heard, with the words", text.startsWith("This may not have been heard.") && text.includes(DRAFT) && played() === 0, text);
+      record(where, "the words of the notice are whole on the screen", await onScreen(undelivered(page).locator("q").first()));
+      await recordText(recorder, where, "no text is cut off", page);
+      await page.screenshot({ path: path.join(OUT, `M-unheard-${flag ? "on" : "off"}-${how}.png`) });
+      await page.getByRole("button", { name: "Say it again", exact: true }).click();
+    }
+    await undelivered(page).waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    record(where, "in the end they were heard once, and the notice is gone", played() === 1 && (await undelivered(page).count()) === 0, `played ${played()} times; ${await oneLine(undelivered(page))}`);
+    record(where, "the device said them once", (await said(page)).filter((x) => x.text === DRAFT).length === 1, JSON.stringify(await said(page)));
+    record(where, "they are in the conversation once", saidInConversation(server) === 1 && (await page.locator('.conv-captions [role="log"]').getByText(DRAFT).count()) === 1);
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await page.screenshot({ path: path.join(OUT, `M-unheard-stopped-${flag}-${how}-${late}.png`) }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The connection is good and the voice is not (REVIEW-R71, A1 and A2). A Deaf person cannot hear
+ * that their words were not said, so the screen has to say it, and never say them twice by itself.
+ */
+async function voiceFails(browser, [width, height], flag) {
+  const where = `voice fails ${width}, flag ${flag ? "on" : "off"}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: flag }, preferences: returningPerson() });
+  Object.assign(server, { answers: true, remembers: true, sounds: true });
+  const { context, page } = await openPerson(browser, { width, height, server, voice: "local", theme: flag ? "dark" : "light" });
+  const voice = () => page.evaluate(() => window.__tmVoice);
+  const times = (list, text) => list.filter((x) => (x.text ?? x) === text).length;
+  const speak = async (text) => {
+    await typingBox(page).fill(text);
+    await speakButton(page).click();
+  };
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+
+    server.serverVoice = "whole";
+    await speak("Good morning.");
+    await page.waitForTimeout(4500); // longer than the page waits before it mentions a missing sound
+    record(where, "the server's voice, whole: no notice, and the device's voice says nothing", (await undelivered(page).count()) === 0 && (await voice()).said.length === 0, await oneLine(undelivered(page)));
+
+    server.serverVoice = "breaks";
+    await speak(WORDS);
+    await page.waitForFunction((w) => window.__tmVoice.said.some((x) => x.text === w), WORDS, { timeout: 8000 });
+    await page.waitForTimeout(3500);
+    record(where, "the server's voice breaks off: the device's voice says the whole words once, and there is no notice", times((await voice()).said, WORDS) === 1 && (await undelivered(page).count()) === 0, JSON.stringify((await voice()).said));
+
+    await page.evaluate(() => { window.__tmVoice.fail = 2; });
+    await speak(DRAFT);
+    await page.locator(".conv-unsent--unheard").waitFor({ timeout: 6000 });
+    const text = await oneLine(undelivered(page));
+    record(where, "the device's voice fails: the screen says the words may not have been heard, with the words", text.startsWith("This may not have been heard.") && text.includes(DRAFT), text);
+    await undelivered(page).first().scrollIntoViewIfNeeded();
+    record(where, "the words of the notice are whole on the screen", await onScreen(undelivered(page).locator("q").first()));
+    await checked(where, "the notice", page);
+    await recordText(recorder, where, "no text is cut off", page);
+    await page.screenshot({ path: path.join(OUT, `M-voice-fails-${width}-${flag ? "on" : "off"}.png`) });
+    await page.waitForTimeout(4000);
+    record(where, "nothing is said again by itself", (await voice()).failed.length === 1 && times((await voice()).said, DRAFT) === 0);
+
+    const again = page.getByRole("button", { name: "Say it again", exact: true });
+    await again.click();
+    await page.waitForFunction(() => window.__tmVoice.failed.length === 2, null, { timeout: 6000 });
+    await page.locator(".conv-unsent--unheard").waitFor({ timeout: 6000 });
+    record(where, "it fails a second time: the person is told again", (await oneLine(undelivered(page))).startsWith("This may not have been heard."), await oneLine(undelivered(page)));
+
+    await again.click();
+    await undelivered(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    record(where, "a voice that works again: said once, and the notice is gone", times((await voice()).said, DRAFT) === 1 && (await undelivered(page).count()) === 0, JSON.stringify(await voice()));
+    record(where, "the words are in the conversation once", saidInConversation(server) === 1 && (await page.locator('.conv-captions [role="log"]').getByText(DRAFT).count()) === 1);
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await page.screenshot({ path: path.join(OUT, `M-voice-fails-stopped-${width}-${flag}.png`) }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The page is reloaded while words are not delivered (the owner's decision on WP15-D4). `kind`:
+ *   ordinary   they come back, marked; nothing is said until the person taps, and then once
+ *   ended      the conversation ended meanwhile: shown once, and not kept (REVIEW-R71, W1)
+ *   private, not kept   nothing is left on the device, and the screen says so before the reload
+ *   other account, other conversation   they are not shown, and removed
+ *   flag off   nothing is left on the device
+ */
+const RELOADS = ["ordinary", "ended", "private", "not kept", "other account", "other conversation", "flag off"];
+const RECOVERED = "From before this page was reloaded. It is said only if you choose to.";
+const NOT_KEPT_HERE = "Not kept on this device: it is gone if this page is reloaded.";
+async function reloadUndelivered(browser, kind) {
+  const where = `reload, words not delivered, ${kind}`;
+  const server = makeServer({ flags: { ...TALK, offline_mode: kind !== "flag off" }, preferences: returningPerson() });
+  Object.assign(server, { answers: true, remembers: true, sounds: true });
+  if (kind === "private") server.conversation = { settings: { private: true } };
+  if (kind === "not kept") server.conversation = { temporary: true, delete_after_minutes: 15 };
+  const { context, page } = await openPerson(browser, { width: 390, height: 844, server, voice: "local" });
+  const inTab = () => page.evaluate((words) => [sessionStorage, localStorage].flatMap((s) => Object.keys(s).filter((k) => s.getItem(k).includes(words))), DRAFT);
+  const nothingSaid = async () => (await said(page)).length === 0 && saidInConversation(server) === 0;
+  const comesBack = kind === "ordinary" || kind === "ended";
+  const kept = comesBack || kind.startsWith("other");
+  try {
+    await goto(page, WEB, "/conversation/c1", ".conv-captions");
+    await typingBox(page).waitFor();
+    await online(page);
+    await typingBox(page).fill(DRAFT);
+    server.deafen("lost");
+    await speakButton(page).click();
+    await undelivered(page).waitFor({ timeout: 6000 });
+    const before = await oneLine(undelivered(page));
+    record(where, "before the reload: the words are on the screen", before.includes(DRAFT), before);
+    record(where, kept ? "they are kept in this tab" : "nothing of them is left on the device", kept ? (await inTab()).join() === "tm_conv_undelivered" : (await inTab()).length === 0, JSON.stringify(await inTab()));
+    const leavesNothing = kind === "private" || kind === "not kept";
+    record(where, leavesNothing ? "the screen says that a reload loses them" : "the screen does not speak of a reload", before.includes(NOT_KEPT_HERE) === leavesNothing, before);
+    if (leavesNothing) await page.screenshot({ path: path.join(OUT, `M-reload-${kind.replace(" ", "-")}.png`) });
+
+    if (kind === "ended") server.endedAway = true;
+    if (kind === "other account") server.setAccount(2, "somebody");
+    await goto(page, WEB, kind === "other conversation" ? "/conversation/c2" : "/conversation/c1", ".conv-captions");
+    if (kind === "ended") await undelivered(page).waitFor({ timeout: 10000 }).catch(() => {});
+    else await online(page);
+    await page.waitForTimeout(6000); // longer than the page waits for an answer
+    const after = await oneLine(undelivered(page));
+    if (comesBack) {
+      record(where, "after it: the words are on the screen, marked as from before", after.includes(DRAFT) && after.includes(RECOVERED), after);
+      record(where, "nothing was said by itself", await nothingSaid());
+      if (kind === "ended") {
+        const line = await page.locator(".conv-speak-here").innerText().catch(() => "");
+        record(where, "the page says that the conversation has ended, and advises no reload", line.startsWith("This conversation has ended.") && !(await page.locator("body").innerText()).includes("Reload the page"), line);
+        record(where, "saying it in the conversation is not offered", (await page.getByRole("button", { name: /^Say it (now|again)$/ }).count()) === 0);
+      }
+      await undelivered(page).first().scrollIntoViewIfNeeded();
+      await checked(where, "the notice", page);
+      await recordText(recorder, where, "no text is cut off", page);
+      await page.screenshot({ path: path.join(OUT, `M-reload-${kind}.png`) });
+    } else {
+      record(where, "after it: the words are not on the screen, and nothing was said", !after && !(await page.locator("body").innerText()).includes(DRAFT) && (await nothingSaid()), after);
+    }
+    if (kind === "ordinary") {
+      await page.getByRole("button", { name: "Say it now", exact: true }).click();
+      await undelivered(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      record(where, "the person's tap says them, once", saidInConversation(server) === 1 && (await said(page)).filter((x) => x.text === DRAFT).length === 1 && (await undelivered(page).count()) === 0, JSON.stringify(await said(page)));
+    }
+    record(where, "in the end nothing of them is left on the device", (await inTab()).length === 0, JSON.stringify(await inTab()));
+    if (kind === "ended") {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator(".conv-captions").waitFor({ timeout: 30000 });
+      await page.waitForTimeout(2500);
+      record(where, "opened once more: the words are gone, and nothing was said", (await undelivered(page).count()) === 0 && (await nothingSaid()));
+    }
+  } catch (ex) {
+    record(where, "works to the end", false, ex.message.split("\n")[0]);
+    await page.screenshot({ path: path.join(OUT, `M-reload-stopped-${kind.replace(" ", "-")}.png`) }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
 /** The same with the connection away for longer than words may wait: what it looks like. */
 async function deadForLong(browser, [width, height], flag) {
   const where = `dead for long ${width}, flag ${flag ? "on" : "off"}`;
@@ -654,8 +851,8 @@ async function deadForLong(browser, [width, height], flag) {
     await looks("Still sending");
     await page.locator(".conv-unsent--checking").waitFor({ timeout: 8000 });
     await looks("Connection dropped");
-    if (flag) record(where, "the words on their way are kept in this tab, for a reload", (await keptDraft(page))?.undelivered?.[0]?.text === DRAFT, JSON.stringify(await keptDraft(page)));
-    else record(where, "without the flag nothing is put in any storage", !(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).includes("medicine"));
+    const inTab = await page.evaluate(() => JSON.parse(sessionStorage.getItem("tm_conv_undelivered") || "null"));
+    record(where, flag ? "the words on their way are kept in this tab, for a reload, and nowhere lasting" : "the words on their way are kept nowhere on the device", (flag ? inTab?.items?.[0]?.text === DRAFT : inTab === null) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("medicine"), JSON.stringify(inTab));
     await page.waitForTimeout(8000); // longer than words may wait to be said
     server.socketDown = false;
     await online(page, 60000);
@@ -796,6 +993,9 @@ try {
   const kinds = [true, false].flatMap((flag) => [true, false].flatMap((answers) => ["lost", "heard"].map((how) => ({ flag, answers, how }))));
   await Promise.all(kinds.map((kind) => deadConnection(browser, kind)));
   await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => deadForLong(browser, size, flag))));
+  await Promise.all([true, false].flatMap((flag) => ["heard", "before-sound"].flatMap((how) => [false, true].map((late) => keptNotHeard(browser, { flag, how, late })))));
+  await Promise.all(SIZES.flatMap((size) => [true, false].map((flag) => voiceFails(browser, size, flag))));
+  await Promise.all(RELOADS.map((kind) => reloadUndelivered(browser, kind)));
   await releases(browser);
   note("all", "what a person still has to check", "a real phone's own voice saying the words; a phone that drops the page in the background; a real network going away and coming back; a screen reader reading the lines");
 } finally {

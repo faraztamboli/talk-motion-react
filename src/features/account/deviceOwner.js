@@ -30,8 +30,10 @@
  * the phrase board with no connection). Nothing said or typed in a conversation is kept here.
  *
  * WP15 also keeps the reply being written in a conversation across a reload, in the browser
- * tab's session storage (conversation/draftStore.js). Signing out, and another person signing
- * in, remove it with the rest.
+ * tab's session storage (conversation/draftStore.js), and the words chosen to be said that are
+ * not known to have been (conversation/undeliveredStore.js); whose they are is written with them
+ * (conversation/keptWords.js). Signing out, and another person signing in, remove both with the
+ * rest.
  */
 import { RECENT_KEY } from "../home/recent";
 import { LAST_SETUP_KEY } from "../conversation/setup";

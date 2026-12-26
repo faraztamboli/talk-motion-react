@@ -9,68 +9,52 @@
  *   previous       what the box held before something replaced or cleared it, for one "put it back"
  *   held           a sign draft that was on the screen when the person left signing; it is shown
  *                  as words and waits there. It is never spoken by itself.
- *   undelivered    words the person chose to say that the server has not answered for yet
- *                  (hooks/speechOutbox.js); kept so that a reload in that moment loses nothing
  *   restored       true while the box holds words brought back after a reload (below), until the
  *                  person has said they saw that, or has spoken or emptied the box
  *
  * Kept in memory for this conversation on this page. With the flag `offline_mode` (Deaf-first
  * WP15) the box's words and a held sign draft's words are also written to this browser tab's
  * session storage, so a reload, or a phone that drops the page in the background, does not lose
- * them:
+ * them. The rules (whose, which conversations, for how long) are in keptWords.js; here:
  *
  *   - one conversation's draft per tab; opening another conversation in the tab removes it;
  *   - session storage, so closing the tab removes it and no other tab or person's account on the
- *     device reads it; removed when the server has the reply (not when Speak is pressed), when the conversation ends, and when
- *     someone signs out or another account signs in (features/account/deviceOwner.js);
- *   - not brought back when it is older than DRAFT_MAX_AGE_MS;
+ *     device reads it; removed when the box is empty, when the conversation ends, and when
+ *     someone signs out or another account signs in (features/account/deviceOwner.js). Words
+ *     that were chosen to be said and are not known to have been are kept by undeliveredStore.js;
+ *   - its hour runs from when the person last changed the words, not from the last reload;
  *   - brought back into the box as words to read, marked as such. Nothing is sent or spoken by
  *     bringing it back: that takes the person's own tap, as for anything typed;
  *   - only the words: where they came from (a suggestion, a sign draft and its ids) is not kept,
  *     so after a reload they count as typed. "What you typed before" is not kept either.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MAX_AGE_MS, belongs, isFresh, isStrangers, sessionStore } from "./keptWords";
+import { clearUndelivered } from "./undeliveredStore";
 
 export const DRAFT_KEY = "tm_conv_draft";
-export const DRAFT_MAX_AGE_MS = 60 * 60 * 1000;
+export const DRAFT_MAX_AGE_MS = MAX_AGE_MS;
 const MAX_CHARS = 4000;
 
-const EMPTY = { text: "", origin: null, previous: null, held: null, prefillNonce: null, restored: false, undelivered: [] };
-
-function sessionStore() {
-  try {
-    return globalThis.sessionStorage || null;
-  } catch {
-    return null;
-  }
-}
+const EMPTY = { text: "", origin: null, previous: null, held: null, prefillNonce: null, restored: false };
 
 const words = (value) => (typeof value === "string" ? value.slice(0, MAX_CHARS) : "");
-const MAX_UNDELIVERED = 20;
-/** [{ id, text }], whatever was found: anything else in it is left out. */
-const onTheirWay = (value) =>
-  (Array.isArray(value) ? value : [])
-    .map((x) => ({ id: typeof x?.id === "string" ? x.id.slice(0, 64) : "", text: words(x?.text) }))
-    .filter((x) => x.id && x.text.trim())
-    .slice(-MAX_UNDELIVERED);
 
-/** The draft kept for this conversation in this tab, or null. Anything else found is removed. */
-export function readKeptDraft(conversationId, { storage = sessionStore(), now = Date.now } = {}) {
-  if (!storage || !conversationId) return null;
+/** The draft kept for this person in this conversation, or null. Anything else found is removed. */
+export function readKeptDraft(conversationId, { owner = null, storage = sessionStore(), now = Date.now } = {}) {
+  if (!storage || !conversationId || !owner) return null;
   try {
     const raw = storage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const kept = JSON.parse(raw);
-    const age = now() - Number(kept?.at);
     const text = words(kept?.text);
     const held = words(kept?.held);
-    const mine = kept && kept.c === String(conversationId) && age >= 0 && age <= DRAFT_MAX_AGE_MS;
-    const undelivered = onTheirWay(kept?.undelivered);
-    if (!mine || (!text.trim() && !held.trim() && !undelivered.length)) {
+    const mine = belongs(kept, { conversationId, owner }) && isFresh(kept.at, now());
+    if (!mine || (!text.trim() && !held.trim())) {
       storage.removeItem(DRAFT_KEY);
       return null;
     }
-    return { text, held: held.trim() ? held : "", undelivered };
+    return { text, held: held.trim() ? held : "", at: kept.at };
   } catch {
     try {
       storage.removeItem(DRAFT_KEY);
@@ -81,24 +65,46 @@ export function readKeptDraft(conversationId, { storage = sessionStore(), now = 
   }
 }
 
-function writeKeptDraft(conversationId, state, { storage = sessionStore(), now = Date.now } = {}) {
-  if (!storage || !conversationId) return;
+/**
+ * `last`: what was kept before, { text, held, at }. The same words keep their time, and are not kept
+ * again once it is over. Returns what is kept now. `add: false`: only remove (keptWords.js).
+ */
+function writeKeptDraft(conversationId, state, last, { owner, add = true, storage = sessionStore(), now = Date.now } = {}) {
+  const text = words(state.text);
+  const held = words(state.held?.text);
+  const empty = !text.trim() && !held.trim();
+  const same = last && last.text === text && last.held === held;
+  const next = { text, held, at: same ? last.at : now() };
+  if (!storage || !conversationId || !owner || (!add && !empty)) return last;
   try {
-    const text = words(state.text);
-    const held = words(state.held?.text);
-    const undelivered = onTheirWay(state.undelivered);
-    if (!text.trim() && !held.trim() && !undelivered.length) storage.removeItem(DRAFT_KEY);
-    else {
-      const record = { c: String(conversationId), at: now(), text, held, ...(undelivered.length ? { undelivered } : {}) };
-      storage.setItem(DRAFT_KEY, JSON.stringify(record));
-    }
+    if (empty || !isFresh(next.at, now())) storage.removeItem(DRAFT_KEY);
+    else storage.setItem(DRAFT_KEY, JSON.stringify({ c: String(conversationId), o: owner, ...next }));
   } catch {
     // storage full or blocked: the draft stays in memory, as without the flag
   }
+  return next;
 }
 
-/** Remove whatever draft this tab keeps (sign-out, another account, the end of a conversation). */
+/** Remove a draft that is too old, not readable, or another account's (`account`: who is signed in). */
+export function sweepKeptDraft({ account = null, storage = sessionStore(), now = Date.now } = {}) {
+  try {
+    const raw = storage?.getItem(DRAFT_KEY);
+    if (raw === null || raw === undefined) return;
+    let kept = null;
+    try {
+      kept = JSON.parse(raw);
+    } catch {
+      // not readable: removed below
+    }
+    if (!kept?.o || isStrangers(kept, account) || !isFresh(kept.at, now())) storage.removeItem(DRAFT_KEY);
+  } catch {
+    // storage unavailable: nothing was kept
+  }
+}
+
+/** Remove whatever words this tab keeps (sign-out, another account, the end of a conversation). */
 export function clearKeptDraft(storage = sessionStore()) {
+  clearUndelivered(storage);
   try {
     storage?.removeItem(DRAFT_KEY);
   } catch {
@@ -111,24 +117,32 @@ export function clearKeptDraft(storage = sessionStore()) {
  * @param {string|null} [options.keepFor]  the conversation's id when its draft is to survive a
  *   reload (flag offline_mode), else null. It can become known after the first render (a guest's
  *   device learns it from the server's hello): the kept draft is brought back at that moment.
- * @param {(kept: {text: string, held: string, undelivered: {id: string, text: string}[]}) => void} [options.onRestored]
+ * @param {string|null} [options.owner]  whose words these are (keptWords.js); without it nothing is
+ *   read or written.
+ * @param {boolean} [options.mayAdd]  false until the server has said that this conversation may
+ *   leave words in the tab: a kept draft is brought back, an emptied one removed, nothing added.
+ * @param {(kept: {text: string, held: string}) => void} [options.onRestored]
  */
-export function useDraftStore({ keepFor = null, onRestored, storage, now } = {}) {
+export function useDraftStore({ keepFor = null, owner = null, mayAdd = true, onRestored, storage, now } = {}) {
   const [state, setState] = useState(EMPTY);
   const io = useRef({});
   io.current = { storage, now, onRestored };
   const options = () => ({
+    owner,
     ...(io.current.storage !== undefined ? { storage: io.current.storage } : {}),
     ...(io.current.now ? { now: io.current.now } : {}),
   });
   // Nothing is written before the kept draft has been asked for: the first write would replace it.
   const readFor = useRef(null);
   const justRead = useRef(false);
+  const last = useRef(null); // what is kept, and since when
+  const place = keepFor && owner ? `${owner} ${keepFor}` : null;
 
   useEffect(() => {
-    if (!keepFor || readFor.current === keepFor) return;
-    readFor.current = keepFor;
+    if (!place || readFor.current === place) return;
+    readFor.current = place;
     const kept = readKeptDraft(keepFor, options());
+    last.current = kept;
     if (!kept) return;
     // This render still holds the box as it was before the kept draft was read. If that is empty,
     // the write below must not run with it: it would take the kept copy off the device for a
@@ -144,23 +158,21 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
         origin: typedMeanwhile ? s.origin : null,
         previous: typedMeanwhile && kept.text.trim() ? { text: kept.text, origin: null } : s.previous,
         held: s.held || (kept.held ? { text: kept.held, modality: "sign" } : null),
-        // Words on their way are not a draft: whoever follows them (onRestored) shows them.
-        undelivered: [...kept.undelivered.filter((k) => !s.undelivered.some((u) => u.id === k.id)), ...s.undelivered],
         restored: Boolean(kept.text.trim() || kept.held),
       };
     });
     io.current.onRestored?.(kept);
-  }, [keepFor]);
+  }, [place]);
 
   useEffect(() => {
-    if (!keepFor || readFor.current !== keepFor) return;
+    if (!place || readFor.current !== place) return;
     if (justRead.current) {
       justRead.current = false;
       // Words typed in the moment before are written (they are what the box shows now).
-      if (!state.text.trim() && !state.held?.text?.trim() && !state.undelivered.length) return;
+      if (!state.text.trim() && !state.held?.text?.trim()) return;
     }
-    writeKeptDraft(keepFor, state, options());
-  }, [keepFor, state.text, state.held, state.undelivered]);
+    last.current = writeKeptDraft(keepFor, state, last.current, { ...options(), add: mayAdd });
+  }, [place, mayAdd, state.text, state.held]);
 
   /** Typing: the text changes, where it came from stays. */
   const type = useCallback(
@@ -200,17 +212,6 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
 
   const hold = useCallback((draft) => setState((s) => ({ ...s, held: draft || null })), []);
 
-  /** The words the server has not answered for, as they are now: [{ id, text }]. */
-  const setUndelivered = useCallback(
-    (list) =>
-      setState((s) => {
-        const next = onTheirWay(list);
-        const same = next.length === s.undelivered.length && next.every((x, i) => x.id === s.undelivered[i].id && x.text === s.undelivered[i].text);
-        return same ? s : { ...s, undelivered: next };
-      }),
-    []
-  );
-
   /** The person has read that these words came back after a reload. */
   const seenRestored = useCallback(() => setState((s) => ({ ...s, restored: false })), []);
 
@@ -222,8 +223,8 @@ export function useDraftStore({ keepFor = null, onRestored, storage, now } = {})
   }, []);
 
   return useMemo(
-    () => ({ ...state, type, replace, spoken, putBack, forgetPrevious, hold, setUndelivered, seenRestored, clear }),
-    [state, type, replace, spoken, putBack, forgetPrevious, hold, setUndelivered, seenRestored, clear]
+    () => ({ ...state, type, replace, spoken, putBack, forgetPrevious, hold, seenRestored, clear }),
+    [state, type, replace, spoken, putBack, forgetPrevious, hold, seenRestored, clear]
   );
 }
 

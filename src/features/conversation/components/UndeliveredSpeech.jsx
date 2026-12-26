@@ -8,8 +8,12 @@ import { Alert, Button, Space } from "antd";
  * connection, words are said, or they are here. What the states mean: hooks/speechOutbox.js.
  *
  * Words the server answers for at once (the ordinary case) are never shown here.
+ *
+ * With the flag offline_mode they also survive a reload (undeliveredStore.js). Then they say so, and
+ * are said only when the person taps; in a conversation that leaves nothing on the device
+ * (`leavesNothing`) the notice says that a reload loses them.
  */
-export default function UndeliveredSpeech({ entries, connected, over, deviceVoice, offlineMode, onSay, onSayOnDevice, onTakeBack, onDismiss }) {
+export default function UndeliveredSpeech({ entries, connected, over, deviceVoice, offlineMode, leavesNothing = false, onSay, onSayOnDevice, onTakeBack, onDismiss }) {
   const { t } = useTranslation();
   const shown = entries.filter((e) => e.state !== "sending" || e.slow);
   if (!shown.length) return null;
@@ -46,6 +50,25 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
             <Space direction="vertical">
               {onDevice(entry, true)}
               <Button onClick={() => onTakeBack(entry)}>{t("offline.takeBack", "Do not say it")}</Button>
+            </Space>
+          ),
+        };
+      case "unheard":
+        // Not offered on the device's own voice: that says words outside the conversation, and
+        // these are in it.
+        return {
+          type: "warning",
+          role: "alert",
+          message: t("conversation.unheardTitle", "This may not have been heard."),
+          more: t("conversation.unheardText", "It is in the conversation, but the sound may not have played."),
+          action: (
+            <Space direction="vertical">
+              {!over && (
+                <Button type="primary" onClick={() => onSay(entry)} disabled={!connected}>
+                  {t("conversation.sayItAgain", "Say it again")}
+                </Button>
+              )}
+              <Button onClick={() => onDismiss(entry)}>{t("common.dismiss", "Dismiss")}</Button>
             </Space>
           ),
         };
@@ -89,6 +112,12 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
           <>
             <q>{entry.payload.text}</q>
             {more && <span className="conv-waiting__more">{more}</span>}
+            {entry.recovered && (
+              <span className="conv-waiting__more">{t("offline.recoveredText", "From before this page was reloaded. It is said only if you choose to.")}</span>
+            )}
+            {offlineMode && leavesNothing && !over && (
+              <span className="conv-waiting__more">{t("offline.notKeptOnDevice", "Not kept on this device: it is gone if this page is reloaded.")}</span>
+            )}
           </>
         }
         action={action}

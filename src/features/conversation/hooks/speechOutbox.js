@@ -14,7 +14,17 @@
  *             not known yet, and is asked when the connection is back
  *   unsent    not said, and known not to be: it waited too long, or the server refused it
  *   unknown   whether it was said cannot be found out. The person decides
- * An entry the server has answered for is gone from the list.
+ *   unheard   it is in the conversation, and nobody is known to have heard it. The person decides
+ * An entry the server has answered for is gone from the list, with one exception (REVIEW-R70, A1).
+ * Kept is not heard: when this device is the one to play the words (one shared device), the
+ * entry stays, marked `kept`, until their sound has arrived here. The connection can go in
+ * between, and then nobody heard them though the conversation shows them. The server says with
+ * its answer where the sound went (`sound`), and only this device knows whether it got it.
+ * Arrived is not heard either (REVIEW-R71): the device's voice can fail. Then the entry comes back
+ * as `unheard`, marked `notPlayed` (bringBack).
+ * Words brought back after a reload are marked `recovered`. The server is asked about them; they are
+ * never sent again by themselves, in any state, until the person says so (which makes them a new
+ * entry).
  *
  * How an answer is recognised:
  *   - a server that says `speak_ack` in its hello answers each message with `speak.accepted`,
@@ -28,14 +38,19 @@
  *
  * This file only keeps the list. Sending, timers and the connection are useConversationSocket.
  */
-export const STATES = { QUEUED: "queued", SENDING: "sending", CHECKING: "checking", UNSENT: "unsent", UNKNOWN: "unknown" };
-const { QUEUED, SENDING, CHECKING, UNSENT, UNKNOWN } = STATES;
+export const STATES = { QUEUED: "queued", SENDING: "sending", CHECKING: "checking", UNSENT: "unsent", UNKNOWN: "unknown", UNHEARD: "unheard" };
+const { QUEUED, SENDING, CHECKING, UNSENT, UNKNOWN, UNHEARD } = STATES;
 
 export const spokenId = (payload) => payload?.client_msg_id || null;
 
 export function createSpeechOutbox(onChange = () => {}) {
   let entries = [];
-  const publish = () => onChange(entries.map(({ id, payload, state, slow, refused }) => ({ id, payload, state, slow: Boolean(slow), refused: Boolean(refused) })));
+  const publish = () =>
+    onChange(
+      entries.map(({ id, payload, state, slow, refused, notPlayed, recovered }) => ({
+        id, payload, state, slow: Boolean(slow), refused: Boolean(refused), notPlayed: Boolean(notPlayed), recovered: Boolean(recovered),
+      }))
+    );
   const find = (id) => entries.find((e) => e.id === id);
   const set = (id, change) => {
     if (!find(id)) return false;
@@ -55,20 +70,40 @@ export function createSpeechOutbox(onChange = () => {}) {
       publish();
     },
 
-    /** Words a reload interrupted: sent before it, with no answer seen (draftStore.js). */
+    /** Words a reload interrupted: sent before it, with no answer seen (undeliveredStore.js). */
     restore(list) {
       const fresh = (list || []).filter((x) => x?.id && x?.text && !find(x.id));
       if (!fresh.length) return;
       entries = [
         ...entries,
-        ...fresh.map((x) => ({ id: x.id, payload: { text: x.text, modality: "typed", client_msg_id: x.id }, state: CHECKING, at: null, slow: true })),
+        ...fresh.map((x) => ({ id: x.id, payload: { text: x.text, modality: "typed", client_msg_id: x.id }, state: CHECKING, at: null, slow: true, recovered: true })),
       ];
       publish();
     },
 
     /** It went out: `messageId` is the envelope it was in, `pingId` the ping sent after it. */
     sent(id, { messageId, pingId }) {
-      return set(id, { state: SENDING, messageId, pingId });
+      return set(id, { state: SENDING, messageId, pingId, kept: false });
+    },
+
+    /** It is in the conversation, as this utterance; its sound is expected here. */
+    kept: (id, utteranceId) => set(id, { kept: true, utteranceId }),
+
+    /** The sound of this utterance arrived on this device: nothing is left to tell, unless the
+     *  device then cannot play it. Returns the entry it was, for bringBack. */
+    sounded(utteranceId) {
+      const entry = entries.find((e) => e.utteranceId && e.utteranceId === utteranceId);
+      if (!entry) return null;
+      entries = entries.filter((e) => e !== entry);
+      publish();
+      return entry;
+    },
+
+    /** The sound arrived and this device could not play it: nobody heard the words. */
+    bringBack(entry) {
+      if (find(entry.id)) return; // the person has already asked for them again
+      entries = [...entries, { ...entry, state: UNHEARD, slow: true, kept: false, notPlayed: true }];
+      publish();
     },
 
     slow(id) {
@@ -92,12 +127,13 @@ export function createSpeechOutbox(onChange = () => {}) {
 
     /** `refused`: the server had it and said no, so it was not the connection. */
     toUnsent: (id, { refused = false } = {}) => set(id, { state: UNSENT, slow: true, refused }),
-    toUnknown: (id) => set(id, { state: UNKNOWN, slow: true }),
+    toUnknown: (id) => set(id, { state: find(id)?.utteranceId ? UNHEARD : UNKNOWN, slow: true }),
+    toUnheard: (id, { notPlayed = false } = {}) => set(id, { state: UNHEARD, slow: true, notPlayed }),
 
     /** The connection is gone: what was on its way is in doubt. */
     connectionLost() {
       if (!entries.some((e) => e.state === SENDING)) return;
-      entries = entries.map((e) => (e.state === SENDING ? { ...e, state: CHECKING, slow: true, messageId: null, pingId: null } : e));
+      entries = entries.map((e) => (e.state === SENDING ? { ...e, state: CHECKING, slow: true, kept: false, messageId: null, pingId: null } : e));
       publish();
     },
 
@@ -106,7 +142,7 @@ export function createSpeechOutbox(onChange = () => {}) {
       if (!entries.some((e) => e.state === SENDING || e.state === CHECKING || e.state === QUEUED)) return;
       entries = entries.map((e) => {
         if (e.state === QUEUED) return { ...e, state: UNSENT };
-        if (e.state === SENDING || e.state === CHECKING) return { ...e, state: UNKNOWN, slow: true };
+        if (e.state === SENDING || e.state === CHECKING) return { ...e, state: e.utteranceId ? UNHEARD : UNKNOWN, slow: true };
         return e;
       });
       publish();
