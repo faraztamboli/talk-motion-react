@@ -36,7 +36,7 @@ function MoreVideos({ currentId }) {
   return (
     <section className="tm-viewer-more" aria-labelledby="tm-viewer-more">
       <div className="tm-viewer-more__head">
-        <Typography.Title level={3} id="tm-viewer-more" className="tm-viewer-more__title">
+        <Typography.Title level={2} id="tm-viewer-more" className="tm-viewer-more__title">
           {t("subtitles.viewer.more", "More videos to watch")}
         </Typography.Title>
         <Link to="/video-subtitles/library">{t("subtitles.viewer.seeAll", "See all")}</Link>
@@ -124,7 +124,7 @@ export default function RecordingViewer() {
       {contextHolder}
       <header className="tm-viewer-header">
         <div>
-          <Typography.Title level={2}>{recording.title}</Typography.Title>
+          <Typography.Title level={1} className="tm-viewer-title">{recording.title}</Typography.Title>
           <Space size="small" wrap>
             <Avatar size="small" src={recording.creator?.img || undefined} icon={<UserOutlined />} />
             <Typography.Text type="secondary">{recording.creator?.fullname || recording.creator?.username || recording.owner}</Typography.Text>
@@ -207,7 +207,7 @@ export default function RecordingViewer() {
 
       {(recording.description || recording.youtubeTitle) && (
         <section className="tm-viewer-about" aria-labelledby="tm-viewer-about">
-          <Typography.Title level={3} id="tm-viewer-about" className="tm-viewer-about__title">
+          <Typography.Title level={2} id="tm-viewer-about" className="tm-viewer-about__title">
             {t("subtitles.viewer.about", "About this video")}
           </Typography.Title>
           {recording.description && (
