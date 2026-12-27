@@ -37,6 +37,7 @@ import { endConversation, fetchTranscript, listUtterances, removeParticipant, sh
 import { clearGuestSession, loadGuestSession } from "../guestSession";
 import GroupBar from "./GroupBar";
 import UndeliveredSpeech from "./UndeliveredSpeech";
+import ReplyState from "./ReplyState";
 import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from "../group";
 import {
   conversationOpened,
@@ -326,6 +327,7 @@ export default function ConversationView({
   const [undelivered, setUndelivered] = useState([]);
   // WP15: what became of words said by the device itself.
   const [saidHere, setSaidHere] = useState(null);
+  const rootRef = useRef(null);
   // Read by the socket callback, which is created once.
   const autoRef = useRef({ enabled: false, mode: null, meId: null });
 
@@ -1274,8 +1276,29 @@ export default function ConversationView({
     />
   );
 
+  // The line on the typing box says it in short; this goes to the notice itself, and the keyboard
+  // of a phone closes on the way.
+  const showNotice = (which) => {
+    const all = rootRef.current?.querySelectorAll(
+      { here: ".conv-said-here", words: ".conv-unsent:not(.conv-said-here)", connection: ".conv-no-place, .conv-banner" }[which]
+    );
+    const notice = all?.[all.length - 1];
+    if (!notice) return;
+    notice.tabIndex = -1;
+    notice.focus();
+  };
+  const replyState = conv.ended ? null : (
+    <ReplyState
+      entries={undelivered}
+      saidHere={saidHere}
+      connection={conv.noPlace ? "full" : !lostConnection ? null : endedAway ? "ended" : speakHere ? "here" : status === "closed" ? "closed" : "lost"}
+      onShow={showNotice}
+    />
+  );
+
   return (
     <div
+      ref={rootRef}
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
       data-text-size={textSize}
     >
@@ -1598,6 +1621,7 @@ export default function ConversationView({
         suggestions={conv.suggestions}
         llmAvailable={conv.llmAvailable}
         disabled={cannotSpeak}
+        replyState={replyState}
         prefill={prefill}
         voices={voices.voices}
         voiceId={voices.voiceId}

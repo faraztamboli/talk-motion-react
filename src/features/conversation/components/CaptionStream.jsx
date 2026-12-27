@@ -221,7 +221,7 @@ function UncertainNote({ u, theirs, review, latest }) {
 /**
  * The part of the caption box a person can see: the box, less what an on-screen keyboard covers
  * (window.visualViewport is the part of the page on the screen). hiddenBelow is how much of the
- * box's bottom is under the keyboard.
+ * box's bottom is under the keyboard, hiddenAbove how much of its top is off the screen.
  */
 function shownPart(box) {
   const r = box.getBoundingClientRect();
@@ -232,8 +232,8 @@ function shownPart(box) {
     top = Math.max(top, viewport.offsetTop);
     bottom = Math.min(bottom, viewport.offsetTop + viewport.height);
   }
-  if (!(bottom > top)) return { top: r.top, bottom: r.bottom, hiddenBelow: 0, cut: false };
-  return { top, bottom, hiddenBelow: Math.max(0, r.bottom - bottom), cut: top > r.top + 1 || bottom < r.bottom - 1 };
+  if (!(bottom > top)) return { top: r.top, bottom: r.bottom, hiddenAbove: 0, hiddenBelow: 0, cut: false };
+  return { top, bottom, hiddenAbove: Math.max(0, top - r.top), hiddenBelow: Math.max(0, r.bottom - bottom), cut: top > r.top + 1 || bottom < r.bottom - 1 };
 }
 
 /**
@@ -262,6 +262,7 @@ export default function CaptionStream({
   group = null,
 }) {
   const { t } = useTranslation();
+  const startRef = useRef(null);
   const endRef = useRef(null);
   const boxRef = useRef(null);
   // Not following the newest caption (the person scrolled up to read). State, not only the ref
@@ -284,8 +285,14 @@ export default function CaptionStream({
   // reports what is shown as window.visualViewport). The newest caption then goes in that part:
   // a spacer after the last caption, as tall as the hidden bottom of the box, lets it sit right
   // above the keyboard; one taller than that part starts at its top (W-4, while typing).
-  const fitSpacer = () => {
+  // The browser may also have moved the top of the box off the screen. The first captions of a
+  // conversation do not fill the box and stood in that part: a spacer before them brings them down.
+  const fitSpacer = (following) => {
     const shown = shownPart(boxRef.current);
+    const start = startRef.current;
+    const above = `${Math.round(shown.hiddenAbove)}px`;
+    // Not while somebody reads further up: the words would move under their eyes.
+    if (following && start && start.style.height !== above) start.style.height = above;
     const end = endRef.current;
     const height = `${Math.round(shown.hiddenBelow)}px`;
     if (end && end.style.height !== height) end.style.height = height;
@@ -296,7 +303,7 @@ export default function CaptionStream({
     if (!box) return;
     const finals = box.querySelectorAll('[role="log"] > .conv-caption');
     const latest = finals[finals.length - 1];
-    const shown = fitSpacer();
+    const shown = fitSpacer(true);
     const room = shown.cut ? shown.bottom - shown.top - 8 : box.clientHeight;
     if (latest && !hasPartialsRef.current && latest.offsetHeight > room) {
       box.scrollTop += latest.getBoundingClientRect().top - shown.top - 8;
@@ -356,7 +363,7 @@ export default function CaptionStream({
     const viewport = typeof window !== "undefined" ? window.visualViewport : null;
     const onViewport = () => {
       if (pinnedRef.current) showLatest();
-      else fitSpacer();
+      else fitSpacer(false);
     };
     viewport?.addEventListener("resize", onViewport);
     viewport?.addEventListener("scroll", onViewport);
@@ -370,6 +377,7 @@ export default function CaptionStream({
 
   return (
     <div className="conv-captions" ref={boxRef} tabIndex={workspace ? 0 : -1}>
+      <div ref={startRef} className="conv-captions-start" aria-hidden="true" />
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t("conversation.captions", "Captions")}>
         {utterances.length === 0 && partialEntries.length === 0 && (
           <p className="conv-empty">
