@@ -48,8 +48,8 @@ export function ConnectionBanner({ status, ended, noInternet = false, draftKept 
         ? t("offline.disconnectedSpeakHere", "Disconnected. Reload the page to try again. Until then, Speak uses this device's own voice: those words are not added to the conversation.")
         : t("offline.reconnectingSpeakHere", "Connection lost. Reconnecting… Until then, Speak uses this device's own voice: those words are not added to the conversation.");
   }
-  const classes = [noInternet ? "conv-no-internet" : "", speakHere ? "conv-speak-here" : ""].filter(Boolean).join(" ");
-  return <Alert type={type} message={message} showIcon role="status" className={classes || undefined} />;
+  const classes = ["conv-banner", noInternet ? "conv-no-internet" : "", speakHere ? "conv-speak-here" : ""].filter(Boolean).join(" ");
+  return <Alert type={type} message={message} showIcon role="status" className={classes} />;
 }
 
 /**
