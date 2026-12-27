@@ -58,6 +58,7 @@ End.propTypes = {
  * /learn/lesson/:lessonKey (Deaf-first WP19, flag lesson_player): a set of signs, one at a time. Going
  * on never needs an answer; saying how it went puts the sign in the practice that was there before.
  * The place is kept on the server at every step, and opening the page again goes on from there.
+ * Opening alone changes nothing: a finished lesson that is only looked at stays finished.
  */
 export default function LessonPage() {
   const { t } = useTranslation();
@@ -107,11 +108,10 @@ export default function LessonPage() {
   const whole = round === all; // practising some again does not move the place in the lesson
   useEffect(() => {
     if (!set || !whole || !all.length) return;
-    // They may have been further on: opening the page must not put them back to the first sign.
-    if (placeUnknown && !moved.current) return;
+    if (!moved.current) return;
     const finished = index >= all.length;
     keep.current({ key: set.key, word: all[Math.min(index, all.length - 1)].word, finished });
-  }, [set, whole, all, index, placeUnknown]);
+  }, [set, whole, all, index]);
 
   // After a step the keyboard and a screen reader are at the new sign.
   useEffect(() => {

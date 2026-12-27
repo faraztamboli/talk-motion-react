@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSets } from "../learn/api";
 import SignPlayer from "../learn/SignPlayer";
+import LibraryReport from "../signDictionary/LibraryReport";
 import SpellStage from "./SpellStage";
 import { gameById } from "./games";
 import { shuffled } from "./rounds";
@@ -126,13 +127,23 @@ export default function GamePage() {
         {spelled ? (
           <SpellStage key={index} word={now.word} speed={spelling} onSpeed={setSpelling} />
         ) : (
-          <SignPlayer
-            key={index}
-            url={now.url}
-            word={answer ? now.word : null}
-            view={view}
-            onView={setView}
-          />
+          <>
+            <SignPlayer
+              key={index}
+              url={now.url}
+              word={answer ? now.word : null}
+              view={view}
+              onView={setView}
+              broken={
+                answer
+                  ? t("games.videoBrokenAfter", "This video cannot be played right now.")
+                  : t("games.videoBroken", "This video cannot be played right now. Press “I'm not sure: show me” to see the word and go on.")
+              }
+            />
+            <p>{t("games.videoLabel", "A video from TalkMotion's library. No sign reviewer has checked it, so it may be wrong.")}</p>
+            {/* only with the answer: before it, the button would say which word this is */}
+            {answer && <LibraryReport key={now.word} word={now.word} video={now.url} />}
+          </>
         )}
         {!answer && (
           <>

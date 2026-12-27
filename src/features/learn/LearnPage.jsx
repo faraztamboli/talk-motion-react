@@ -211,8 +211,15 @@ export default function LearnPage() {
             )}{" "}
             <Link to="/classrooms/find">{t("learn.joinClass", "join a classroom here")}</Link>.
           </Typography.Paragraph>
-          {progress.length > 0 && (
-            <AccessibleConfirm title={t("learn.resetConfirm", "Start over? Your practice history is deleted.")} onConfirm={reset}>
+          {(progress.length > 0 || places.length > 0) && (
+            <AccessibleConfirm
+              title={
+                places.length > 0
+                  ? t("learn.resetConfirmPlaces", "Start over? Your practice history and your place in every lesson are deleted.")
+                  : t("learn.resetConfirm", "Start over? Your practice history is deleted.")
+              }
+              onConfirm={reset}
+            >
               <Button type="link" danger style={{ padding: 0 }}>{t("learn.reset", "Start over")}</Button>
             </AccessibleConfirm>
           )}

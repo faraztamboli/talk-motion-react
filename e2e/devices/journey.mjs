@@ -29,6 +29,9 @@ const OPENS = 60000;
  * How much of a control or a text a person can see now, from 0 to 1: inside the part of the page
  * that is on the screen (visualViewport: a keyboard may cover the rest), and inside every box
  * around it that scrolls or cuts off. A notice can be "visible" to a browser and be off the screen.
+ * And nothing may lie on top: what is at the middle of the part in sight has to be the element, a part
+ * of it, something it is in, or the label of a tick box (REVIEW-R96, G4). Then it is 0. A bar that
+ * covers a part beside the middle, or that lets presses through, is not noticed.
  */
 const inSightNow = (locator) => locator.first().evaluate((el) => {
   const r = el.getBoundingClientRect();
@@ -40,7 +43,10 @@ const inSightNow = (locator) => locator.first().evaluate((el) => {
     if (overflowY !== "visible") [top, bottom] = [Math.max(top, q.top), Math.min(bottom, q.bottom)];
     if (overflowX !== "visible") [left, right] = [Math.max(left, q.left), Math.min(right, q.right)];
   }
-  return r.width && r.height ? (Math.max(0, bottom - top) * Math.max(0, right - left)) / (r.width * r.height) : 0;
+  if (!r.width || !r.height || bottom <= top || right <= left) return 0;
+  const there = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+  const own = there && (el.contains(there) || there.contains(el) || there.closest("label")?.contains(el));
+  return own ? ((bottom - top) * (right - left)) / (r.width * r.height) : 0;
 });
 
 /** Waits until the page has stopped scrolling (at most 1.5 s): a picture taken on the way shows bars out of place. */
