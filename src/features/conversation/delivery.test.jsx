@@ -790,6 +790,34 @@ describe("the hook", () => {
     expect(seen.speech.at(-1)).toMatchObject([{ id: "m-1", state: "sending" }]);
   });
 
+  it("words given back when the connection was closed are not sent by themselves when it is opened again", async () => {
+    // A full group: the device stops trying, and the person asks for a place again within ten seconds.
+    const { hook, seen, props } = mount();
+    const before = await connected(true);
+    act(() => before.serverClose(1006));
+    speak(hook, "m-1");
+    expect(seen.speech.at(-1)).toMatchObject([{ id: "m-1", state: "queued" }]);
+    act(() => hook.rerender({ ...props, enabled: false }));
+    expect(seen.speech.at(-1)).toMatchObject([{ id: "m-1", state: "unsent" }]);
+    act(() => hook.rerender({ ...props, enabled: true }));
+    const ws = await connected(true);
+    expect(ws).not.toBe(before);
+    expect(everySent()).toHaveLength(0);
+    expect(seen.speech.at(-1)).toMatchObject([{ id: "m-1", state: "unsent" }]);
+  });
+
+  it("the same words twice, and the conversation has them once: one of the two is still in doubt", async () => {
+    const { hook, seen } = mount();
+    const before = await connected(false);
+    speak(hook, "m-1");
+    speak(hook, "m-2");
+    act(() => before.serverClose(1006));
+    await pass(1000);
+    await connected(false);
+    act(() => hook.result.current.heardSince(["Yes."]));
+    expect(seen.speech.at(-1)).toMatchObject([{ id: "m-2", state: "unknown" }]);
+  });
+
   it("another conversation starts with none of the words of the one before", async () => {
     const { hook, seen, props } = mount();
     await connected(true);
