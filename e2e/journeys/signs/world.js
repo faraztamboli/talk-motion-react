@@ -6,6 +6,9 @@
 //   __tmSign.sign([], { move: false }) nothing moves: no sign is cut
 //   __tmSign.sign("fails")            the model throws on this one
 //   __tmSign.lower()                  the hands leave the picture
+//   __tmSign.reach()                  the hand moves about for some seconds, as on its way to a
+//                                     button, and then leaves the picture; the model is not told
+//                                     what to answer, because it should not be asked
 //
 // With tm_e2e_camera = "drawn" in the browser's storage the camera is a drawn picture too, for
 // browsers and devices that have no test camera of their own (e2e/devices).
@@ -27,6 +30,11 @@ const world = {
     }
     world.end = move ? from + (MOVING - 1) * step : from;
     for (let i = 0; i < STILL; i += 1) world.pictures.push(world.end);
+  },
+  reach(pictures = 120) {
+    const from = world.end ?? 0.35;
+    for (let i = 0; i < pictures; i += 1) world.pictures.push(from + 0.02 * (i % 20 < 10 ? i % 20 : 20 - (i % 20)));
+    world.lower();
   },
   lower() {
     world.end = null;
