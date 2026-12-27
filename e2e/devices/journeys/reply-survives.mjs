@@ -65,8 +65,10 @@ export default defineJourney({
     await step("Press the line on the typing box", () => line("This may not have been said.").click());
     const reached = await notice("This may not have been said.").first().evaluate((el) => el === document.activeElement);
     const whole = await inSight(notice("This may not have been said."));
+    // The way back to typing: the box, or at least the line on it, is still on the screen.
+    const boxLeft = await inSight(box);
     const theirsThere = await inSight(page.getByText(THEIRS, { exact: true }));
-    await done("not-lost-in-sight", seenThere && reached && whole, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}`);
+    await done("not-lost-in-sight", seenThere && reached && whole && boxLeft, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}; the typing box after that: ${boxLeft}`);
 
     await step("The connection comes back", async () => { server.socketDown = false; });
     await appears(page.getByText("You: Online"));
