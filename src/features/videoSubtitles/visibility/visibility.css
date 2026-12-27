@@ -1,0 +1,68 @@
+/* Who can watch (WP21): in the studio, on a video's page and in the list of my videos. */
+.tm-who__choices {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.tm-who__choices legend {
+  margin-bottom: 8px;
+}
+.tm-who__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 2px solid var(--tm-border-subtle);
+  border-radius: 10px;
+  background: var(--tm-surface-primary);
+  color: var(--tm-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.tm-who__choice:hover {
+  border-color: var(--tm-border-strong);
+}
+.tm-who__choice.is-on {
+  border-color: var(--tm-action-primary-bg);
+}
+.tm-who__choice:focus-visible {
+  outline: 3px solid var(--tm-focus-ring);
+  outline-offset: 2px;
+}
+.tm-who__choice .anticon {
+  margin-top: 3px;
+  font-size: 1.1rem;
+}
+.tm-who__choice > span:not(.anticon) {
+  flex: 1;
+  display: grid;
+}
+.tm-who__choice strong {
+  font-size: var(--tm-font-16);
+}
+.tm-who__choice small {
+  color: var(--tm-text-muted);
+  font-size: var(--tm-font-14);
+}
+.tm-who__link {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tm-who__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tm-who__note {
+  margin: 0 0 12px;
+}
+p.tm-who__note {
+  color: var(--tm-text-muted);
+}

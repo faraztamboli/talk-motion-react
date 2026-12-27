@@ -95,6 +95,11 @@ export const FLAG_NAMES = [
   // Deaf-first WP20: /learn/games: guess the sign, and read what the avatar spells. No clock, no
   // score, and nothing is kept.
   "games",
+  // Deaf-first WP21: who may watch a video, in four choices (only me, my classes, anyone with the
+  // link, everyone) instead of public or not; what a video has (a signer, captions) in words, that
+  // TalkMotion has not checked the signing, and showing only videos with a signer or captions.
+  // The server decides who may watch, whatever this flag says; opening a link does not need it.
+  "video_visibility",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -132,6 +137,7 @@ export function envDefaults(env = import.meta.env) {
     sign_dictionary: envBool(env.VITE_FLAG_SIGN_DICTIONARY, false),
     lesson_player: envBool(env.VITE_FLAG_LESSON_PLAYER, false),
     games: envBool(env.VITE_FLAG_GAMES, false),
+    video_visibility: envBool(env.VITE_FLAG_VIDEO_VISIBILITY, false),
   };
 }
 

@@ -139,6 +139,8 @@ export function AddVideosModal({ course, open, onClose }) {
                     <span>
                       <span className="tm-video-pick__title">{video.title}</span>
                       {already && <Tag color="success">{t("teach.addVideos.already", "Already in this course")}</Tag>}
+                      {/* Only when its owner chose "Only me" (WP21): the class would not find it in the course. */}
+                      {video.visibility === "private" && <Tag color="orange">{t("teach.addVideos.onlyYou", "Only you can watch it: the class will not see it")}</Tag>}
                     </span>
                   </span>
                 </Checkbox>

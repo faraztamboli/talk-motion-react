@@ -8,13 +8,19 @@ import { useTranslation } from "react-i18next";
 import useNavState from "../../../hooks/useNavState";
 import LessonThumb from "../../teach/LessonThumb";
 import { isSigned } from "./VideoTiles";
+import { VISIBILITY_ICONS, visibilityWords } from "../visibility/WhoCanWatch";
 
-/** One recording in a library grid. Owner actions only on the owner's own recordings. */
-export default function RecordingCard({ recording, ownerActions, onTogglePrivacy, onDelete, busy }) {
+/**
+ * One recording in a library grid. Owner actions only on the owner's own recordings.
+ * `onWho`: opens the four choices of who can watch (WP21); without it, the public switch.
+ * `labels`: also say what the video does not have (WP21).
+ */
+export default function RecordingCard({ recording, ownerActions, onTogglePrivacy, onWho, onDelete, busy, labels }) {
   const { t } = useTranslation();
   const href = `/video-subtitles/library/${recording.id}`;
   const signed = isSigned(recording);
   const navState = useNavState();
+  const who = onWho && recording.visibility ? { name: visibilityWords(t)[recording.visibility].name, Icon: VISIBILITY_ICONS[recording.visibility] } : null;
 
   const cover = (
     <Link to={href} state={navState} className="tm-lib-thumb">
@@ -35,7 +41,11 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
             <EditOutlined />
           </Link>
         </Tooltip>,
-        <AccessibleConfirm
+        who ? (
+          <Tooltip key="who" title={t("subtitles.publish.visibility", "Who can watch")}>
+            <Button type="text" size="small" icon={<who.Icon aria-hidden />} onClick={() => onWho(recording)} aria-label={t("subtitles.who.change", "Who can watch: {{name}}. Change", { name: who.name })} />
+          </Tooltip>
+        ) : <AccessibleConfirm
           key="privacy"
           title={recording.isPublic ? t("subtitles.publish.makePrivateQ", "Make this recording private?") : t("subtitles.publish.makePublicQ", "Make this recording public?")}
           onConfirm={() => onTogglePrivacy(recording, !recording.isPublic)}
@@ -79,7 +89,7 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
         </Space>
       )}
       <Space size={4} wrap className="tm-lib-tags">
-        {ownerActions && <Tag color={recording.isPublic ? "green" : "default"}>{recording.isPublic ? t("subtitles.public", "Public") : t("subtitles.private", "Private")}</Tag>}
+        {ownerActions && <Tag color={recording.isPublic ? "green" : "default"}>{who ? who.name : recording.isPublic ? t("subtitles.public", "Public") : t("subtitles.private", "Private")}</Tag>}
         {ownerActions && recording.signedInVideo && (
           <Tag color="success">{t("subtitles.library.signedInVideo", "Signed in the video")}</Tag>
         )}
@@ -87,7 +97,12 @@ export default function RecordingCard({ recording, ownerActions, onTogglePrivacy
           <Tag color="success">{t("subtitles.library.signerAdded", "Signer added")}</Tag>
         )}
         {ownerActions && signed === false && <Tag color="orange">{t("subtitles.library.needsSigner", "Needs a signer")}</Tag>}
+        {labels && !ownerActions && signed === true && (
+          <Tag color="success">{recording.signedInVideo ? t("subtitles.library.signedInVideo", "Signed in the video") : t("subtitles.library.signerAdded", "Signer added")}</Tag>
+        )}
+        {labels && !ownerActions && signed === false && <Tag>{t("subtitles.library.noSigner", "No signer")}</Tag>}
         {recording.captionCount ? <Tag color="blue">{t("subtitles.library.captions", "Captions")}</Tag> : null}
+        {labels && recording.captionCount === 0 && <Tag>{t("subtitles.library.noCaptions", "No captions")}</Tag>}
       </Space>
     </Card>
   );
@@ -97,6 +112,8 @@ RecordingCard.propTypes = {
   recording: PropTypes.object.isRequired,
   ownerActions: PropTypes.bool,
   onTogglePrivacy: PropTypes.func,
+  onWho: PropTypes.func,
+  labels: PropTypes.bool,
   onDelete: PropTypes.func,
   busy: PropTypes.string,
 };

@@ -6,6 +6,7 @@
 import { parseYouTubeVideoId, watchUrlForVideoId } from "../../utils/youtubeUrl";
 import { fromServerCues } from "./captions/cueFormats";
 
+const VISIBILITIES = ["private", "classroom", "link", "public"];
 const toBool = (v) => v === true || v === 1 || v === "1" || v === "true";
 const toNumber = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -28,6 +29,8 @@ export function normalizeRecording(row) {
     youtubeAuthor: row.original_video_author || null,
     duration: toNumber(row.original_video_duration),
     isPublic: toBool(row.is_public),
+    // Who may watch (WP21), only on the owner's own recordings; null from an older server.
+    visibility: VISIBILITIES.includes(row.visibility) ? row.visibility : null,
     owner: row.create_user || null,
     creator: {
       username: row.create_user || null,
@@ -82,6 +85,9 @@ export function normalizeCaptionTrack(track) {
 export function normalizeDetails(res) {
   const recording = normalizeRecording({ ...(res?.recording || {}), video_id: res?.video_id, signed_in_video: res?.signed_in_video });
   if (!recording) return null;
+  recording.visibility = VISIBILITIES.includes(res?.visibility) ? res.visibility : null;
+  recording.link = (typeof res?.link === "string" && res.link) || null; // the secret of its link, for the owner only
+  recording.peopleByName = toNumber(res?.people_by_name);
   if (res?.creator) {
     recording.creator = {
       username: res.creator.username || recording.owner,

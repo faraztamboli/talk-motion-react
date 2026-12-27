@@ -3,6 +3,8 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
 import { normalizeRecording } from "../normalizeRecording";
 
 const api = vi.hoisted(() => ({ result: null, lastArgs: null, setPrivacy: null, del: null, byScope: null }));
@@ -14,6 +16,8 @@ vi.mock("../recordingsApi", () => ({
     return api.byScope ? api.byScope[args.scope] : api.result;
   },
   useSetRecordingPrivacyMutation: () => [api.setPrivacy],
+  useSetRecordingVisibilityMutation: () => [vi.fn(), { isLoading: false }],
+  useGetRecordingDetailsQuery: () => ({}),
   useDeleteRecordingMutation: () => [api.del],
 }));
 import RecordingLibrary from "./RecordingLibrary";
@@ -31,11 +35,15 @@ const rec = (id, extra = {}) =>
     ...extra,
   });
 
+// No flag is on: the lists as they are without WP21 (visibility/visibility.test.jsx has the rest).
+const store = configureStore({ reducer: { flags: () => ({ values: {} }) } });
 const renderLib = (mode) =>
   render(
-    <MemoryRouter>
-      <RecordingLibrary mode={mode} />
-    </MemoryRouter>
+    <Provider store={store}>
+      <MemoryRouter>
+        <RecordingLibrary mode={mode} />
+      </MemoryRouter>
+    </Provider>
   );
 
 beforeEach(() => {

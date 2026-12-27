@@ -15,13 +15,19 @@ const asError = (err, fallback = "Request failed") => ({
   error: { code: err?.code || "unknown", message: err?.message || fallback },
 });
 
+const withLink = (link) => (link && knowsVisibility() ? [link] : []);
+
 const LEGACY_LIST = { public: "getPublicVideoRecordings", shared: "getVideoRecordingsICanUse", mine: "getVideoRecordingsICanUse" };
 
-async function listRecordings({ scope = "mine", search = "", page = 1, pageSize = 24 }, api) {
+/** Whether the server knows links and filters (WP21): an older one refuses the extra argument. */
+const knowsVisibility = () => hasRpc("setVideoRecordingVisibility");
+
+/** `formats`: only recordings with all of these ("signed", "captions"). */
+async function listRecordings({ scope = "mine", search = "", page = 1, pageSize = 24, formats = [] }, api) {
   const offset = Math.max(0, (page - 1) * pageSize);
   try {
     if (hasRpc("listVideoRecordings")) {
-      const res = await rpc("listVideoRecordings", [sessionToken(), scope, search, offset, pageSize]);
+      const res = await rpc("listVideoRecordings", [sessionToken(), scope, search, offset, pageSize, ...(formats.length && knowsVisibility() ? [formats] : [])]);
       return { data: normalizeRecordingList(res) };
     }
     const res = await rpc(LEGACY_LIST[scope] || LEGACY_LIST.mine, [sessionToken(), search, offset, pageSize], { raw: true });
@@ -37,10 +43,12 @@ async function listRecordings({ scope = "mine", search = "", page = 1, pageSize 
   }
 }
 
-async function getDetails(recordingId, api) {
+/** A recording's id, or { id, link } when it was opened with a link (its secret). */
+async function getDetails(asked, api) {
+  const { id: recordingId, link } = typeof asked === "object" ? asked : { id: asked };
   try {
     if (hasRpc("getVideoRecordingDetails")) {
-      const res = await rpc("getVideoRecordingDetails", [sessionToken(), Number(recordingId)], { raw: true });
+      const res = await rpc("getVideoRecordingDetails", [sessionToken(), Number(recordingId), ...withLink(link)], { raw: true });
       if (!res || res.ok === false) {
         return {
           error: {
@@ -134,6 +142,19 @@ async function setDetails({ id, title, description }) {
   }
 }
 
+/** Who may watch: see visibility/visibility.js. `newLink`: also end the link given out before. */
+async function setVisibility({ id, visibility, newLink = false }) {
+  try {
+    const res = await rpc("setVideoRecordingVisibility", [sessionToken(), Number(id), visibility, Boolean(newLink)], { raw: true });
+    if (!res || res.ok !== true) {
+      return { error: { code: res?.code || "server_error", message: res?.error || "Couldn't change who can watch" } };
+    }
+    return { data: { visibility: res.visibility, link: res.link || null, oldAddresses: Number(res.old_addresses || 0) } };
+  } catch (err) {
+    return asError(err, "Couldn't change who can watch");
+  }
+}
+
 async function setSignedInVideo({ id, signedInVideo }) {
   try {
     const res = await rpc("setVideoRecordingSignedInVideo", [sessionToken(), Number(id), Boolean(signedInVideo)]);
@@ -144,9 +165,9 @@ async function setSignedInVideo({ id, signedInVideo }) {
 }
 
 /** The captions with their ASL gloss, for the avatar (see viewer/avatarTrack.js). */
-async function getAvatarTrack({ id, language }) {
+async function getAvatarTrack({ id, language, link }) {
   try {
-    const res = await rpc("getRecordingAvatarTrack", [sessionToken(), Number(id), language || "en"], { raw: true });
+    const res = await rpc("getRecordingAvatarTrack", [sessionToken(), Number(id), language || "en", ...withLink(link)], { raw: true });
     if (!res || res.ok === false) {
       return { error: { code: res?.code || "unknown", message: res?.error || "Couldn't load the avatar signing" } };
     }
@@ -172,7 +193,7 @@ export const recordingsApi = classicApi.injectEndpoints({
     }),
     getRecordingDetails: build.query({
       queryFn: getDetails,
-      providesTags: (result, error, id) => recordingTags(id),
+      providesTags: (result, error, asked) => recordingTags(typeof asked === "object" ? asked.id : asked),
     }),
     getAvatarTrack: build.query({
       queryFn: getAvatarTrack,
@@ -197,6 +218,11 @@ export const recordingsApi = classicApi.injectEndpoints({
     }),
     setRecordingPrivacy: build.mutation({
       query: ({ id, isPublic }) => ({ fn: "updateVideoRecordingPrivacy", args: [Number(id), Boolean(isPublic)] }),
+      invalidatesTags: (result, error, { id }) => [{ type: "Recording", id: String(id) }, { type: "RecordingList", id: "LIST" }],
+    }),
+    setRecordingVisibility: build.mutation({
+      queryFn: setVisibility,
+      // Also when it failed: the server may have made half of the change.
       invalidatesTags: (result, error, { id }) => [{ type: "Recording", id: String(id) }, { type: "RecordingList", id: "LIST" }],
     }),
     deleteRecording: build.mutation({
@@ -231,6 +257,7 @@ export const {
   useCreateRecordingMutation,
   useSetRecordingDetailsMutation,
   useSetRecordingPrivacyMutation,
+  useSetRecordingVisibilityMutation,
   useSetRecordingSignedInVideoMutation,
   useDeleteRecordingMutation,
   useDeleteShotMutation,
