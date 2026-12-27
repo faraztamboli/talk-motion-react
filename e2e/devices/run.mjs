@@ -35,13 +35,14 @@ import showLarge from "./journeys/show-large.mjs";
 import signDictionary from "./journeys/sign-dictionary.mjs";
 import startConversation from "./journeys/start-conversation.mjs";
 import unrecognisedSign from "./journeys/unrecognised-sign.mjs";
+import whoCanWatch from "./journeys/who-can-watch.mjs";
 import { checkBaseUrl, staging, standIn } from "./places.mjs";
 import { hashBuild, sourceState, startRecord } from "./record.mjs";
 import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign, signDictionary, lessonLater, signGames];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign, signDictionary, lessonLater, signGames, whoCanWatch];
 
 const stop = (words) => {
   console.error(words);

@@ -22,6 +22,8 @@ import "../videoSubtitles.css";
 import "../studio.css";
 import { useNotices } from "../../../components/accessibility/notices";
 import RelatedActions from "../../destinations/RelatedActions";
+import { VISIBILITY_ICONS, WhoCanWatchDialog, visibilityWords } from "../visibility/WhoCanWatch";
+import { useLinkSecret, useVisibilityChoices } from "../visibility/visibility";
 
 const MORE = { scope: "public", search: "", page: 1, pageSize: 5 };
 
@@ -51,7 +53,10 @@ export default function RecordingViewer() {
   const navigate = useNavigate();
   const [messageApi, contextHolder] = useNotices();
   const [pollMs, setPollMs] = useState(0);
-  const { data, error, isLoading, refetch } = useGetRecordingDetailsQuery(recordingId, { skip: !recordingId, pollingInterval: pollMs });
+  const link = useLinkSecret(); // from a link someone gave (WP21)
+  const choices = useVisibilityChoices();
+  const [whoOpen, setWhoOpen] = useState(false);
+  const { data, error, isLoading, refetch } = useGetRecordingDetailsQuery(link ? { id: recordingId, link } : recordingId, { skip: !recordingId, pollingInterval: pollMs });
   // Signing that is still being prepared appears by itself when it is ready.
   const preparing = (data?.shots || []).filter((s) => s.status === "processing").length;
   useEffect(() => setPollMs(preparing ? 5000 : 0), [preparing]);
@@ -61,7 +66,7 @@ export default function RecordingViewer() {
   const englishTrack = (data?.captions || []).find((c) => isEnglish(c.language) && c.cues?.length);
   const [avatarPollMs, setAvatarPollMs] = useState(0);
   const avatarQuery = useGetAvatarTrackQuery(
-    { id: recordingId, language: englishTrack?.language || "en" },
+    { id: recordingId, language: englishTrack?.language || "en", ...(link ? { link } : {}) },
     { skip: !englishTrack || !serverSupportsAvatarTrack(), pollingInterval: avatarPollMs }
   );
   const avatarPending = avatarQuery?.data?.pending || 0;
@@ -82,8 +87,8 @@ export default function RecordingViewer() {
       <div className="tm-sub-page">
         <Result
           status={notFound ? "404" : "warning"}
-          title={notFound ? t("subtitles.viewer.notFound", "This recording isn't available") : t("subtitles.viewer.loadFailed", "The recording couldn't be loaded")}
-          subTitle={notFound ? t("subtitles.viewer.notFoundHelp", "It may have been deleted, or it isn't shared with you.") : rpcErrorMessage(error)}
+          title={notFound ? (link ? t("subtitles.viewer.linkEnded", "This link doesn't open the video") : t("subtitles.viewer.notFound", "This recording isn't available")) : t("subtitles.viewer.loadFailed", "The recording couldn't be loaded")}
+          subTitle={notFound ? (link ? t("subtitles.viewer.linkEndedHelp", "The link may have been ended, or the video deleted. Ask the person who sent it for a new link.") : t("subtitles.viewer.notFoundHelp", "It may have been deleted, or it isn't shared with you.")) : rpcErrorMessage(error)}
           extra={[
             !notFound && (
               <Button key="retry" type="primary" onClick={refetch}>
@@ -100,6 +105,8 @@ export default function RecordingViewer() {
   }
 
   const { recording, playable, captions, canEdit } = data;
+  const signed = playable.length > 0 || recording.signedInVideo;
+  const who = choices && recording.visibility ? { name: visibilityWords(t)[recording.visibility].name, Icon: VISIBILITY_ICONS[recording.visibility] } : null;
 
   const toggleSignedInVideo = async (next) => {
     const res = await setSignedInVideo({ id: recording.id, signedInVideo: next });
@@ -130,12 +137,21 @@ export default function RecordingViewer() {
           <div className="tm-viewer-chips">
             {playable.length > 0 && <SignerChip label={t("subtitles.viewer.hasSigner", "ASL signer")} />}
             {recording.signedInVideo && <SignerChip label={t("subtitles.viewer.signedInVideo", "Signed in the video")} />}
+            {choices && !signed && !preparing && <Tag bordered={false}>{t("subtitles.library.noSigner", "No signer")}</Tag>}
             {captions.length > 0 && <Tag color="blue" bordered={false}>{t("subtitles.viewer.hasCaptions", "Captions")}</Tag>}
+            {choices && captions.length === 0 && <Tag bordered={false}>{t("subtitles.library.noCaptions", "No captions")}</Tag>}
           </div>
+          {choices && signed && (
+            <p className="tm-lib-unchecked">{t("subtitles.viewer.unchecked", "TalkMotion has not checked the signing in this video.")}</p>
+          )}
         </div>
         {canEdit && (
           <Space wrap>
-            <AccessibleConfirm
+            {who ? (
+              <Button icon={<who.Icon aria-hidden />} onClick={() => setWhoOpen(true)}>
+                {t("subtitles.who.saved", "Who can watch: {{name}}", { name: who.name })}
+              </Button>
+            ) : <AccessibleConfirm
               title={recording.isPublic ? t("subtitles.publish.makePrivateQ", "Make this recording private?") : t("subtitles.publish.makePublicQ", "Make this recording public?")}
               onConfirm={() => togglePrivacy(!recording.isPublic)}
               okText={t("subtitles.publish.confirm", "Yes")}
@@ -147,7 +163,7 @@ export default function RecordingViewer() {
                 unCheckedChildren={t("subtitles.private", "Private")}
                 aria-label={t("subtitles.publish.visibility", "Who can watch")}
               />
-            </AccessibleConfirm>
+            </AccessibleConfirm>}
             <Tooltip
               title={t(
                 "subtitles.viewer.signedInVideoHelp",
@@ -205,6 +221,8 @@ export default function RecordingViewer() {
           )}
         </section>
       )}
+
+      {who && <WhoCanWatchDialog recordingId={whoOpen ? recording.id : null} title={recording.title} onClose={() => setWhoOpen(false)} />}
 
       <RelatedActions screen="video" />
 

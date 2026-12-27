@@ -12,6 +12,8 @@ import AIContentGenerator from "../../../components/ui/AIContentGenerator";
 import { formatDuration } from "./takes";
 import { useNotices } from "../../../components/accessibility/notices";
 import confirmDialog from "../../../components/accessibility/confirmDialog";
+import WhoCanWatch from "../visibility/WhoCanWatch";
+import { useVisibilityChoices } from "../visibility/visibility";
 
 const DETAILS_SAVE_MS = 900;
 
@@ -30,6 +32,7 @@ export default function PublishStep({ recording, details, takeCount, signedSecon
   const [setDetails] = useSetRecordingDetailsMutation();
   const [setPrivacy, privacyState] = useSetRecordingPrivacyMutation();
   const isPublic = Boolean(details?.recording?.isPublic);
+  const fourChoices = useVisibilityChoices() && Boolean(details?.recording?.visibility);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -130,7 +133,8 @@ export default function PublishStep({ recording, details, takeCount, signedSecon
           )}
         </span>
 
-        <fieldset className="tm-publish-who">
+        {fourChoices && <WhoCanWatch recording={details.recording} />}
+        {!fourChoices && <fieldset className="tm-publish-who">
           <legend className="tm-sub-label">{t("subtitles.publish.visibility", "Who can watch")}</legend>
           <button type="button" className={`tm-choice ${!isPublic ? "is-on" : ""}`} aria-pressed={!isPublic} disabled={privacyState.isLoading} onClick={() => choosePrivacy(false)}>
             <LockOutlined aria-hidden />
@@ -146,7 +150,7 @@ export default function PublishStep({ recording, details, takeCount, signedSecon
               <small>{t("subtitles.publish.publicHelpShort", "Listed in the library for everyone signed in.")}</small>
             </span>
           </button>
-        </fieldset>
+        </fieldset>}
 
         <Link to={`/video-subtitles/library/${recording.id}`} state={{ navFrom: "/video-subtitles/mylibrary" }} className="tm-publish-done">
           <Button type="primary" size="large" block>

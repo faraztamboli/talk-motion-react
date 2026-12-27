@@ -613,6 +613,26 @@
   max-width: 420px;
   flex: 1 1 240px;
 }
+.tm-lib-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.tm-lib-formats .ant-checkbox-wrapper {
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  font-size: var(--tm-font-16);
+}
+.tm-lib-count:empty {
+  display: none;
+}
+.tm-lib-unchecked {
+  margin: 0 0 16px;
+}
+.tm-viewer-page .tm-lib-unchecked {
+  margin: 8px 0 0;
+}
 .tm-lib-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

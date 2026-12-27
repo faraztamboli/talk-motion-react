@@ -15,6 +15,9 @@ const LIBRARY = JSON.parse(fs.readFileSync(new URL("../subtitle-designer/library
 // Signs to record (newer than the designer's library): the theme check opens the board.
 LIBRARY["TalkMotionServer.getSignBoardAccess"] = ["self", "sessionid"];
 LIBRARY["TalkMotionServer.getSignBoard"] = ["self", "sessionid"];
+// Who may watch (WP21, server/talkmotion/video_visibility.py). Newer than the designer's library too.
+LIBRARY["TalkMotionServer.setVideoRecordingVisibility"] = ["self", "sessionid", "video_recording_id", "visibility", "new_link"];
+for (const [name, extra] of [["getVideoRecordingDetails", "link"], ["listVideoRecordings", "formats"]]) LIBRARY[`TalkMotionServer.${name}`].push(extra);
 const boardRow = (key, rank, extra = {}) => ({
   key, label: key.replace(/_/g, " "), words: key.split("_"), kind: key.includes("_") ? "phrase" : "word",
   letters: key.replace(/_/g, "").length, uses: 12, videos: 2, seconds: 20, rank,
@@ -55,6 +58,12 @@ const recordings = VIDEO_IDS.map((v, i) => ({
   is_public: i % 2 === 0, create_user: "signer", create_time: "2026-11-29 08:00:00", shot_count: i % 3, caption_count: 0, video_id: v,
 }));
 
+// 401 is the signed-in person's own; 407 is someone else's, watched with its link only.
+const LINK_407 = "0123456789abcdef0123456789abcdef01234567";
+const chosen = new Map(); // recording id -> { visibility, link }
+let links = 0;
+const choiceOf = (r) => chosen.get(r.id) || { visibility: r.is_public ? "public" : "classroom", link: null };
+
 const H = {
   "SessionServer.startSessionIfNotStarted": () => null,
   "SessionServer.getNewSessionId": () => "tok-new",
@@ -68,9 +77,11 @@ const H = {
     mine: [course(47, "ASL Foundations", "Start signing from zero.", 1, 0, "owner")],
     shared: [course(52, "Math Foundations for Grades 1 to 4", "Khan Academy explanations.", 5, 1, "edit")],
   }),
-  "TalkMotionServer.listVideoRecordings": ({ sessionid, scope = "mine", limit }) => {
+  "TalkMotionServer.listVideoRecordings": ({ sessionid, scope = "mine", limit, formats }) => {
     // tok-empty has made nothing and has nothing shared with it; public videos are there for everyone.
-    const rows = sessionid === "tok-empty" && scope !== "public" ? [] : recordings.slice(0, limit || recordings.length);
+    const rows = sessionid === "tok-empty" && scope !== "public" ? [] : recordings
+      .filter((r) => (formats || []).every((f) => (f === "signed" ? r.shot_count : r.caption_count) > 0))
+      .slice(0, limit || recordings.length).map((r) => (scope === "mine" ? { ...r, visibility: choiceOf(r).visibility } : r));
     return { ok: true, scope, rows, total: rows.length };
   },
   // A classroom, a course and a video, for clicking through (e2e/layout/nav-checks.mjs).
@@ -86,16 +97,33 @@ const H = {
   }),
   "TalkMotionServer.getSignBoardAccess": () => ({ ok: true, role: "expert" }),
   "TalkMotionServer.getSignBoard": () => BOARD,
-  "TalkMotionServer.getVideoRecordingDetails": ({ recording_id }) => {
+  "TalkMotionServer.setVideoRecordingVisibility": ({ video_recording_id, visibility, new_link }) => {
+    if (Number(video_recording_id) !== 401) return { ok: false, code: "forbidden", error: "Only the recording's owner can change this" };
+    const before = choiceOf(recordings[1]);
+    const link = visibility !== "link" ? null : (!new_link && before.link) || String((links += 1)).padStart(40, "a");
+    chosen.set(401, { visibility, link });
+    return { ok: true, video_recording_id: 401, visibility, link, old_addresses: 0 };
+  },
+  "TalkMotionServer.getVideoRecordingDetails": ({ recording_id, link }) => {
     const rec = recordings.find((r) => r.id === Number(recording_id)) || recordings[0];
     // 401 is the signed-in person's own, so the studio opens it for editing (theme check).
     const own = rec.id === 401;
+    if (rec.id === 407 && link !== LINK_407) return { ok: false, code: "not_found", error: "This recording does not exist or is not shared with you." };
     return { ok: true, recording: rec, video_id: rec.video_id, access: own ? "owner" : "public", can_edit: own,
-      creator: { username: "talkmotionteam", fullname: "TalkMotion Team", sm_img: null }, shots: [], captions: [], captions_available: true };
+      creator: { username: "talkmotionteam", fullname: "TalkMotion Team", sm_img: null }, shots: [], captions: [], captions_available: true,
+      ...(own ? { ...choiceOf(rec), people_by_name: 0 } : {}) };
   },
 };
 
-const server = http.createServer((req, res) => { res.end("ok"); });
+const server = http.createServer((req, res) => {
+  // For the portable journeys: what is stored about who may watch 401, and starting afresh.
+  if (req.url === "/visibility") {
+    if (req.method === "DELETE") chosen.clear();
+    res.end(JSON.stringify(choiceOf(recordings[1])));
+    return;
+  }
+  res.end("ok");
+});
 const wss = new WebSocketServer({ server, path: "/wss" });
 wss.on("connection", (socket) => {
   socket.on("message", (raw) => {
