@@ -280,6 +280,7 @@ export default function CaptionStream({
 
   const pinnedRef = useRef(true); // following the newest caption (not scrolled up to read)
   const layoutRef = useRef(""); // the layout the newest caption was last brought into sight in
+  const ownTopRef = useRef(null); // where showLatest itself scrolled to
   const countRef = useRef(utterances.length);
   // Captions that arrived while the person was reading further up (W-7).
   const [unseen, setUnseen] = useState(0);
@@ -319,6 +320,7 @@ export default function CaptionStream({
       box.scrollTop = box.scrollHeight;
     }
     layoutRef.current = layoutOf(box);
+    ownTopRef.current = box.scrollTop; // read back: the browser keeps it within what there is
   };
 
   // A notice that comes or goes moves the box, or changes what it holds, and keeps its size: no
@@ -365,6 +367,8 @@ export default function CaptionStream({
       hand = performance.now();
     };
     const onScroll = () => {
+      // The event of showLatest's own scroll: still following, wherever that had to put the caption.
+      if (pinnedRef.current && Math.abs(box.scrollTop - ownTopRef.current) < 2) return;
       if (pinnedRef.current && performance.now() - hand > HAND_MS && layoutOf(box) !== layoutRef.current) {
         showLatest();
         return;
@@ -377,7 +381,9 @@ export default function CaptionStream({
       // scrolling up to read still followed every new caption).
       const shown = shownPart(box);
       const top = latest ? latest.getBoundingClientRect().top : NaN;
-      const latestTopShown = top >= shown.top - 2 && top < shown.bottom - 8;
+      // With the keyboard open only a strip of the box may be on the screen. showLatest puts a
+      // caption 8 px below its top, so that place counts, however low the strip is.
+      const latestTopShown = top >= shown.top - 2 && top < Math.max(shown.bottom - 8, shown.top + 10);
       pinnedRef.current = atEnd || latestTopShown;
       if (pinnedRef.current) setUnseen(0);
       setAway(!pinnedRef.current);
