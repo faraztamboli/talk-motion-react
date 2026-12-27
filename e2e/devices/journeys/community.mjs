@@ -99,7 +99,8 @@ export default defineJourney({
 
     const leave = "Leave, and delete everything you wrote here?";
     await step("Press Leave the community", async () => {
-      if (!(await button("Leave the community").first().isVisible())) await page.getByText("You and this community").click();
+      const out = button("Leave the community");
+      if (!(await out.count()) || !(await out.first().boundingBox())) await page.getByText("You and this community").click();
       await button("Leave the community").click();
     });
     const askedLeave = (await appears(sure(leave))) && calls("DELETE", "/me").length === 0;
