@@ -668,7 +668,15 @@ export function seedDevice([t, flags, setup, more, token, kind]) {
   if (!sessionStorage.getItem("tm_e2e_seeded")) {
     sessionStorage.setItem("tm_e2e_seeded", "1");
     localStorage.setItem("tm_theme", t);
-    localStorage.setItem("tm_theme_resolved", t);
+    // As the app writes it (src/theme/startupTheme.js): the theme, and whose it is. In the older form
+    // it was not read, and every page of a returning person began light and then changed colour.
+    let owner = null;
+    try {
+      owner = JSON.parse(atob(localStorage.getItem("tm_refresh_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub || null;
+    } catch {
+      // no session, or a token that names nobody
+    }
+    localStorage.setItem("tm_theme_resolved", JSON.stringify({ t: t, u: owner }));
     if (setup) localStorage.setItem("tm_conv_last_setup", setup);
     // This device already belongs to this person, so their setup is kept (deviceOwner.js).
     localStorage.setItem("tm_device_owner", JSON.stringify({ api: "1", classic: "signer" }));
