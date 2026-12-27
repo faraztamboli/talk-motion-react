@@ -4,6 +4,7 @@ import { HistoryOutlined, MessageOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { useFlag } from "../../../hooks/useFlag";
+import useStillHere from "../../../hooks/useStillHere";
 import { useTranslation } from "react-i18next";
 import { PERSONAL, chosenLocationValue, isPrivate, readLastSetup, startConversation, venueLocations } from "../setup";
 import { roleWording } from "../roleWording";
@@ -16,6 +17,7 @@ import SituationPicker from "../components/SituationPicker";
 export default function ConversationStart() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const stillHere = useStillHere();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
   const destinations = useFlag("destinations");
   // Deaf-first WP7: functional wording, and the page opens on this device's last choices.
@@ -72,9 +74,9 @@ export default function ConversationStart() {
       // this page the next time (`workspace`). With both off nothing is written (R-7).
       const next = await startConversation(
         { role, mode, plainLanguage, partnerLabel, location: locationValue, notKept: canNotKeep && notKept },
-        { locations, remember: Boolean(destinations || workspace), situation: presets ? situation : null }
+        { locations, remember: Boolean(destinations || workspace), situation: presets ? situation : null, stillHere }
       );
-      navigate(next.path, { state: next.state });
+      if (next) navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err.message);
       setBusy(false);

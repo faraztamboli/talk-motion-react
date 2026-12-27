@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import NotFound from "../../pages/Errors/404Error";
 import { useFlag, useFlagsReady } from "../../hooks/useFlag";
 import useOnline from "../../hooks/useOnline";
+import useStillHere from "../../hooks/useStillHere";
 import { getAccessToken } from "../../api/http";
 import { readLastSetup, startConversation, venueLocations } from "../conversation/setup";
 // Not loaded on demand: the card must open large after the connection is gone.
@@ -60,6 +61,7 @@ export default function PassPage() {
   const signedIn = authenticated || holdsSession();
   const pass = usePass({ enabled: ready && enabled && signedIn, user: userId });
   const online = useOnline();
+  const stillHere = useStillHere();
   // The connection may go while the card is on the screen (REVIEW-R97, P2): from then on it is the kept one.
   const kept = pass.fromDevice || !online;
   const { fromDevice, reload } = pass;
@@ -113,9 +115,9 @@ export default function PassPage() {
       const last = readLastSetup();
       const next = await startConversation(
         { role: "primary", mode: "two_device", plainLanguage: last?.plainLanguage === true, location: last?.location || null },
-        { locations }
+        { locations, stillHere }
       );
-      navigate(next.path, { state: next.state });
+      if (next) navigate(next.path, { state: next.state });
     } catch {
       setBusy(null);
       say("problem", t("pass.notStarted", "The conversation could not be started. Check your connection and try again."));

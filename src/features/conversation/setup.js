@@ -98,10 +98,15 @@ export function conversationRequest({ role, mode, plainLanguage, partnerLabel = 
  * kept on this device for this conversation and goes to the conversation's page; it is not in
  * the request to the server and not in the remembered setup. A preset says what to show first
  * unless `startWith` was given.
+ *
+ * `stillHere`: whether the page that asked is still open when the server has answered. If not,
+ * nothing is kept on this device and null is returned: there is nowhere to go. The conversation is
+ * in the person's own list.
  */
-export async function startConversation(setup, { locations = [], startWith = null, remember = false, situation = null } = {}) {
+export async function startConversation(setup, { locations = [], startWith = null, remember = false, situation = null, stillHere = () => true } = {}) {
   const preset = presetById(situation);
   const conversation = await createConversation(conversationRequest(setup, locations));
+  if (!stillHere()) return null;
   // Kept for Home's one tap, which exists only with `destinations`; with it off nothing is written (R-7).
   if (remember) saveLastSetup({ ...setup, location: chosenLocationValue(setup.location, locations) });
   const state = {};

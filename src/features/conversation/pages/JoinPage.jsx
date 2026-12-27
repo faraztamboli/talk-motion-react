@@ -6,6 +6,7 @@ import { joinConversation } from "../api";
 import { saveGuestSession } from "../guestSession";
 import { roleWording } from "../roleWording";
 import { useFlag } from "../../../hooks/useFlag";
+import useStillHere from "../../../hooks/useStillHere";
 import "../conversation.css";
 
 const REFUSALS_BEFORE_CODES = {
@@ -35,6 +36,7 @@ export default function JoinPage() {
   const { t } = useTranslation();
   const { code } = useParams();
   const navigate = useNavigate();
+  const stillHere = useStillHere();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   // Deaf-first WP7. A guest has no account, so here the flag is the build's own setting.
@@ -50,6 +52,7 @@ export default function JoinPage() {
         displayName: values.name.trim(),
         role: values.role,
       });
+      if (!stillHere()) return;
       saveGuestSession(res.conversation_id, {
         participant_token: res.participant_token,
         participant_id: res.participant_id,

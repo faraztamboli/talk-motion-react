@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Alert, Button } from "antd";
 import { MessageOutlined } from "@ant-design/icons";
+import useStillHere from "../../hooks/useStillHere";
 import useNavFlags from "../registry/useNavFlags";
 import { availableFeatures } from "../registry/features";
 import { featureIcon } from "../launcher/icons";
@@ -66,6 +67,7 @@ export function describeWhere(setup, locations) {
  */
 export default function FirstScreen() {
   const navigate = useNavigate();
+  const stillHere = useStillHere();
   const flags = useNavFlags();
   const [prefs] = usePreferences();
   const orgs = useSelector((state) => state.apiAuth?.user?.orgs);
@@ -92,8 +94,8 @@ export default function FirstScreen() {
     setBusy(key);
     setError(null);
     try {
-      const next = await startConversation(setup, { locations, startWith: mode, remember: true });
-      navigate(next.path, { state: next.state });
+      const next = await startConversation(setup, { locations, startWith: mode, remember: true, stillHere });
+      if (next) navigate(next.path, { state: next.state });
     } catch (err) {
       setError(err?.message || "The conversation could not be started.");
       setBusy(null);

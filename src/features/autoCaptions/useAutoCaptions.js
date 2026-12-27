@@ -18,6 +18,9 @@ export function describeCaptionError(err) {
     case 503:
       return { key: "captions.error.unavailable", fallback: "Auto-captions are not available right now. Please try again in a few minutes." };
     case 0:
+      if (err.body?.detail === "session_changed") {
+        return { key: "captions.error.sessionChanged", fallback: "The upload was stopped, because the sign-in on this page changed. Start it again to make captions." };
+      }
       return { key: "captions.error.network", fallback: "We could not reach the server. Check your connection and try again." };
     default:
       return { key: "captions.error.generic", fallback: "Something went wrong while creating captions. Please try again." };
