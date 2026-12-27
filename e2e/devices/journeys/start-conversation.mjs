@@ -18,22 +18,24 @@ export default defineJourney({
   ],
   async play({ page, site, step, done, can, appears, visit }) {
     const box = page.getByRole("textbox", { name: "Type what you want to say" });
+    // The conversation opens in the way of taking part that was chosen last, or in captions.
+    const inside = page.getByText("You: Online");
     if (can("home")) {
       const start = page.getByRole("button", { name: "Start a conversation", exact: true });
       await step("Open Home", () => visit(site.start, start));
       await step("Press Start a conversation", () => start.click());
       // On a device that has not been used before Home asks how, on the start page.
       const go = page.getByRole("button", { name: "Start", exact: true });
-      await go.or(box).first().waitFor({ state: "visible", timeout: 60000 });
+      await go.or(inside).first().waitFor({ state: "visible", timeout: 60000 });
       if (await go.count()) await step("Press Start", () => go.click());
-      await done("home", await appears(box));
+      await done("home", await appears(inside));
     } else {
       const go = page.getByRole("button", { name: "Start", exact: true });
       await step("Open the page to start a conversation", () => visit(site.start, go));
       await step("Press Start", () => go.click());
-      await box.waitFor({ state: "visible", timeout: 60000 });
+      await inside.waitFor({ state: "visible", timeout: 60000 });
     }
-    await done("microphone-off", (await appears(page.getByText("You: Online"))) && (await appears(page.getByRole("switch", { name: "Listen to speech", checked: false }))));
+    await done("microphone-off", (await appears(inside)) && (await appears(page.getByRole("switch", { name: "Listen to speech", checked: false }))));
 
     if (can("their-words")) {
       await step("The other person speaks", async () => site.server.say(1, THEIRS));
@@ -41,6 +43,7 @@ export default defineJourney({
     }
 
     const conversation = new URL(page.url()).pathname.split("/").pop();
+    if (!(await box.isVisible())) await step("Press Type", () => page.getByRole("radiogroup", { name: "How to take part" }).getByText("Type", { exact: true }).click());
     await step("Type a reply", () => box.fill(REPLY));
     const before = await site.received(conversation, REPLY);
     await step("Press Speak", () => page.getByRole("button", { name: "Speak", exact: true }).click());
