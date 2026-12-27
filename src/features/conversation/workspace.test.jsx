@@ -215,10 +215,13 @@ describe("the conversation workspace", () => {
     expect(screen.queryByRole("button", { name: /latest caption/ })).toBeNull();
     Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1200 });
     Object.defineProperty(box, "clientHeight", { configurable: true, value: 200 });
-    // the newest caption is below what is shown
     const latest = box.querySelector('[role="log"] > .conv-caption');
     latest.getBoundingClientRect = () => ({ top: 900, bottom: 960, left: 0, right: 300, width: 300, height: 60 });
     box.getBoundingClientRect = () => ({ top: 0, bottom: 200, left: 0, right: 300, width: 300, height: 200 });
+    // the captions stand at the newest one; a finger scrolls up from there
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(1200);
+    fireEvent.touchMove(box);
     box.scrollTop = 0;
     fireEvent.scroll(box);
     const back = screen.getByRole("button", { name: "Jump to the latest caption" });
