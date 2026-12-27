@@ -80,7 +80,7 @@ export default defineJourney({
     await step("Wait", quiet);
     await done("quiet", said() === 1 && played() === 1, `said ${said()} times, its sound sent ${played()} times`);
 
-    await step("The other person speaks again", async () => server.say(2, NEXT));
+    await step("The other person speaks again", async () => server.say(9001, NEXT));
     const nextThere = await inSight(page.getByText(NEXT, { exact: true }));
     const boxThere = await inSight(box);
     const asked = await page.getByRole("button", { name: /^(Jump to the latest caption|New caption)/ }).count();
