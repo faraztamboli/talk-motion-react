@@ -169,6 +169,23 @@ describe("only the person ends the following of the newest caption (REVIEW-R85, 
     }
   });
 
+  it("the event of its own scroll is never the person's, wherever the caption came to stand", () => {
+    const { box, show, caption } = open();
+    // A caption taller than the box, begun at its first line: 8 px below the top, not at the end.
+    place(box, 260, 200);
+    place(caption, 400, 250);
+    box.scrollTop = 0;
+    show(first);
+    expect(box.scrollTop).toBe(132);
+    place(caption, 520, 250);
+    fireEvent.scroll(box);
+    expect(away()).toBeNull();
+    // From another place it is somebody's.
+    box.scrollTop = 60;
+    fireEvent.scroll(box);
+    expect(away()).toBeInTheDocument();
+  });
+
   it("somebody who scrolls back to the newest caption in such a strip follows it again", () => {
     const viewport = new EventTarget();
     viewport.height = 320;
