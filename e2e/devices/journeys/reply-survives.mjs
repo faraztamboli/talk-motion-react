@@ -51,13 +51,20 @@ export default defineJourney({
     await typeIn(box);
     await done("words-in-sight", (await inSight(page.getByText(THEIRS, { exact: true }))) && (await inSight(box)), "they are off the screen, or the typing box is");
     await step("Type a reply", () => box.fill(REPLY));
-    await step("The connection dies without a sign", async () => server.deafen("lost"));
+    // It cannot come back before the journey says so: on a busy computer the page would otherwise have
+    // connected again and said the reply before the next look at it.
+    await step("The connection dies without a sign", async () => {
+      server.deafen("lost");
+      server.socketDown = true;
+    });
     await step("Press Speak", () => page.getByRole("button", { name: "Speak", exact: true }).click());
-    await done("told", await appears(notice("Still sending. Not said yet.")), "no notice that the words are not said yet");
+    // Both are looked at before a picture is taken: three and a half seconds later the page knows more, and says so.
+    const told = await appears(notice("Still sending. Not said yet."));
     await typeIn(box);
-    await done("told-in-sight", (await inSight(line("Still sending. Not said yet."))) && (await inSight(box)), "it is off the screen, or the typing box is");
+    const toldThere = (await inSight(line("Still sending. Not said yet."))) && (await inSight(box));
+    await done("told", told, "no notice that the words are not said yet");
+    await done("told-in-sight", toldThere, "it is off the screen, or the typing box is");
 
-    server.socketDown = true;
     await step("The page finds out that the connection is gone", async () => {});
     await done("not-lost", (await appears(notice("This may not have been said."))) && said() === 0, `no notice, or it was said ${said()} times`);
     // The keyboard is left as it is: with offline_mode off the text box is switched off by now, under it.
