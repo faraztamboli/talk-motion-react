@@ -24,8 +24,9 @@ export function signRounds(sets, random = Math.random) {
   const words = (sets || []).flatMap(playableWords);
   return shuffled(words, random)
     .map((answer) => {
-      // Two words may share a video ("bed" and "sleep"): then both would be right.
-      const others = words.filter((w) => w.word !== answer.word && !urls(w).some((u) => urls(answer).includes(u)));
+      // Two words may share a video ("bed" and "sleep"): then both would be right. (This leaves the
+      // word itself out too.)
+      const others = words.filter((w) => !urls(w).some((u) => urls(answer).includes(u)));
       return round({ word: answer.word, url: answer.videos[0].url }, shuffled(others, random), random);
     })
     .filter((r) => r.choices.length > 1)

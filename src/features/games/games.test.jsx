@@ -225,8 +225,10 @@ describe("read the spelling", () => {
     open("/learn/games/read-the-spelling");
     await waitFor(() => expect(button("Stop")).toBeEnabled());
     avatar.stop.mockClear();
+    avatar.enqueue.mockClear();
     fireEvent.click(button("Stop"));
     expect(avatar.stop).toHaveBeenCalled();
+    expect(avatar.enqueue).not.toHaveBeenCalled(); // it does not begin again
   });
 
   it("without the avatar's letters it says so, and tries again", async () => {
