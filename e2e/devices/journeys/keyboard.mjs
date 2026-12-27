@@ -68,6 +68,9 @@ export default defineJourney({
 
     const what = page.getByRole("textbox", { name: "What do you want to show?" });
     const large = page.getByRole("group", { name: "The words you are showing" });
+    // The words are changed in the window that shows them. It covers the page's own box, which a
+    // person does not see, but which a search by name still finds.
+    const inWindow = page.getByRole("dialog").getByRole("textbox", { name: "What do you want to show?" });
     await step("Open Show text", () => visit("/show", what));
     await step("Tab to the box and type", async () => {
       await tabTo(what, "the box");
@@ -82,7 +85,7 @@ export default defineJourney({
       await tabTo(page.getByRole("button", { name: "Change the words", exact: true }), "Change the words");
       await page.keyboard.press("Enter");
     });
-    await done("show", there && (await appears(what)) && (await what.inputValue()) === WORDS);
+    await done("show", there && (await appears(inWindow)) && (await inWindow.inputValue()) === WORDS);
     await done("focus-seen", unseen.length === 0, `nothing is drawn around: ${unseen.join("; ")}`);
   },
 });
