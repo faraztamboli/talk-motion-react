@@ -415,6 +415,14 @@ describe("RecordingViewer", () => {
     localStorage.removeItem("tm_signing_source");
   });
 
+  it("the video's title is the page's one level 1 heading, and its parts are level 2", () => {
+    details.result = { data: { recording: recording({ description: "A story." }), playable: [], shots: [], captions: [], canEdit: false }, isLoading: false };
+    renderViewer();
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Storytime in ASL"]);
+    expect(screen.getByRole("heading", { level: 2, name: "About this video" })).toBeInTheDocument();
+    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
+  });
+
   it("asks for the avatar track of the English captions, and offers the avatar", () => {
     details.avatarSupported = true;
     details.avatar = {
