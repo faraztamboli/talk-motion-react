@@ -1,0 +1,26 @@
+/* The games (Deaf-first WP20); the rest is the lessons' (learn.css). */
+.game-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px;
+  max-width: 720px;
+  margin: 12px 0 0;
+}
+.lesson-page .game-choices .ant-btn {
+  min-height: 52px;
+  font-size: 1.1em;
+}
+.lesson-page .game-told {
+  font-size: 1.25em;
+  font-weight: 600;
+}
+.game-told:focus {
+  outline: none;
+}
+.game-letters {
+  display: block;
+  letter-spacing: 0.08em;
+}
+.game-stage {
+  max-width: 720px;
+}

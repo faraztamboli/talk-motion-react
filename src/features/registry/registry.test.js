@@ -69,8 +69,13 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    const everything = { ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true, history_privacy: true, sign_dictionary: true };
+    const everything = { ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true, history_privacy: true, sign_dictionary: true, games: true };
     expect(availableFeatures(everything)).toHaveLength(FEATURES.length);
+    // WP20: the games, and the words for them, only with their flag
+    expect(availableFeatures({ ...everything, games: false }).map((f) => f.id)).not.toContain("games");
+    expect(searchFeatures("practice fingerspelling", everything)[0].feature.id).toBe("games");
+    expect(searchFeatures("guess the sign", everything)[0].feature.id).toBe("games");
+    expect(searchFeatures("Learn the sign for coffee", everything)[0].feature.id).toBe("learn");
     // WP13: the privacy page, and the words for searching and bookmarking past conversations,
     // are offered only with their flag.
     const before = availableFeatures({ ...everything, history_privacy: false });

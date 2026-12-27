@@ -92,6 +92,9 @@ export const FLAG_NAMES = [
   // Deaf-first WP19: the sets of "Learn signs at home" as lessons (/learn/lesson/...): one sign at a
   // time, played again, slowly or large; the server keeps the sign the person was at.
   "lesson_player",
+  // Deaf-first WP20: /learn/games: guess the sign, and read what the avatar spells. No clock, no
+  // score, and nothing is kept.
+  "games",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -128,6 +131,7 @@ export function envDefaults(env = import.meta.env) {
     sign_screen: envBool(env.VITE_FLAG_SIGN_SCREEN, false),
     sign_dictionary: envBool(env.VITE_FLAG_SIGN_DICTIONARY, false),
     lesson_player: envBool(env.VITE_FLAG_LESSON_PLAYER, false),
+    games: envBool(env.VITE_FLAG_GAMES, false),
   };
 }
 
