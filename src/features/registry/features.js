@@ -361,6 +361,18 @@ export const FEATURES = [
     intents: ["take back my recording", "who can use my recordings", "stop using my video"],
   },
   {
+    id: "games",
+    name: "Sign games",
+    description: "Guess a sign, or read a word that is spelled. No clock and no score.",
+    route: "/learn/games",
+    destination: "learn",
+    icon: "play",
+    kind: "feature",
+    flag: "games",
+    synonyms: ["game", "games", "play", "quiz", "guess", "fingerspelling", "fingerspell", "alphabet", "letters"],
+    intents: ["play a game", "guess the sign", "practice fingerspelling", "read fingerspelling", "learn the alphabet"],
+  },
+  {
     id: "classrooms",
     name: "My classrooms",
     description: "Your classes: join one, start your own, or teach.",

@@ -90,6 +90,8 @@ const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPa
 const PassPage = React.lazy(() => import("../features/pass/PassPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
 const LessonPage = React.lazy(() => import("../features/learn/LessonPage"));
+const GamesPage = React.lazy(() => import("../features/games/GamesPage"));
+const GamePage = React.lazy(() => import("../features/games/GamePage"));
 const SignDictionaryPage = React.lazy(() => import("../features/signDictionary/DictionaryPage"));
 const SignWordPage = React.lazy(() => import("../features/signDictionary/WordPage"));
 const MySignRecordingsPage = React.lazy(() => import("../features/signDictionary/MyRecordingsPage"));
@@ -548,6 +550,26 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <LessonPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* Games without a clock (Deaf-first WP20): API account, flag games. */}
+      <Route path="/learn/games" element={<FlagRoute flag="games" auth="api" fallback="404" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <GamesPage />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path=":gameId"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <GamePage />
             </React.Suspense>
           }
         />

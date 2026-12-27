@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import AccessibleModal from "../../components/accessibility/AccessibleModal";
 
 /** Less movement was asked for, on the device or in TalkMotion's own settings. */
-const lessMotion = () =>
+export const lessMotion = () =>
   document.documentElement.getAttribute("data-motion") === "on" ||
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
@@ -110,13 +110,14 @@ Stage.propTypes = {
  * then waits: "Play again" is a press, and nothing moves for longer than the sign takes. The large
  * picture is a window of the page and not the browser's full screen, which an iPhone gives only to
  * its own player, without these buttons.
- * `children`: what stands beside the video, the person's own camera.
+ * `children`: what stands beside the video, the person's own camera. `word`: null while it is a
+ * question which sign this is (the games, WP20): then nothing here says it.
  */
-export default function SignPlayer({ url, word, view, onView, children }) {
+export default function SignPlayer({ url, word = null, view, onView, children }) {
   const { t } = useTranslation();
   const [large, setLarge] = useState(false);
   const largeButton = useRef(null);
-  const label = t("learn.signVideoOf", { defaultValue: "Sign video: {{word}}", word });
+  const label = word ? t("learn.signVideoOf", { defaultValue: "Sign video: {{word}}", word }) : t("learn.signVideo", "Sign video");
   return (
     <>
       {/* one video at a time: the small one is not kept running behind the large one */}
@@ -130,7 +131,7 @@ export default function SignPlayer({ url, word, view, onView, children }) {
         onClose={() => setLarge(false)}
         // the button that opened it was not on the page meanwhile, so the window cannot go back to it itself
         afterClose={() => largeButton.current?.focus()}
-        title={word}
+        title={word || label}
         dirty={false}
         footer={null}
         destroyOnClose
@@ -145,7 +146,7 @@ export default function SignPlayer({ url, word, view, onView, children }) {
 
 SignPlayer.propTypes = {
   url: PropTypes.string.isRequired,
-  word: PropTypes.string.isRequired,
+  word: PropTypes.string,
   view: Stage.propTypes.view,
   onView: PropTypes.func.isRequired,
   children: PropTypes.node,

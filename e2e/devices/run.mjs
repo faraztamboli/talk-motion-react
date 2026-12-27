@@ -29,6 +29,7 @@ import confirmedFacts from "./journeys/confirmed-facts.mjs";
 import document from "./journeys/document.mjs";
 import keyboard from "./journeys/keyboard.mjs";
 import lessonLater from "./journeys/lesson-later.mjs";
+import signGames from "./journeys/sign-games.mjs";
 import replySurvives from "./journeys/reply-survives.mjs";
 import showLarge from "./journeys/show-large.mjs";
 import signDictionary from "./journeys/sign-dictionary.mjs";
@@ -40,7 +41,7 @@ import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign, signDictionary, lessonLater];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign, signDictionary, lessonLater, signGames];
 
 const stop = (words) => {
   console.error(words);

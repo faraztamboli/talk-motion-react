@@ -4,7 +4,7 @@
 // (test_learn.py).
 import { CLIP_URL } from "./signsServer.mjs";
 
-const sign = (word, has = true) => ({ word, tip: `When to sign ${word}: every day.`, videos: has ? [{ url: CLIP_URL, concept: word }] : [] });
+const sign = (word, has = true) => ({ word, tip: `When to sign ${word}: every day.`, videos: has ? [{ url: `${CLIP_URL}?sign=${word}`, concept: word }] : [] });
 const SETS = [
   { key: "mealtime", title: "Mealtime", intro: "Meals happen every day.", words: [sign("milk"), sign("more"), sign("cookie", false), sign("hot")] },
   { key: "family", title: "Family and people", intro: "The people your child sees.", words: [sign("mom"), sign("dad")] },
