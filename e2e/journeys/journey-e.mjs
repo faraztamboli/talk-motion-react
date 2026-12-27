@@ -46,7 +46,7 @@ const scan = async (page, where, what, within) => {
   await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), at);
 };
 const chips = async (area) => (await area.locator(".tm-tr-sentence .tm-tr-chip").allInnerTexts()).map((s) => s.replace(/\s+/g, " ").trim()).join(" | ");
-const signs = (page, list) => page.evaluate((all) => all.forEach((a) => window.__tmSign.sign(a)), list);
+const signs = (page, list, how = {}) => page.evaluate(([all, h]) => all.forEach((a) => window.__tmSign.sign(a, h)), [list, how]);
 const lower = (page) => page.evaluate(() => window.__tmSign.lower());
 /** Waits until the sentence reads like this; false when it does not come to that. */
 const reads = async (area, words, timeout = 15000) => {
@@ -143,7 +143,7 @@ async function again(browser, { width, height, theme }) {
 
     await box.getByRole("button", { name: "Sign it again" }).click();
     record(where, "asked to sign it again: the page says it goes in the same place", /Sign it now\. It goes in the same place\./.test(await box.innerText()));
-    await signs(page, [[["no", 0.9]]]);
+    await signs(page, [[["no", 0.9]]], { bent: true }); // at once on coming back into the picture
     await expectWords(where, "signed again it is in the same place", tray, "hello | no | food");
     record(where, "and there is no question left", (await box.count()) === 0);
     await lower(page);
