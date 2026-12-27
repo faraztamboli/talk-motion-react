@@ -170,10 +170,12 @@ export const conversationV2Slice = createSlice({
       state.suggestions = {
         draftId: p.draft_id || null,
         kind: p.kind,
-        // { text, source: "model" | "note" | "safe", note_updated?, note_stale? }
+        // { text, source: "model" | "note" | "safe" | "fact", note_updated?, note_stale?,
+        //   fact_kind?, fact_confirmed?, fact_stale? }
         items: p.items || [],
         // "note_conflict" | "note_stale" | "note_skipped" | "note_withheld": About me needs checking
-        // before it is relied on, or was held back on purpose.
+        // before it is relied on, or was held back on purpose. With confirmed facts (AI-15):
+        // "fact_conflict" | "fact_more" | "fact_stale" | "fact_withheld" | "fact_missing".
         notices: p.notices || [],
         requestId: p.request_id || null,
         available: p.available !== false,

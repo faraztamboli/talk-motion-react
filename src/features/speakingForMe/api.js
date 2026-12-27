@@ -68,6 +68,32 @@ export function saveAbout({ aboutMe, useInSuggestions }) {
   });
 }
 
+/**
+ * Facts about me (AI-15, flag confirmed_facts): { items: [{ id, kind, text, confirmed_at, stale }],
+ * kinds, max_facts, max_chars, stale_after_days }.
+ */
+export function listFacts() {
+  return apiFetch("/me/facts");
+}
+
+/** Saving a fact, new or changed, says that it is right today. */
+export function addFact({ kind, text }) {
+  return apiFetch("/me/facts", { method: "POST", body: { kind, text } });
+}
+
+export function changeFact(id, { kind, text }) {
+  return apiFetch(`/me/facts/${id}`, { method: "PUT", body: { kind, text } });
+}
+
+/** "Still right", for the words the person was shown: refused (409) when they were changed meanwhile. */
+export function confirmFact(id, text) {
+  return apiFetch(`/me/facts/${id}/confirm`, { method: "POST", body: { text } });
+}
+
+export function removeFact(id) {
+  return apiFetch(`/me/facts/${id}`, { method: "DELETE" });
+}
+
 /** Voices you can pick, your personal ones first, and whether you may make one. */
 export function listVoices({ provider, signedIn = true } = {}) {
   const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";

@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import confirmedFacts from "./journeys/confirmed-facts.mjs";
 import document from "./journeys/document.mjs";
 import keyboard from "./journeys/keyboard.mjs";
 import replySurvives from "./journeys/reply-survives.mjs";
@@ -33,7 +34,7 @@ import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts];
 
 const stop = (words) => {
   console.error(words);

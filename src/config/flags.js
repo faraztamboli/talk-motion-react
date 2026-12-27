@@ -75,6 +75,10 @@ export const FLAG_NAMES = [
   // survives a reload; and words that could not be sent can be said by the device's own voice.
   // In a conversation every device follows the flag of the person who started it.
   "offline_mode",
+  // Deaf-first AI-15: "Facts about me" under Speaking for me. Short sentences the person wrote and
+  // confirmed, the only thing offered as a fact about them in a conversation, word for word and
+  // labelled. With the flag, a line of the About me note is no longer offered as a reply.
+  "confirmed_facts",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -107,6 +111,7 @@ export function envDefaults(env = import.meta.env) {
     history_privacy: envBool(env.VITE_FLAG_HISTORY_PRIVACY, false),
     document_check: envBool(env.VITE_FLAG_DOCUMENT_CHECK, false),
     offline_mode: envBool(env.VITE_FLAG_OFFLINE_MODE, false),
+    confirmed_facts: envBool(env.VITE_FLAG_CONFIRMED_FACTS, false),
   };
 }
 

@@ -133,7 +133,7 @@ export const FEATURES = [
   {
     id: "speaking-for-me",
     name: "Speaking for me",
-    description: "Your voice, your saved phrases and the note that suggestions can quote.",
+    description: "Your voice, your saved phrases and what suggestions know about you.",
     route: "/conversation/speaking",
     destination: "communicate",
     icon: "sound",
