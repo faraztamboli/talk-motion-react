@@ -1673,6 +1673,35 @@
   flex: none;
 }
 
+/* The notices above the captions. They take their own room, as if this part were not there... */
+.conv-notices {
+  display: contents;
+}
+/* ...but on an upright phone, while the line stands on the typing box, they give way first: at
+   320 x 568 two notices pushed the box and the line below the edge of the screen. What the person
+   chose to say comes first, the connection after it; the rest is scrolled to, and a press on the
+   line goes there. The dock keeps room for the ways to answer, the line and the box. */
+@media (max-width: 559px), (max-width: 767px) and (orientation: portrait) {
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-height: 3.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices > * {
+    flex: none;
+  }
+  .conv-notices > .conv-unsent {
+    order: -1;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-dock {
+    min-height: min(9.5rem, 40%);
+  }
+}
+
 /* Said by the device itself (WP15): what happened, the words, and one button beside them. */
 .conv-said-here.ant-alert {
   align-items: center;
