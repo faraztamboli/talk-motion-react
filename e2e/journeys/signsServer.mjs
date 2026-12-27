@@ -5,7 +5,7 @@
 import fs from "node:fs";
 
 // A drawn hand shape that moves, made for these tests with a browser's own recorder. Nobody is in it.
-const CLIP = new URL("./files/drawn-sign.mp4", import.meta.url);
+export const CLIP = new URL("./files/drawn-sign.mp4", import.meta.url);
 export const CLIP_URL = "/api/v1/stand-in/drawn-sign.mp4";
 
 const ASKED = {

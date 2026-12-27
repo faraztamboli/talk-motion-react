@@ -17,6 +17,16 @@ export function recordPractice(word, result) {
   return apiFetch("/learn/practice", { method: "POST", body: { word, result } });
 }
 
+/** WP19: { items: [{ lesson, word, finished, updated_at }] }, the lesson opened last first. */
+export function getPlaces() {
+  return apiFetch("/learn/lessons");
+}
+
+/** The sign now on the screen of a lesson. */
+export function keepPlace(lesson, word, finished = false) {
+  return apiFetch(`/learn/lessons/${encodeURIComponent(lesson)}`, { method: "PUT", body: { word, finished } });
+}
+
 export function resetProgress() {
   return apiFetch("/learn/progress", { method: "DELETE" });
 }

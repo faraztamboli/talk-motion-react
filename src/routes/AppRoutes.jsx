@@ -89,6 +89,7 @@ const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"
 const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPage"));
 const PassPage = React.lazy(() => import("../features/pass/PassPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
+const LessonPage = React.lazy(() => import("../features/learn/LessonPage"));
 const SignDictionaryPage = React.lazy(() => import("../features/signDictionary/DictionaryPage"));
 const SignWordPage = React.lazy(() => import("../features/signDictionary/WordPage"));
 const MySignRecordingsPage = React.lazy(() => import("../features/signDictionary/MyRecordingsPage"));
@@ -535,6 +536,18 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <LearnPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* A set of signs as a lesson (Deaf-first WP19): API account, flag lesson_player. */}
+      <Route path="/learn/lesson/:lessonKey" element={<FlagRoute flag="lesson_player" auth="api" fallback="404" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <LessonPage />
             </React.Suspense>
           }
         />

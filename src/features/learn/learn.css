@@ -82,3 +82,90 @@
 .learn-tips li {
   margin-bottom: 6px;
 }
+
+/* A lesson: one sign at a time (Deaf-first WP19, flag lesson_player). */
+.lesson-page {
+  color: var(--tm-text-primary);
+  font-size: var(--tm-font-16);
+}
+.lesson-page h1,
+.lesson-page h2,
+.lesson-page h3,
+.lesson-page p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.lesson-page h1 {
+  font-size: 1.5em;
+}
+.lesson-page h2 {
+  font-size: 1.25em;
+}
+.lesson-page h2.lesson-word {
+  font-size: 2em;
+}
+.lesson-page h3 {
+  font-size: 1.1em;
+}
+/* These take the focus after a step, so that the next Tab goes on from there. */
+.lesson-page h2:focus {
+  outline: none;
+}
+.lesson-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.lesson-page .ant-btn,
+.lesson-large .ant-btn {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.lesson-player .ant-radio-button-wrapper {
+  height: 44px;
+  line-height: 42px;
+}
+.lesson-player .learn-switch {
+  min-height: 44px;
+}
+.lesson-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 8px;
+  max-width: 720px;
+}
+.lesson-steps {
+  justify-content: space-between;
+  max-width: 720px;
+}
+.lesson-large.ant-modal {
+  top: 0;
+  max-width: 100vw;
+  margin: 0;
+  padding: 0;
+}
+.lesson-large .ant-modal-content {
+  min-height: 100dvh;
+  border-radius: 0;
+}
+.lesson-player-large .lesson-stage {
+  max-width: none;
+}
+.lesson-player-large .learn-video {
+  height: calc(100dvh - 220px);
+  max-height: none;
+}
+.lesson-go-on h2 {
+  margin: 0 0 8px;
+  font-size: 1.25em;
+  color: var(--tm-text-primary);
+}
+.lesson-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
