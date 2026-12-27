@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
 import { announce } from "../../../components/accessibility/announcer";
@@ -976,6 +976,14 @@ export default function ConversationView({
     });
   }
 
+  // A part that scrolls can be reached with the keyboard too.
+  const noticesRef = useRef(null);
+  const [noticesScroll, setNoticesScroll] = useState(false);
+  useLayoutEffect(() => {
+    const box = noticesRef.current;
+    setNoticesScroll(Boolean(box && box.scrollHeight > box.clientHeight + 1 && box.clientHeight > 0));
+  }, [undelivered, saidHere, status, conv.error, layout]);
+
   if (conv.removed) {
     // WP11: the host removed this person. Said plainly, once, with a way on. The words of the
     // conversation are gone from this page (the store dropped them), and nothing reconnects.
@@ -1388,6 +1396,13 @@ export default function ConversationView({
           }
         />
       )}
+      {/* Every notice in one part: on a small upright phone it gives way, and scrolls, before the
+          typing box is pushed off the screen (conversation.css). Elsewhere it changes nothing. */}
+      <div
+        className="conv-notices"
+        ref={noticesRef}
+        {...(noticesScroll ? { tabIndex: 0, role: "group", "aria-label": t("conversation.notices", "Notices") } : {})}
+      >
       {conv.noPlace ? (
         // R56-A1: this person was away for longer than a place is kept, and every place is taken
         // now. Not an end and not a removal: what was said stays, and they can ask again.
@@ -1492,6 +1507,7 @@ export default function ConversationView({
           action={saidHere.state === "saying" ? null : <Button onClick={() => setSaidHere(null)}>{t("common.dismiss", "Dismiss")}</Button>}
         />
       )}
+      </div>
 
       {isTeacher && <LessonPanel conversationId={conversationId} initialShare={initialShare} />}
 

@@ -221,6 +221,28 @@ describe("in the conversation", () => {
     expect(notice).toHaveTextContent(WORDS);
   });
 
+  it("the notices are one part before the captions; when there is no room for them it scrolls, also with the Tab key", async () => {
+    let room = 500;
+    const size = (name, get) => vi.spyOn(Element.prototype, name, "get").mockImplementation(get);
+    size("clientHeight", () => room);
+    size("scrollHeight", () => 200);
+    const ws = await open({ workspace: true });
+    say();
+    act(() => ws.serverClose(1006));
+    await flush();
+    const part = document.querySelector(".conv-notices");
+    expect(part.querySelector(".conv-banner")).toBeInTheDocument();
+    expect(part.querySelector(".conv-unsent")).toBeInTheDocument();
+    expect(part.nextElementSibling).toHaveClass("conv-body");
+    expect(part).not.toHaveAttribute("tabindex");
+    room = 100;
+    await pass(1500);
+    await connected();
+    expect(part).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("group", { name: "Notices" })).toBe(part);
+    vi.restoreAllMocks();
+  });
+
   it("a connection that drops is said on the typing box too, and a press goes to its notice", async () => {
     const ws = await open({ workspace: true });
     act(() => ws.serverClose(1006));
