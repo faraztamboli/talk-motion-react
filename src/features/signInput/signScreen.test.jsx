@@ -23,7 +23,7 @@ vi.mock("../landmarks/useLandmarker", () => ({
     return { isActive: true, status: "running", start: vi.fn(), stop: camera.stop, handsVisible: true, devices: [] };
   },
 }));
-vi.mock("../landmarks/LandmarkerView", () => ({ default: () => null }));
+vi.mock("../landmarks/LandmarkerView", () => ({ default: ({ overlay }) => overlay || null }));
 vi.mock("../models/ModelPicker", () => ({ default: () => <span>model picker</span> }));
 vi.mock("./useBrowserModel", () => ({ default: () => ({ status: "server", ready: false, predict: vi.fn(), legacyInput: null }) }));
 // The shared model: ready and naming its signs when a panel is given one, otherwise off.
@@ -418,6 +418,30 @@ describe("the two places where people sign", () => {
       fireEvent.click(screen.getByRole("button", { name: "not" }));
       expect(screen.queryByText("I didn't recognise that sign.")).toBeNull();
       expect(screen.queryByRole("button", { name: /without what is missing/ })).toBeNull();
+    });
+
+    it(`${name}: a button pressed with a hand that is still moving: the page says to hold still, then to sign`, async () => {
+      answersInTurn(sure("agree"), NOT);
+      renderWithProviders(panel(), { preloadedState: { flags: flagsState({ sign_screen: true }) } });
+      signOnce((...a) => camera.props.onFrame(...a));
+      signOnce((...a) => camera.props.onFrame(...a));
+      await screen.findByText("I didn't recognise that sign.");
+      const wave = (n) => act(() => {
+        for (let i = 0; i < n; i += 1) camera.props.onFrame(hand(0.3 + 0.02 * (i % 2)), { timestamp: (t += 33) });
+      });
+      wave(4);
+      expect(screen.getByText("Signing…")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Sign it again" }));
+      expect(screen.queryByText("Signing…")).toBeNull();
+      expect(screen.getByText("Hold your hands still for a moment, then sign it.")).toBeInTheDocument();
+      expect(screen.queryByText("Hold your hands still for a moment")).toBeNull();
+      wave(24);
+      expect(screen.getByText("Hold your hands still for a moment")).toBeInTheDocument(); // on the picture
+      act(() => {
+        for (let i = 0; i < 8; i += 1) camera.props.onFrame(hand(0.3), { timestamp: (t += 33) });
+      });
+      expect(screen.getByText("Sign it now. It goes in the same place.")).toBeInTheDocument();
+      expect(screen.queryByText("Hold your hands still for a moment")).toBeNull();
     });
 
     it(`${name}: with nothing but a missing sign there is nothing to send`, async () => {

@@ -1190,6 +1190,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.conv-kept__gap {
+  display: block;
+}
+.conv-draft-note--gap {
+  flex: 1 1 100%;
+}
 .conv-kept__item .ant-btn {
   min-height: 44px;
 }

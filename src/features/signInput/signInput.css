@@ -186,6 +186,11 @@
   align-items: center;
   gap: 8px;
 }
+/* On a narrow phone the words of a label are longer than the box: they wrap. */
+.tm-si-draft-head .ant-tag {
+  max-width: 100%;
+  white-space: normal;
+}
 .tm-si-draft-text {
   margin: 0;
   font-size: 1.4rem;
