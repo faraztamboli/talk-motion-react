@@ -86,7 +86,10 @@ export function defineJourney({ name, build = "app", flags = {}, variants = [{ i
         } catch (ex) {
           const [part] = left.splice(0, 1);
           const why = `${ex.message.split("\n")[0]}${site?.failures.length ? `; stand-in: ${site.failures[0]}` : ""}`;
-          if (part) record.check({ id: idOf(variant, part), ...about(part), result: "error", steps: [...steps], message: why });
+          // what was on the screen when it stopped, if there still is one
+          const picture = path.join(out, `${record.run_id}-${[variant.id, "stopped"].filter(Boolean).join("-")}.png`);
+          const taken = part && page && (await Promise.resolve().then(() => page.screenshot({ path: picture })).then(() => true, () => false));
+          if (part) record.check({ id: idOf(variant, part), ...about(part), result: "error", steps: [...steps], message: why, files: taken ? [picture] : [] });
         } finally {
           record.outside(site?.outside || []);
           await page?.close().catch(() => {});

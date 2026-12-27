@@ -23,7 +23,7 @@
 // or this place cannot check is in the record as "not-run", with the reason.
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import confirmedFacts from "./journeys/confirmed-facts.mjs";
 import document from "./journeys/document.mjs";
@@ -83,6 +83,10 @@ const journeys = names ? JOURNEYS.filter((j) => names.includes(j.name)) : JOURNE
 
 const unproven = (build_sha256) => ({ ...sourceState(ROOT), commit: null, dirty: true, build_sha256 });
 
+// Home waits for the classic service. The builds made here ask for it at this address, where a
+// stand-in of it answers (the same as for the other journeys, e2e/layout/mock-server.mjs).
+const CLASSIC_PORT = Number(process.env.E2E_MOCK_PORT || 8798);
+
 // The app as it is, and the same with two files exchanged for journeys that sign (their `build`).
 const BUILDS = {
   app: { given, dir: "dist", more: [], extra: {} },
@@ -106,7 +110,7 @@ function build(kind = "app") {
   }
   console.log(kind === "app" ? "building the app..." : "building the app with stand-ins for the hand tracker and the sign model...");
   const source = sourceState(ROOT);
-  const made = spawnSync(process.execPath, [path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), "build", ...more, "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], { cwd: ROOT, stdio: "inherit" });
+  const made = spawnSync(process.execPath, [path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), "build", ...more, "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], { cwd: ROOT, stdio: "inherit", env: { ...process.env, VITE_WS_SERVER_URL: `ws://localhost:${CLASSIC_PORT}` } });
   if (made.status !== 0) throw new Error("the build failed");
   // Changed while it was being built: it is not that commit either.
   const app = { ...source, dirty: source.dirty || sourceState(ROOT).dirty, build_sha256: hashBuild(dist), ...extra };
@@ -132,6 +136,7 @@ async function atStaging() {
 
 fs.mkdirSync(OUT, { recursive: true });
 const sites = {};
+let classic = null;
 if (environment === "staging") {
   const site = await atStaging();
   Object.keys(BUILDS).forEach((kind) => { sites[kind] = site; });
@@ -140,6 +145,7 @@ if (environment === "staging") {
     const { dist, app } = build(kind);
     sites[kind] = { place: standIn({ dist }), app };
   }
+  classic = spawn(process.execPath, [path.join(ROOT, "e2e", "layout", "mock-server.mjs"), String(CLASSIC_PORT)], { cwd: ROOT, stdio: "ignore" });
 }
 let fine = true;
 for (const name of wanted) {
@@ -154,6 +160,7 @@ for (const name of wanted) {
       // Nothing to do here: no browser is opened for it.
       if (!reason && known.some((k) => !k.cannot)) {
         target = await openTarget(name);
+        if (classic) await target.reach(CLASSIC_PORT);
         await journey.run({ target, place: site.place, record, out: OUT, settings });
       }
     } catch (ex) {
@@ -164,5 +171,6 @@ for (const name of wanted) {
     fine = record.finish(reason) && fine;
   }
 }
+classic?.kill();
 console.log(`Records and pictures: ${OUT}`);
 process.exit(fine ? 0 : 1);
