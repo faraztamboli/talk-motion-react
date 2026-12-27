@@ -16,7 +16,9 @@
 //   });
 //
 // `needs`: a part that cannot be checked everywhere. Where it cannot, it is recorded as "not-run"
-// with `why`; it is never left out and never counted as passed.
+// with `why`; it is never left out and never counted as passed. What only shows once the journey is
+// under way (a device that is too slow for it) is said with `cannotHere(why)`: the checks that are left
+// are recorded as "not-run" with that reason, and the run does not count as passed.
 import path from "node:path";
 
 export const QUIET = 2500;
@@ -54,6 +56,8 @@ const atRest = (page) => Promise.resolve().then(() => page.evaluate(() => new Pr
   };
   look();
 }))).catch(() => {});
+
+class CannotHere extends Error {}
 
 export function defineJourney({ name, build = "app", flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
   const idOf = (variant, part) => [name, variant.id, part.id].filter(Boolean).join("/");
@@ -106,6 +110,7 @@ export function defineJourney({ name, build = "app", flags = {}, variants = [{ i
           await play({
             page, site, target, settings, step, done,
             can: (id) => mine.some((p) => p.id === id),
+            cannotHere: (why) => { throw new CannotHere(why); },
             appears: (locator) => seen(locator, "visible"),
             goes: (locator) => seen(locator, "hidden"),
             /** The same, and a person can see it where they are, without scrolling or closing the keyboard. */
@@ -132,6 +137,10 @@ export function defineJourney({ name, build = "app", flags = {}, variants = [{ i
             },
           });
         } catch (ex) {
+          if (ex instanceof CannotHere) {
+            left.splice(0).forEach((part) => record.check({ id: idOf(variant, part), ...about(part), result: "not-run", steps: [...steps], message: ex.message }));
+            continue; // the finally below still closes everything
+          }
           const [part] = left.splice(0, 1);
           const why = `${ex.message.split("\n")[0]}${site?.failures.length ? `; stand-in: ${site.failures[0]}` : ""}`;
           // what was on the screen when it stopped, if there still is one
