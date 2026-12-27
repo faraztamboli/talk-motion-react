@@ -136,6 +136,30 @@ describe("with the on-screen keyboard open, the newest caption sits above it (W-
     expect(end.style.height).toBe("0px");
   });
 
+  it("brings the first captions down when the browser moved the top of the box off the screen", () => {
+    const first = [said(1, "Good morning.")];
+    const { box, container, rerender } = captionBox(first);
+    const start = container.querySelector(".conv-captions-start");
+    // Seen: y 180 to 668. The box is y 100 to 300, so its first 80 px are above the screen.
+    viewport.offsetTop = 180;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("80px");
+    rerender(<CaptionStream utterances={[...first, said(2, "Please sit down.")]} {...props} />);
+    expect(start.style.height).toBe("80px");
+    viewport.offsetTop = 0;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("0px");
+
+    // Somebody who reads further up is left alone: the words do not move under their eyes.
+    const captions = container.querySelectorAll(".conv-caption");
+    place(captions[captions.length - 1], 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    viewport.offsetTop = 180;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("0px");
+  });
+
   it("starts a caption taller than the part on the screen at its first line", () => {
     const first = [said(1, "Where is the lift?")];
     const { box, container, rerender } = captionBox(first);
