@@ -198,10 +198,12 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     s.comeIn();
     s.still();
     expect(s.rec().cameIn).toBe(true);
+    expect(s.rec().cameInSaid).toBe(true);
     act(() => s.rec().signAgain(s.rec().words[1].id)); // no longer
     expect(s.rec().cameIn).toBe(false);
     act(() => s.rec().signAgain(s.rec().words[1].id));
     expect(s.rec().cameIn).toBe(false);
+    expect(s.rec().cameInSaid).toBe(false);
   });
 
   it("with nothing to sign again, a straight movement into the picture is asked about: it may be a sign", async () => {

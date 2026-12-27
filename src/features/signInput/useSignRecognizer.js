@@ -71,6 +71,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
   const [waiting, setWaiting] = useState(false);
   const [holdStill, setHoldStill] = useState(false);
   const [cameIn, setCameIn] = useState(false);
+  const [cameInSaid, setCameInSaid] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -229,6 +230,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     setWaiting(segmenterRef.current.hold());
     setHoldStill(false);
     setCameIn(false);
+    setCameInSaid(false);
     setSigning(false);
     return { segments, reach: away && lastFrameAtRef.current - away.at <= REACH_MS ? away.requestId : null };
   }, []);
@@ -316,8 +318,12 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
           const comingIn = Boolean(again && again.by === null && event.entered && event.straight);
           if (!comingIn) predict(event.frames);
           setCameIn(comingIn);
+          setCameInSaid(comingIn);
           lastAwayRef.current = !comingIn && event.away && event.straight ? { requestId: requestIdRef.current, at } : null;
-        } else if (event.type === "signing") setSigning(true);
+        } else if (event.type === "signing") {
+          setSigning(true);
+          setCameInSaid(false);
+        }
         else if (event.type === "holdStill") setHoldStill(true);
         else if (event.type === "ready") {
           setWaiting(false);
@@ -362,6 +368,8 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     holdStill: waiting && holdStill,
     /** Asked for a sign again, only the hand coming into the picture was seen since. */
     cameIn: cameIn && state.again !== null,
+    /** The same for a screen reader: gone when the hands move again, so that each try is read out once. */
+    cameInSaid: cameInSaid && state.again !== null,
     sending,
     send,
     clear,

@@ -31,6 +31,7 @@ export default defineJourney({
     { id: "signed-again", title: "signed again, at once on coming back into the picture, it goes into the same place", ...about },
     { id: "signed-again-waits", title: "that sentence waits for a tap too", ...about },
     { id: "comes-in", title: "the hands were down when “Sign it again” was pressed, and come back in a straight line: even with a clear answer ready it is not read, it does not take the place, and the page says so", ...about },
+    { id: "comes-in-again", title: "the same a second time: the words are still there, each try was announced once in the page's live region, and both ways out can be used", ...about },
     { id: "comes-in-signed", title: "the sign made after that goes into the place", ...about },
     { id: "skipped", title: "skipped, the draft says that a sign is left out", ...about },
     { id: "skipped-waits", title: "that sentence waits for a tap too", ...about },
@@ -109,9 +110,23 @@ export default defineJourney({
     const beforeIn = await asked();
     await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
     await appears(question.getByText("Sign it now. It goes in the same place."));
+    // Every text the live region gets from now on: what a screen reader is given to read out.
+    await question.getByRole("status").evaluate((el) => {
+      window.__tmAnnounced = [];
+      new MutationObserver(() => el.textContent && window.__tmAnnounced.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
     await sign("Move in a straight line from outside the picture; the model would call it a clear “no”", [NO]);
     const told = await appears(question.getByText(/I only saw your hand come into the picture/));
     await done("comes-in", told && (await asked()) === beforeIn && (await appears(sentence(/hello.*not recognised.*food/s))), "the way in was read as a sign, took the place, or was not mentioned");
+    await step("Lower the hands again", () => page.evaluate(() => window.__tmSign.lower()));
+    await quiet();
+    await step("Move in the same way once more", () => page.evaluate(() => window.__tmSign.sign()));
+    await quiet();
+    const announced = await page.evaluate(() => window.__tmAnnounced);
+    await done("comes-in-again", announced.length === 2 && announced.every((words) => /not read as a sign/.test(words))
+      && (await appears(question.getByText(/I only saw your hand come into the picture/)))
+      && (await question.getByRole("button", { name: /^(Leave it out|Don't sign it again)$/, disabled: false }).count()) === 2
+      && (await asked()) === beforeIn, `announced: ${JSON.stringify(announced)}`);
     await step("Rest, and make the same movement", () => page.evaluate(() => window.__tmSign.sign()));
     await done("comes-in-signed", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
     await step("Done signing", () => press("Done signing"));

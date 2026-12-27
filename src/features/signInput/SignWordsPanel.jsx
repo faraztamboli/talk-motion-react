@@ -147,7 +147,7 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
       />
 
       {clear && (
-        <UnknownSign words={rec.words} againId={rec.againId} waiting={rec.waiting} cameIn={rec.cameIn} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
+        <UnknownSign words={rec.words} againId={rec.againId} waiting={rec.waiting} cameIn={rec.cameIn} cameInSaid={rec.cameInSaid} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
       )}
       {clear && cameraOn && shared.labels.length > 0 && <KnownSigns signs={everydayFirst(shared.labels)} />}
 
