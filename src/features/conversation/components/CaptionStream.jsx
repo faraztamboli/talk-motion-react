@@ -367,12 +367,12 @@ export default function CaptionStream({
       hand = performance.now();
     };
     const onScroll = () => {
-      // The event of showLatest's own scroll: still following, wherever that had to put the caption.
-      if (pinnedRef.current && Math.abs(box.scrollTop - ownTopRef.current) < 2) return;
       if (pinnedRef.current && performance.now() - hand > HAND_MS && layoutOf(box) !== layoutRef.current) {
         showLatest();
         return;
       }
+      // The event of showLatest's own scroll: still following, wherever that had to put the caption.
+      if (pinnedRef.current && Math.abs(box.scrollTop - ownTopRef.current) < 2) return;
       const finals = box.querySelectorAll('[role="log"] > .conv-caption');
       const latest = finals[finals.length - 1];
       const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
