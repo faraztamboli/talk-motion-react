@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
+import { COMPACT_QUERY } from "./useCompactLayout";
 import ReplyState from "./components/ReplyState";
 import { SLOW_ANSWER_MS, ANSWER_WAIT_MS } from "./hooks/useConversationSocket";
 import { resetPreferencesForTests } from "../preferences/store";
@@ -245,6 +246,49 @@ describe("in the conversation", () => {
     expect(part).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("group", { name: "Notices" })).toBe(part);
     vi.restoreAllMocks();
+  });
+
+  it("an upright phone: the low part under the captions scrolls to the line and the box, and back when it is over", async () => {
+    const wide = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: query === COMPACT_QUERY, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    const ws = await open({ workspace: true });
+    const dock = document.querySelector(".conv-dock--portrait");
+    const tray = document.querySelector(".conv-tray");
+    // The dock is 200 px high; the ways to answer take 120 of them, the line and the box 110.
+    Object.defineProperty(dock, "clientHeight", { configurable: true, value: 200 });
+    dock.getBoundingClientRect = () => ({ top: 300, bottom: 500, height: 200 });
+    tray.getBoundingClientRect = () => ({ top: 420 - dock.scrollTop, height: 300 });
+    Object.defineProperty(document.querySelector(".conv-typing"), "offsetHeight", { configurable: true, value: 110 });
+    const drop = async (socket) => {
+      act(() => socket.serverClose(1006));
+      await flush();
+    };
+    const back = async () => {
+      await pass(1500);
+      return connected();
+    };
+    await drop(ws);
+    expect(dock.scrollTop).toBe(120);
+    fireEvent.click(line());
+    const part = document.querySelector(".conv-notices");
+    expect(part).toHaveClass("conv-notices--open");
+    const second = await back();
+    expect(line()).toBeNull();
+    expect(dock.scrollTop).toBe(0);
+    // and the notices do not keep the room they were given
+    expect(part).not.toHaveClass("conv-notices--open");
+    // Scrolled by the person meanwhile: left there.
+    await drop(second);
+    dock.scrollTop = 160;
+    const third = await back();
+    expect(dock.scrollTop).toBe(160);
+    // Room enough: nothing is scrolled.
+    dock.scrollTop = 0;
+    Object.defineProperty(dock, "clientHeight", { configurable: true, value: 240 });
+    await drop(third);
+    expect(line()).toBeInTheDocument();
+    expect(dock.scrollTop).toBe(0);
+    window.matchMedia = wide;
   });
 
   it("a connection that drops is said on the typing box too, and a press goes to its notice", async () => {

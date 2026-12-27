@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Input, Space } from "antd";
 import { AudioOutlined, DownOutlined, EditOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -236,6 +236,13 @@ function shownPart(box) {
   return { top, bottom, hiddenAbove: Math.max(0, top - r.top), hiddenBelow: Math.max(0, r.bottom - bottom), cut: top > r.top + 1 || bottom < r.bottom - 1 };
 }
 
+/** Where the box is and how much it holds: it changes with the layout, not when somebody scrolls. */
+function layoutOf(box) {
+  const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+  return [box.clientHeight, box.scrollHeight, box.getBoundingClientRect().top, viewport?.offsetTop, viewport?.height].map((x) => Math.round(x || 0)).join();
+}
+const HAND_MS = 1000; // this long after a wheel, a finger or a key, a scroll is the person's
+
 /**
  * The shared transcript: final captions with speaker labels, plus text still being
  * recognised for each speaker. Speech shows a microphone icon, typed text a pencil, so the
@@ -272,6 +279,7 @@ export default function CaptionStream({
   const partialEntries = Object.entries(partials).filter(([, text]) => text);
 
   const pinnedRef = useRef(true); // following the newest caption (not scrolled up to read)
+  const layoutRef = useRef(""); // the layout the newest caption was last brought into sight in
   const countRef = useRef(utterances.length);
   // Captions that arrived while the person was reading further up (W-7).
   const [unseen, setUnseen] = useState(0);
@@ -310,7 +318,14 @@ export default function CaptionStream({
     } else {
       box.scrollTop = box.scrollHeight;
     }
+    layoutRef.current = layoutOf(box);
   };
+
+  // A notice that comes or goes moves the box, or changes what it holds, and keeps its size: no
+  // observer tells. So after every change of the page: still following means still in sight.
+  useLayoutEffect(() => {
+    if (pinnedRef.current && boxRef.current && layoutOf(boxRef.current) !== layoutRef.current) showLatest();
+  });
 
   // A new caption is followed only when the person is following the newest one, or when it is
   // their own words. Someone who scrolled up to read is left where they are, and a button
@@ -340,7 +355,20 @@ export default function CaptionStream({
   useEffect(() => {
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === "undefined") return undefined;
+    // Only the person ends the following. The browser scrolls the box too when its size or what is
+    // in it changes; that event comes before the observer below has put things right, and used to
+    // count as "scrolled up to read", for good (found on an Android emulator by the reviewer).
+    // Asked by the layout, not by the finger alone: a screen reader or voice control scrolls
+    // without one, and must be able to.
+    let hand = -Infinity;
+    const onHand = () => {
+      hand = performance.now();
+    };
     const onScroll = () => {
+      if (pinnedRef.current && performance.now() - hand > HAND_MS && layoutOf(box) !== layoutRef.current) {
+        showLatest();
+        return;
+      }
       const finals = box.querySelectorAll('[role="log"] > .conv-caption');
       const latest = finals[finals.length - 1];
       const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -359,6 +387,8 @@ export default function CaptionStream({
     });
     observer.observe(box);
     box.addEventListener("scroll", onScroll, { passive: true });
+    const hands = ["wheel", "touchmove", "keydown", "mousedown"];
+    hands.forEach((type) => box.addEventListener(type, onHand, { passive: true }));
     // The on-screen keyboard opening or closing changes the shown part, not the box.
     const viewport = typeof window !== "undefined" ? window.visualViewport : null;
     const onViewport = () => {
@@ -370,6 +400,7 @@ export default function CaptionStream({
     return () => {
       observer.disconnect();
       box.removeEventListener("scroll", onScroll);
+      hands.forEach((type) => box.removeEventListener(type, onHand));
       viewport?.removeEventListener("resize", onViewport);
       viewport?.removeEventListener("scroll", onViewport);
     };
