@@ -1280,7 +1280,7 @@ export default function ConversationView({
   // of a phone closes on the way.
   const showNotice = (which) => {
     const all = rootRef.current?.querySelectorAll(
-      { here: ".conv-said-here", words: ".conv-unsent:not(.conv-said-here)", connection: ".conv-no-place, .conv-banner" }[which]
+      { here: ".conv-said-here", words: ".conv-unsent:not(.conv-said-here)", connection: ".conv-no-place, .conv-banner", error: ".conv-error-notice" }[which]
     );
     const notice = all?.[all.length - 1];
     if (!notice) return;
@@ -1292,6 +1292,7 @@ export default function ConversationView({
       entries={undelivered}
       saidHere={saidHere}
       connection={conv.noPlace ? "full" : !lostConnection ? null : endedAway ? "ended" : speakHere ? "here" : status === "closed" ? "closed" : "lost"}
+      error={conv.error ? conv.error.message || conv.error.code : null}
       onShow={showNotice}
     />
   );
@@ -1449,6 +1450,7 @@ export default function ConversationView({
           type="warning"
           showIcon
           closable
+          className="conv-error-notice"
           onClose={() => dispatch(errorCleared())}
           message={conv.error.message || conv.error.code}
         />

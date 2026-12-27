@@ -75,13 +75,33 @@ describe("the line itself", () => {
 
   it.each([
     ["saying", "This device is saying it…", false],
-    ["said", "This device said it.", false],
     ["failed", "This device could not say it.", true],
-  ])("said by the device itself (%s) comes before older words", (state, said, warning) => {
+  ])("the device itself (%s): comes before older words, which are counted", (state, said, warning) => {
     show({ saidHere: { text: "Thank you.", state }, entries: [entry("unsent")], connection: "here" });
     expect(line()).toHaveTextContent(`${said} “Thank you.”`);
-    expect(line()).not.toHaveTextContent("more");
+    expect(line()).toHaveTextContent("and 1 more");
     expect(line().classList.contains("is-warning")).toBe(warning);
+  });
+
+  it("once the device has said it, words that still need a decision come first", () => {
+    const saidHere = { text: "Thank you.", state: "said" };
+    const { rerender } = show({ saidHere, entries: [entry("checking")], connection: "here" });
+    expect(line()).toHaveTextContent(`This may not have been said. “${WORDS}”`);
+    expect(line()).not.toHaveTextContent("Thank you.");
+    expect(line()).not.toHaveTextContent("more");
+    // With none, or only words that are being answered for, it says what the device did.
+    rerender(<ReplyState entries={[entry("sending")]} saidHere={saidHere} connection="here" onShow={() => {}} />);
+    expect(line()).toHaveTextContent("Said by this device, not in the conversation. “Thank you.”");
+    expect(line().classList.contains("is-warning")).toBe(false);
+    expect(line()).not.toHaveTextContent("more");
+  });
+
+  it("what else went wrong, when nothing else is to be said", () => {
+    const { rerender } = show({ error: "Too many suggestion requests" });
+    expect(line()).toHaveTextContent("Too many suggestion requests");
+    expect(line()).toHaveClass("is-warning");
+    rerender(<ReplyState entries={[]} saidHere={null} connection="lost" error="Too many suggestion requests" onShow={() => {}} />);
+    expect(line()).toHaveTextContent("No connection.");
   });
 
   it.each([
@@ -103,7 +123,9 @@ describe("the line itself", () => {
     fireEvent.click(line());
     rerender(<ReplyState entries={[]} saidHere={null} connection="lost" onShow={onShow} />);
     fireEvent.click(line());
-    expect(onShow.mock.calls.flat()).toEqual(["words", "here", "connection"]);
+    rerender(<ReplyState entries={[]} saidHere={null} connection={null} error="x" onShow={onShow} />);
+    fireEvent.click(line());
+    expect(onShow.mock.calls.flat()).toEqual(["words", "here", "connection", "error"]);
   });
 
   it("is not read out by itself: the notice is", () => {
@@ -211,6 +233,32 @@ describe("in the conversation", () => {
     expect(line()).toBeNull();
   });
 
+  it("an error of the server is said on the typing box, until it is closed", async () => {
+    const ws = await open({ workspace: true });
+    act(() => ws.serverSend({ type: "error", payload: { code: "rate_limited", message: "Too many suggestion requests", ref_id: null } }));
+    expect(line()).toHaveTextContent("Too many suggestion requests");
+    fireEvent.click(line());
+    const notice = document.querySelector(".conv-error-notice");
+    expect(notice).toHaveFocus();
+    fireEvent.click(notice.querySelector(".ant-alert-close-icon"));
+    expect(line()).toBeNull();
+  });
+
+  it("the connection dies on one reply, and the device says the next: the first is not hidden by it", async () => {
+    vi.stubGlobal("SpeechSynthesisUtterance", class {});
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [{ lang: "en-US", localService: true, name: "Device" }], cancel() {}, speak() {} });
+    const ws = await open({ workspace: true, offline_mode: true });
+    say();
+    act(() => ws.serverClose(1006));
+    await flush();
+    fireEvent.change(box(), { target: { value: "Thank you." } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(line()).toHaveTextContent("This device is saying it… “Thank you.”");
+    expect(line()).toHaveTextContent("and 1 more");
+    act(() => device.done(true));
+    expect(line()).toHaveTextContent(`This may not have been said. “${WORDS}”`);
+  });
+
   it("words this device says itself (offline_mode): said on the typing box, before and after", async () => {
     vi.stubGlobal("SpeechSynthesisUtterance", class {});
     vi.stubGlobal("speechSynthesis", { getVoices: () => [{ lang: "en-US", localService: true, name: "Device" }], cancel() {}, speak() {} });
@@ -221,7 +269,7 @@ describe("in the conversation", () => {
     say();
     expect(line()).toHaveTextContent(`This device is saying it… “${WORDS}”`);
     act(() => device.done(true));
-    expect(line()).toHaveTextContent(`This device said it. “${WORDS}”`);
+    expect(line()).toHaveTextContent(`Said by this device, not in the conversation. “${WORDS}”`);
     fireEvent.click(line());
     expect(document.querySelector(".conv-said-here")).toHaveFocus();
   });
