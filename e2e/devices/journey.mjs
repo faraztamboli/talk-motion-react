@@ -23,6 +23,24 @@ export const QUIET = 2500;
 export const IN_TIME = 20000; // for things that take a second or two on a phone
 const OPENS = 60000;
 
+/**
+ * How much of a control or a text a person can see now, from 0 to 1: inside the part of the page
+ * that is on the screen (visualViewport: a keyboard may cover the rest), and inside every box
+ * around it that scrolls or cuts off. A notice can be "visible" to a browser and be off the screen.
+ */
+const inSightNow = (locator) => locator.first().evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const { offsetTop, offsetLeft, height, width } = window.visualViewport;
+  let [top, bottom, left, right] = [Math.max(r.top, offsetTop), Math.min(r.bottom, offsetTop + height), Math.max(r.left, offsetLeft), Math.min(r.right, offsetLeft + width)];
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(p);
+    const q = p.getBoundingClientRect();
+    if (overflowY !== "visible") [top, bottom] = [Math.max(top, q.top), Math.min(bottom, q.bottom)];
+    if (overflowX !== "visible") [left, right] = [Math.max(left, q.left), Math.min(right, q.right)];
+  }
+  return r.width && r.height ? (Math.max(0, bottom - top) * Math.max(0, right - left)) / (r.width * r.height) : 0;
+});
+
 /** Waits until the page has stopped scrolling (at most 1.5 s): a picture taken on the way shows bars out of place. */
 const atRest = (page) => Promise.resolve().then(() => page.evaluate(() => new Promise((resolve) => {
   const start = performance.now();
@@ -90,6 +108,21 @@ export function defineJourney({ name, build = "app", flags = {}, variants = [{ i
             can: (id) => mine.some((p) => p.id === id),
             appears: (locator) => seen(locator, "visible"),
             goes: (locator) => seen(locator, "hidden"),
+            /** The same, and a person can see it where they are, without scrolling or closing the keyboard. */
+            inSight: async (locator) => {
+              if (!(await seen(locator, "visible"))) return false;
+              const until = Date.now() + 3000; // the page may still be moving
+              do {
+                if ((await inSightNow(locator).catch(() => 0)) > 0.98) return true;
+                await new Promise((r) => { setTimeout(r, 150); });
+              } while (Date.now() < until);
+              return false;
+            },
+            /** Brings up the on-screen keyboard on this text box, where there is one. The step says which. */
+            typeIn: (box) => {
+              const kb = target.screenKeyboard;
+              return step(kb ? `Press the text box: the keyboard comes up (${kb.how})` : "Press the text box (no on-screen keyboard here)", () => (kb ? kb.open(page, box) : box.click()));
+            },
             quiet: () => new Promise((r) => { setTimeout(r, QUIET); }),
             /** Opens an address and waits for `first`, which the page shows when it is ready. */
             visit: async (address, first) => {
