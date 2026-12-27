@@ -1695,6 +1695,30 @@
     min-height: min(9.5rem, 40%);
   }
 }
+/* A short one: the dock keeps one height whatever the notices hold, so the typing box does not
+   move under the finger, or under the keyboard, when a second notice comes. Room for the ways to
+   answer, the line, the box and Speak. A press on the line gives the notices room for their
+   buttons (conv-notices--open), until the person goes back to the box. */
+@media (max-width: 559px) and (max-height: 760px), (max-width: 767px) and (max-height: 760px) and (orientation: portrait) {
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices {
+    flex-shrink: 1000;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-dock {
+    flex: 0 1 min(12.5rem, 40%);
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices--open {
+    flex-shrink: 1;
+    min-height: min(10rem, 40%);
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state):has(.conv-notices--open) .conv-dock {
+    flex-shrink: 1000;
+    min-height: 6rem;
+  }
+  /* In a group the list of people takes a row; the line that says who is talking is scrolled to. */
+  .conv-root:has(.conv-group):has(.conv-reply-state):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
+    min-height: 9.25rem;
+  }
+}
 
 /* Said by the device itself (WP15): what happened, the words, and one button beside them. */
 .conv-said-here.ant-alert {
