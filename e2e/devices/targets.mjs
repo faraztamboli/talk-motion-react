@@ -42,6 +42,7 @@ export const TARGETS = {
   "chrome-small-phone-size-dark": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: SMALL_PHONE, theme: "dark", usual: true },
   "chrome-desktop-large-text": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: { ...DESKTOP, reducedMotion: "reduce" }, textSize: "xl" },
   "chrome-phone-size-large-text": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: { ...PHONE, reducedMotion: "reduce" }, textSize: "xl" },
+  "chrome-short-phone-size-large-text": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: { ...PHONE, viewport: { width: 390, height: 628 }, reducedMotion: "reduce" }, textSize: "xl" },
   // Playwright's own builds of the other two engines (npx playwright-core install webkit firefox).
   // Its WebKit is not Safari: it shares the engine, not the phone.
   "webkit-desktop": { engine: "webkit", launch: () => ({}), context: DESKTOP },
