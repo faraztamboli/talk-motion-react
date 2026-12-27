@@ -219,6 +219,10 @@ describe("in the conversation", () => {
     const notice = document.querySelector(".conv-unsent");
     expect(notice).toHaveFocus();
     expect(notice).toHaveTextContent(WORDS);
+    // on a small phone the notices have more room from here on, until the person types again
+    expect(notice.parentElement).toHaveClass("conv-notices", "conv-notices--open");
+    act(() => box().focus());
+    expect(notice.parentElement).not.toHaveClass("conv-notices--open");
   });
 
   it("the notices are one part before the captions; when there is no room for them it scrolls, also with the Tab key", async () => {
