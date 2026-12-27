@@ -19,8 +19,11 @@ export default defineJourney({
   variants: [{ id: "flag-off", flags: { offline_mode: false } }, { id: "flag-on", flags: { offline_mode: true } }],
   parts: [
     { id: "opens", title: "the conversation opens, and the other person's words can be read", ...about },
+    { id: "words-in-sight", title: "while the person types, the other person's first words can be seen, also with an on-screen keyboard open", ...about },
     { id: "told", title: "when the connection dies during Speak, the words stay on the screen and the page says they are not said yet", ...about },
+    { id: "told-in-sight", title: "that they are not said yet stands on the typing box and can be seen where the person is, also with an on-screen keyboard open", ...about },
     { id: "not-lost", title: "when the connection is found to be gone, the words are still there and the page says they may not have been said", ...about },
+    { id: "not-lost-in-sight", title: "that they may not have been said can be seen in the same place, and a press on it leads to the whole notice", ...about },
     { id: "once", title: "connected again, the reply is said once, and the notice goes away", ...about },
     { id: "quiet", title: "after that it is not said a second time", ...about },
   ],
@@ -28,11 +31,12 @@ export default defineJourney({
     // a server that confirms each message and says where its sound went, as the WP15 one does
     prepare: (server) => Object.assign(server, { answers: true, remembers: true, sounds: true }),
   },
-  async play({ page, site, step, done, appears, goes, quiet, visit }) {
+  async play({ page, site, step, done, appears, goes, inSight, typeIn, quiet, visit }) {
     const { server } = site;
     const words = page.getByText(REPLY, { exact: true });
     const box = page.getByRole("textbox", { name: "Type what you want to say" });
     const notice = (start) => page.getByRole(/^Still/.test(start) ? "status" : "alert").filter({ hasText: start }).filter({ hasText: REPLY });
+    const line = (start) => page.getByRole("button", { name: new RegExp(`^${start}`) }).filter({ hasText: REPLY });
     const warning = page.getByRole("alert").filter({ hasText: REPLY });
     const said = () => server.spoken.filter((u) => u.text === REPLY).length;
     const played = () => server.played.filter((text) => text === REPLY).length;
@@ -42,14 +46,24 @@ export default defineJourney({
     await step("The other person speaks", async () => server.say(1, THEIRS));
     await done("opens", await appears(page.getByText(THEIRS, { exact: true })));
 
+    await typeIn(box);
+    await done("words-in-sight", (await inSight(page.getByText(THEIRS, { exact: true }))) && (await inSight(box)), "they are off the screen, or the typing box is");
     await step("Type a reply", () => box.fill(REPLY));
     await step("The connection dies without a sign", async () => server.deafen("lost"));
     await step("Press Speak", () => page.getByRole("button", { name: "Speak", exact: true }).click());
     await done("told", await appears(notice("Still sending. Not said yet.")), "no notice that the words are not said yet");
+    await typeIn(box);
+    await done("told-in-sight", (await inSight(line("Still sending. Not said yet."))) && (await inSight(box)), "it is off the screen, or the typing box is");
 
     server.socketDown = true;
     await step("The page finds out that the connection is gone", async () => {});
     await done("not-lost", (await appears(notice("This may not have been said."))) && said() === 0, `no notice, or it was said ${said()} times`);
+    // The keyboard is left as it is: with offline_mode off the text box is switched off by now, under it.
+    const seenThere = (await inSight(line("This may not have been said."))) && (await inSight(box));
+    await step("Press the line on the typing box", () => line("This may not have been said.").click());
+    const reached = await notice("This may not have been said.").first().evaluate((el) => el === document.activeElement);
+    const whole = await inSight(notice("This may not have been said."));
+    await done("not-lost-in-sight", seenThere && reached && whole, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}`);
 
     await step("The connection comes back", async () => { server.socketDown = false; });
     await appears(page.getByText("You: Online"));

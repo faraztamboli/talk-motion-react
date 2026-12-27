@@ -27,6 +27,7 @@ const DESKTOP = { viewport: { width: 1440, height: 900 } };
 //   reach(port)    makes http://localhost:<port> on the device lead to this computer
 //   detect(page)   { target, seen }: what the browser and the device say about themselves
 //   close()        ends what it started and nothing else
+//   screenKeyboard null, or { how, open(page, box) }: brings up the on-screen keyboard on this text box
 //   keyboard       whether the device has a keyboard with a Tab key; tabKey, if Tab alone does
 //                  not reach buttons there
 // Of the page the journeys use: goto, url, screenshot, viewportSize, evaluate (reading only),
@@ -40,6 +41,7 @@ export const TARGETS = {
   "chrome-phone-size": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: PHONE, usual: true },
   "chrome-small-phone-size-dark": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: SMALL_PHONE, theme: "dark", usual: true },
   "chrome-desktop-large-text": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: { ...DESKTOP, reducedMotion: "reduce" }, textSize: "xl" },
+  "chrome-phone-size-large-text": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: { ...PHONE, reducedMotion: "reduce" }, textSize: "xl" },
   // Playwright's own builds of the other two engines (npx playwright-core install webkit firefox).
   // Its WebKit is not Safari: it shares the engine, not the phone.
   "webkit-desktop": { engine: "webkit", launch: () => ({}), context: DESKTOP },
@@ -82,7 +84,39 @@ const readPage = (page) => page.evaluate(async () => {
   };
 });
 
-/** Opens a target. Gives { newContext, reach, detect, close, keyboard, tabKey }. */
+// A phone's size in a desktop browser has no on-screen keyboard. This stands in for one, reported to
+// the page the way browsers report a real one: the page keeps its size, only its lower part is
+// covered, and the visible part moves just far enough to show the text box (as Chrome on Android
+// and Safari do). A finger, and what a real keyboard does besides, are not part of it.
+const KEYBOARD_PART = 0.4; // of the height; 312 of 811 px on Android 15, Chrome 124
+const standInKeyboard = {
+  how: "a stand-in keyboard over the lower part of the page",
+  prepare: () => {
+    window.__tmKeyboard = { height: 0, moved: 0 };
+    const proto = window.VisualViewport.prototype;
+    const height = Object.getOwnPropertyDescriptor(proto, "height");
+    const offsetTop = Object.getOwnPropertyDescriptor(proto, "offsetTop");
+    Object.defineProperty(proto, "height", { configurable: true, get() { return height.get.call(this) - window.__tmKeyboard.height; } });
+    Object.defineProperty(proto, "offsetTop", { configurable: true, get() { return offsetTop.get.call(this) + window.__tmKeyboard.moved; } });
+    // It goes when the focus goes to something that is not typed in, as a real one does.
+    document.addEventListener("focusin", (e) => {
+      if (!window.__tmKeyboard.height || e.target.matches("input, textarea, [contenteditable]")) return;
+      window.__tmKeyboard = { height: 0, moved: 0 };
+      ["resize", "scroll"].forEach((type) => window.visualViewport.dispatchEvent(new Event(type)));
+    });
+  },
+  open: async (page, box) => {
+    await box.click();
+    await box.evaluate((el, part) => {
+      const covered = Math.round(window.innerHeight * part);
+      const below = el.getBoundingClientRect().bottom + 8 - (window.innerHeight - covered);
+      window.__tmKeyboard = { height: covered, moved: Math.max(0, Math.min(covered, Math.round(below))) };
+      ["resize", "scroll"].forEach((type) => window.visualViewport.dispatchEvent(new Event(type)));
+    }, KEYBOARD_PART);
+  },
+};
+
+/** Opens a target. Gives { newContext, reach, detect, close, keyboard, screenKeyboard, tabKey }. */
 export async function openTarget(name) {
   const t = TARGETS[name];
   if (!t) throw new Error(`unknown target ${name}; one of ${Object.keys(TARGETS).join(", ")}`);
@@ -102,7 +136,12 @@ export async function openTarget(name) {
     keyboard: hasKeyboard(name),
     // On a Mac, Safari's Tab goes to text boxes only unless it is told otherwise; Option+Tab goes everywhere.
     tabKey: t.engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab",
-    newContext: () => browser.newContext({ locale: "en-US", ...(t.engine === "firefox" ? plain : t.context) }),
+    screenKeyboard: t.context.hasTouch ? standInKeyboard : null,
+    newContext: async () => {
+      const context = await browser.newContext({ locale: "en-US", ...(t.engine === "firefox" ? plain : t.context) });
+      if (t.context.hasTouch) await context.addInitScript(standInKeyboard.prepare);
+      return context;
+    },
     reach: async () => {},
     detect: async (page) => {
       const seen = await readPage(page);
@@ -180,6 +219,18 @@ async function openAndroid() {
   const ports = [];
   return {
     keyboard: false,
+    screenKeyboard: {
+      how: "the device's own keyboard",
+      open: async (page, box) => {
+        await box.click();
+        for (let i = 0; i < 40; i += 1) {
+          // Shown, and the page was told: what can be seen is smaller than the page.
+          if ((await keyboardShown()) && (await page.evaluate(() => visualViewport.height < innerHeight * 0.85))) return;
+          await new Promise((r) => { setTimeout(r, 150); });
+        }
+        throw new Error("android-chrome: the keyboard did not open");
+      },
+    },
     // One browser, one context: the device's own Chrome. A second person needs a second device.
     // A journey closes its context when it is done, and with it the browser: the next one opens it again.
     newContext: async () => {
