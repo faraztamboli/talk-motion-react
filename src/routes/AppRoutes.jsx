@@ -608,6 +608,18 @@ function AppRoutes(props) {
         />
       </Route>
 
+      {/* What a person offered to the sign dictionary: also without the flag, to take it back. */}
+      <Route path="/learn/dictionary/mine" element={<PrivateRoute auth="api" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <MySignRecordingsPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
       {/* The sign dictionary (Deaf-first WP17, WP18): API account, flag sign_dictionary. */}
       <Route path="/learn/dictionary" element={<FlagRoute flag="sign_dictionary" auth="api" fallback="404" />}>
         <Route
@@ -615,14 +627,6 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <SignDictionaryPage />
-            </React.Suspense>
-          }
-        />
-        <Route
-          path="mine"
-          element={
-            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
-              <MySignRecordingsPage />
             </React.Suspense>
           }
         />

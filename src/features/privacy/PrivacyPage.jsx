@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
 import { notices } from "../../components/accessibility/notices";
 import { useFlag } from "../../hooks/useFlag";
+import { listMine } from "../signDictionary/api";
+import { HERE as SIGNS } from "../signDictionary/words";
 import { downloadMyData, getPrivacy, requestAccountDeletion, setKeepDays, withdrawAccountDeletion } from "./api";
 import "../conversation/history.css";
 
@@ -55,6 +57,11 @@ export default function PrivacyPage() {
       .catch((err) => setError(err.message));
   }, []);
   useEffect(load, [load]);
+  // Videos the person offered to the sign dictionary. Without any there is nothing to say (404 or empty).
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    listMine().then((all) => setOffered(all.length > 0), () => {});
+  }, []);
 
   const say = (message) => {
     setSaid(message);
@@ -290,6 +297,16 @@ export default function PrivacyPage() {
           {t("conversation.startNew", "Start a conversation")}
         </Link>
       </section>
+
+      {offered && (
+        <section className="priv-section" aria-labelledby={`${ids}signs`}>
+          <h2 id={`${ids}signs`}>{t("privacy.signsTitle", "My sign recordings")}</h2>
+          <p>{t("privacy.signsText", "Videos of you that you offered to the sign dictionary. You can say no to a use, or take a recording back, at any time.")}</p>
+          <Link className="hist-link" to={`${SIGNS}/mine`}>
+            {t("privacy.signsOpen", "See them and take them back")}
+          </Link>
+        </section>
+      )}
 
       <section className="priv-section" aria-labelledby={`${ids}backup`}>
         <h2 id={`${ids}backup`}>{t("privacy.backupTitle", "Backups")}</h2>

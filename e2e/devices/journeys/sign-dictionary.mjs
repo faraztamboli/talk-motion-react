@@ -97,6 +97,6 @@ export default defineJourney({
     const sure = page.getByRole("alertdialog", { name: "Take this recording back?" });
     const asked = (await appears(sure)) && calls("/withdraw").length === 0;
     await step("Press Take it back in the question", () => sure.getByRole("button", { name: "Take it back" }).click());
-    await done("taken-back", asked && (await appears(page.getByText(/It is not used for anything/))) && (await page.getByRole("checkbox").count()) === 0, `asked: ${asked}`);
+    await done("taken-back", asked && (await appears(page.getByText(/The dictionary does not use it any more/))) && (await page.getByRole("checkbox").count()) === 0, `asked: ${asked}`);
   },
 });

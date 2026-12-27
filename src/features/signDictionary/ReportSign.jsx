@@ -4,16 +4,17 @@ import { Button, Input } from "antd";
 import { FlagOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import AccessibleModal from "../../components/accessibility/AccessibleModal";
-import { reportGenerated, reportRecording } from "./api";
+import { reportGenerated, reportLibraryVideo, reportRecording } from "./api";
 import { REASONS, useReason } from "./words";
 import "./signDictionary.css";
 
 /**
- * "This sign is wrong" (TM-SIGN-007): about a recording in the dictionary, or, without one, about a
- * word the computer signed, which the person writes down. A sign reviewer reads it; nothing is
- * taken away by a report alone.
+ * "This sign is wrong" (TM-SIGN-007): about a recording in the dictionary, about a `video` of the
+ * library for `word`, or, without either, about a word the computer signed, which the person writes
+ * down. A sign reviewer reads it. "This video should not be here" takes a recording out of the
+ * dictionary until a reviewer has looked; nothing else is taken away by a report alone.
  */
-export default function ReportSign({ recordingId, word }) {
+export default function ReportSign({ recordingId, word, video }) {
   const { t } = useTranslation();
   const reason = useReason();
   const ids = useId();
@@ -34,7 +35,7 @@ export default function ReportSign({ recordingId, word }) {
     setOpen(true);
   };
   const send = async () => {
-    if (!recordingId && !which.trim()) {
+    if (!recordingId && !video && !which.trim()) {
       setError(t("signs.report.needWord", "Write which word was signed wrong."));
       return;
     }
@@ -46,6 +47,7 @@ export default function ReportSign({ recordingId, word }) {
     setError(null);
     try {
       if (recordingId) await reportRecording(recordingId, why, note.trim());
+      else if (video) await reportLibraryVideo(word, video, why, note.trim());
       else await reportGenerated(which.trim(), why, note.trim());
       setOpen(false);
       setSent(true);
@@ -71,7 +73,7 @@ export default function ReportSign({ recordingId, word }) {
         confirmLoading={busy}
         title={word ? `${name}: ${word}` : name}
       >
-        {!recordingId && (
+        {!recordingId && !video && (
           <label className="signs-field">
             {t("signs.report.which", "Which word was signed wrong?")}
             <Input value={which} maxLength={80} onChange={(e) => setWhich(e.target.value)} />
@@ -100,4 +102,4 @@ export default function ReportSign({ recordingId, word }) {
   );
 }
 
-ReportSign.propTypes = { recordingId: PropTypes.string, word: PropTypes.string };
+ReportSign.propTypes = { recordingId: PropTypes.string, word: PropTypes.string, video: PropTypes.string };
