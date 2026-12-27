@@ -33,6 +33,7 @@ import PublishStep from "../designer/PublishStep";
 import { AddVideosModal } from "../../teach/courseModals";
 import { normalizeDetails } from "../normalizeRecording";
 import { linkAddress, linkSecret } from "./visibility";
+import { FLAG_NAMES, envDefaults } from "../../../config/flags";
 
 const SECRET = "a".repeat(39) + "1";
 const SECOND = "b".repeat(39) + "2";
@@ -68,7 +69,7 @@ function app(ui, { flag = true, at = "/", path = "/" } = {}) {
       </MemoryRouter>
     </Provider>
   );
-  return { place: () => place };
+  return { place: () => place, asked: () => Object.values(store.getState()[classicApi.reducerPath].queries).map((q) => q.endpointName) };
 }
 const viewer = (options = {}) => app(<RecordingViewer />, { at: "/video-subtitles/library/7", path: "/video-subtitles/library/:recordingId", ...options });
 const called = (name) => server.calls.filter((c) => c.name === name).map((c) => c.args);
@@ -98,6 +99,11 @@ beforeEach(() => {
 afterEach(() => {
   Modal.destroyAll();
   delete window.navigator.clipboard;
+});
+
+it("the four choices are known as a flag, and off", () => {
+  expect(FLAG_NAMES).toContain("video_visibility");
+  expect(envDefaults({}).video_visibility).toBe(false);
 });
 
 describe("the address of a link", () => {
@@ -301,8 +307,9 @@ describe("in the lists", () => {
 
   it("my videos: the choice is in words and opens the four choices of that video", async () => {
     listed([row(7, { visibility: "classroom" }), row(8, { visibility: "private" })]);
-    app(<RecordingLibrary mode="personal" />);
+    const { asked } = app(<RecordingLibrary mode="personal" />);
     expect(await screen.findByText("My classes")).toBeInTheDocument();
+    expect(asked()).not.toContain("getRecordingDetails"); // nothing is asked before a video is chosen
     expect(screen.getByText("Only me")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(called("getVideoRecordingDetails")).toEqual([]);
@@ -366,9 +373,10 @@ describe("in the lists", () => {
     expect(lists().at(-1)).toEqual(["tok", "public", "", 0, 24, ["signed"]]);
   });
 
-  it("without the flag the lists are as before", async () => {
-    listed([row(7, { visibility: "private" }), row(3)]);
-    app(<RecordingLibrary mode="personal" />, { flag: false });
+  it.each([["without the flag", false], ["with an older server", true]])("%s the lists are as before", async (_, flag) => {
+    if (flag) server.functions.delete("setVideoRecordingVisibility");
+    listed([row(7, flag ? {} : { visibility: "private" }), row(3)]);
+    app(<RecordingLibrary mode="personal" />, { flag });
     await screen.findByText("Video 7");
     expect(screen.getAllByRole("switch", { name: "Who can watch" })).toHaveLength(2);
     expect(screen.getAllByText("Private").length).toBeGreaterThan(0);
