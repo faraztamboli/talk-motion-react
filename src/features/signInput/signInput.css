@@ -171,6 +171,7 @@
   display: none;
 }
 .tm-si-draft {
+  scroll-margin: 72px 0 12px; /* clear of the bar at the top of a phone */
   display: flex;
   flex-direction: column;
   gap: 6px;

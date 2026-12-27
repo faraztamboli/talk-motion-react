@@ -80,6 +80,7 @@ export default function SignDraftTray({
   const { t } = useTranslation();
   const spellFlag = useFlag("fingerspelling");
   const signFlag = useFlag("sign_input");
+  const clear = useFlag("sign_screen");
   // The API lists each published model only when its flag is on for this person.
   const signModels = useSignModels(spellFlag || signFlag);
   const spellModel = fingerspellingModel(signModels);
@@ -91,6 +92,12 @@ export default function SignDraftTray({
   const [draft, setDraft] = useState(null); // { text, alt, modality, meta, shownAt }
   const draftRef = useRef(null);
   draftRef.current = draft;
+  // On a phone the sentence appears above the camera, out of sight of the button that finished it:
+  // it is brought into view, so that it is read, and a countdown is seen, before anything is said.
+  const draftBox = useRef(null);
+  useEffect(() => {
+    if (draft && clear) draftBox.current?.scrollIntoView?.({ block: "nearest" });
+  }, [draft, clear]);
   const prefsOn = useFlag("preferences");
   const [userPrefs] = usePreferences();
   const [legacyAutoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
@@ -245,7 +252,7 @@ export default function SignDraftTray({
         </Typography.Text>
       )}
 
-      <div className="tm-si-draft" aria-live="polite">
+      <div className="tm-si-draft" aria-live="polite" ref={draftBox}>
         {draft && (
           <>
             <div className="tm-si-draft-head">
@@ -277,10 +284,10 @@ export default function SignDraftTray({
               </Typography.Text>
             )}
             <Space wrap>
-              <Button type="primary" size="large" icon={<SoundOutlined />} onClick={() => speak(draft.text)} disabled={disabled}>
+              <Button type="primary" size="large" icon={<SoundOutlined aria-hidden />} onClick={() => speak(draft.text)} disabled={disabled}>
                 {countdown !== null ? t("signInput.speakNow", "Speak now") : t("conversation.speak", "Speak")}
               </Button>
-              <Button size="large" icon={<EditOutlined />} onClick={edit}>
+              <Button size="large" icon={<EditOutlined aria-hidden />} onClick={edit}>
                 {t("signInput.edit", "Edit")}
               </Button>
               <Button size="large" onClick={reject}>

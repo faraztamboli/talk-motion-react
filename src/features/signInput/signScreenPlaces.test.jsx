@@ -6,7 +6,7 @@
 import "../videoSubtitles/testI18n";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import SignDraftTray from "./SignDraftTray";
 import TranslatorPage from "../translator/TranslatorPage";
@@ -43,10 +43,10 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("the draft in Conversation Mode", () => {
-  const drafted = (meta) => {
+  const drafted = (meta, signScreen = true) => {
     const fn = () => {};
     renderWithProviders(<SignDraftTray onSpeak={fn} onEdit={fn} onReject={fn} onClose={fn} />, {
-      preloadedState: { flags: flagsState({ sign_input: true, sign_screen: true }) },
+      preloadedState: { flags: flagsState({ sign_input: true, sign_screen: signScreen }) },
     });
     act(() => seen.tray.onSentence("I agree", ["I", "agree"], { minConfidence: 0.9, confidence: 0.9, draftId: "d1", ...meta }));
     expect(screen.getByText("Ready to say")).toBeInTheDocument();
@@ -54,6 +54,22 @@ describe("the draft in Conversation Mode", () => {
   it("says that a sign is missing from it", () => {
     drafted({ leftOut: 1 });
     expect(screen.getByText(LEFT_OUT)).toBeInTheDocument();
+  });
+  it("is brought into view when it is ready, with the flag only", () => {
+    const original = Element.prototype.scrollIntoView;
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      into(this.className);
+    };
+    try {
+      drafted({}, false);
+      expect(into).not.toHaveBeenCalled();
+      cleanup();
+      drafted({});
+      expect(into.mock.calls).toEqual([["tm-si-draft"]]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
   it("does not say so when nothing is missing", () => {
     drafted({});

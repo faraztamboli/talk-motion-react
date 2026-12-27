@@ -39,8 +39,11 @@ const FOOD = [["food", 0.88]];
 const MISSED = [["no", 0.21], ["go", 0.14], ["dad", 0.09]];
 
 const scan = async (page, where, what, within) => {
+  // From the top: a control half under the sticky bar at some scroll position is not a small target.
+  const at = await page.evaluate(() => { const y = scrollY; scrollTo({ top: 0, behavior: "instant" }); return y; });
   const found = await axe(page, { exclude: within || [] });
   record(where, `${what}: no axe-core WCAG A/AA violation`, found.length === 0, axeText(found));
+  await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), at);
 };
 const chips = async (area) => (await area.locator(".tm-tr-sentence .tm-tr-chip").allInnerTexts()).map((s) => s.replace(/\s+/g, " ").trim()).join(" | ");
 const signs = (page, list) => page.evaluate((all) => all.forEach((a) => window.__tmSign.sign(a)), list);
@@ -88,6 +91,16 @@ const startCamera = async (page, area) => {
   await area.getByRole("button", { name: "Stop camera" }).waitFor({ timeout: 20000 });
   await page.waitForFunction(() => Boolean(window.__tmSign), null, { timeout: 20000 });
 };
+/** The sentence that is ready to be said is on the screen by itself, clear of the bar at the top. */
+const draftInView = (page) => page.locator(".tm-si-draft").evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const bar = document.querySelector(".tm-topbar")?.getBoundingClientRect().bottom || 0;
+  return { ok: r.top >= bar && r.bottom <= innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), bar: Math.round(bar), high: innerHeight };
+});
+const recordInView = async (where, page) => {
+  const at = await draftInView(page);
+  record(where, "the sentence that is ready is on the screen by itself", at.ok, JSON.stringify(at));
+};
 const unknownBox = (area) => area.getByRole("region", { name: "A sign that was not recognised" });
 
 /** Three signs, the middle one missed; signed again; spoken after a tap. */
@@ -130,6 +143,7 @@ async function again(browser, { width, height, theme }) {
     await lower(page);
     await tray.locator(".tm-si-draft-text").waitFor({ timeout: 15000 });
     record(where, "hands lowered: the whole sentence is a draft", (await tray.locator(".tm-si-draft-text").innerText()) === "hello no food", await tray.locator(".tm-si-draft-text").innerText());
+    await recordInView(where, page);
     record(where, "the draft does not say that something is missing", (await tray.getByText("A sign that was not recognised is left out here").count()) === 0);
     await page.waitForTimeout(4000); // longer than the countdown of automatic speech
     record(where, "it is not spoken by itself", spoken(server).length === 0, spoken(server).join("|"));
@@ -161,8 +175,8 @@ async function guess(browser) {
     await page.keyboard.press("Enter");
     await expectWords(where, "the guess that was chosen is put in, and only that one", tray, "go | food | not recognised");
     record(where, "then it asks about the other one", /It comes after “food”\./.test(await box.innerText()), await box.innerText());
-    const focus = await page.evaluate(() => document.activeElement?.tagName);
-    note(where, "after a guess is chosen the keyboard is at", String(focus));
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.tagName);
+    record(where, "after a guess is chosen the keyboard is at the next question", focus === "A sign that was not recognised", String(focus));
     await box.getByRole("button", { name: "Leave it out" }).click();
     await expectWords(where, "left out: the place goes", tray, "go | food");
     record(where, "and there is no question left", (await box.count()) === 0);
@@ -183,10 +197,10 @@ async function without(browser) {
     record(where, "with no guesses it offers none", !/Was it one of these/.test(await unknownBox(tray).innerText()));
     await tray.getByRole("button", { name: "Done, without what is missing" }).click();
     await tray.locator(".tm-si-draft-text").waitFor({ timeout: 15000 });
+    await recordInView(where, page);
     record(where, "the draft says that something is missing", (await tray.getByText("A sign that was not recognised is left out here").count()) === 1);
     await page.waitForTimeout(4500);
     record(where, "and is not spoken by itself", spoken(server).length === 0 && (await tray.locator(".tm-si-countdown").count()) === 0, spoken(server).join("|"));
-    await tray.locator(".tm-si-draft").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, "E-without-390.png") });
     await scan(page, where, "a draft with something missing");
     record(where, "no language service was asked to write a sentence over the gap", englishAsked(server) === 0, String(englishAsked(server)));
@@ -235,8 +249,9 @@ async function translate(browser, { width, height, theme }) {
     record(where, "the page says what it can and cannot do", (await panel.getByText(LIMITS).count()) === 1);
     await startCamera(page, panel);
     await signs(page, [HELLO, MISSED, [["food", 0.5]]]);
-    if (!(await expectWords(where, "missed: its place is kept; unsure: with a question mark", panel, "hello | not recognised | food?"))) return;
-    record(where, "no percentages on the page", !/\d\s?%/.test(await panel.innerText()));
+    if (!(await expectWords(where, "missed: its place is kept; unsure: with a question mark", panel, "hello | not recognised | food ?"))) return;
+    const signsPart = (await panel.innerText()).replace(await panel.locator(".tm-tr-voice-wrap").innerText(), ""); // the volume is a percentage
+    record(where, "no percentages about the signs", !/\d\s?%/.test(signsPart), signsPart.match(/.*\d\s?%.*/)?.[0]);
     record(where, "the button says what it does", (await panel.getByRole("button", { name: "Send without what is missing" }).count()) === 1);
     await unknownBox(panel).scrollIntoViewIfNeeded();
     await scan(page, where, "a sign missing");
@@ -284,15 +299,21 @@ const part = async (name, run) => {
     record(name, "the journey went on to its end", false, ex.message.split("\n")[0]);
   }
 };
+const parts = [
+  () => part("again 390 light", () => again(browser, { width: 390, height: 844, theme: "light" })),
+  () => part("again 320 high-contrast", () => again(browser, { width: 320, height: 568, theme: "high-contrast" })),
+  () => part("again 1280 dark", () => again(browser, { width: 1280, height: 800, theme: "dark" })),
+  () => part("guess 1280", () => guess(browser)),
+  () => part("without 390", () => without(browser)),
+  () => part("page 390 dark", () => translate(browser, { width: 390, height: 844, theme: "dark" })),
+  () => part("page 1440 light", () => translate(browser, { width: 1440, height: 900, theme: "light" })),
+  () => part("off 390", () => off(browser)),
+];
 try {
-  await part("again 390 light", () => again(browser, { width: 390, height: 844, theme: "light" }));
-  await part("again 320 high-contrast", () => again(browser, { width: 320, height: 568, theme: "high-contrast" }));
-  await part("again 1280 dark", () => again(browser, { width: 1280, height: 800, theme: "dark" }));
-  await part("guess 1280", () => guess(browser));
-  await part("without 390", () => without(browser));
-  await part("page 390 dark", () => translate(browser, { width: 390, height: 844, theme: "dark" }));
-  await part("page 1440 light", () => translate(browser, { width: 1440, height: 900, theme: "light" }));
-  await part("off 390", () => off(browser));
+  // three at a time: most of a part is waiting for a pause to pass
+  await Promise.all([0, 1, 2].map(async () => {
+    while (parts.length) await parts.shift()();
+  }));
 } finally {
   await browser.close();
 }

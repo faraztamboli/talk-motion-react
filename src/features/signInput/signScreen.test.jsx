@@ -6,7 +6,7 @@
 import "../videoSubtitles/testI18n";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import { FLAG_NAMES, envDefaults } from "../../config/flags";
 import { CONFIDENCE_FIRM, clearEnough, glossOf, initialSentence, sentenceReducer } from "./sentence";
@@ -345,6 +345,20 @@ describe("what the person sees", () => {
     expect(on.onRemove).toHaveBeenCalledWith(2);
   });
 
+  it("after a choice the keyboard goes to the next question, or stays in this place when there is none", () => {
+    const two = [words[1], words[0], { ...words[1], id: 4 }];
+    const fn = () => {};
+    const ui = (list) => <UnknownSign words={list} cameraOn onChoose={fn} onAgain={fn} onRemove={fn} />;
+    const { rerender } = render(ui(two));
+    expect(document.body).toHaveFocus(); // the question does not take the keyboard by itself
+    fireEvent.click(screen.getByRole("button", { name: "go" }));
+    rerender(ui([words[0], two[2]]));
+    expect(screen.getByRole("region", { name: "A sign that was not recognised" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Leave it out" }));
+    rerender(ui([words[0]]));
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+
   it("at the start of the sentence it is named by the word after it", () => {
     show({ words: words.slice(1) });
     expect(screen.getByText(/It comes before “agree”\./)).toBeInTheDocument();
@@ -437,6 +451,7 @@ describe("the two places where people sign", () => {
     signOnce((...a) => camera.props.onFrame(...a));
     await screen.findByText("I didn't recognise that sign.");
     expect(screen.queryByText("That sign wasn't clear. Try it again.")).toBeNull();
+    expect(screen.queryByText(/Lower your hands for .* to send/)).toBeNull(); // not true while a sign is missing
     unmount();
     translate(false);
     signOnce((...a) => camera.props.onFrame(...a));

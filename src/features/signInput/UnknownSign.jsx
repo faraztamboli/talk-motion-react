@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Button } from "antd";
 import { useTranslation } from "react-i18next";
@@ -27,14 +27,31 @@ export default function UnknownSign({ words, againId = null, cameraOn, onChoose,
     ? t("signInput.unknownBefore", "It comes before “{{word}}”.", { word: after })
     : null;
 
+  // The button that was pressed goes away with its question. The keyboard goes to the next question,
+  // or stays at this place in the page when there is none, instead of back to the top.
+  const status = useRef(null);
+  const question = useRef(null);
+  const decided = useRef(false);
+  const firstId = first?.id;
+  useEffect(() => {
+    if (!decided.current) return;
+    decided.current = false;
+    if (question.current) question.current.focus();
+    else status.current?.focus({ preventScroll: true });
+  }, [firstId]);
+  const decide = (run) => () => {
+    decided.current = true;
+    run();
+  };
+
   // The live region is always there: one that comes with its words is not read out everywhere.
   return (
     <>
-      <span className="tm-visually-hidden" role="status">
+      <span className="tm-visually-hidden" role="status" tabIndex={-1} ref={status}>
         {first ? t("signInput.unknownSaid", "{{count}} not recognised. The sentence waits for you.", { count: unknown.length }) : ""}
       </span>
       {first && (
-        <section className="tm-si-unknown" aria-label={t("signInput.unknownRegion", "A sign that was not recognised")}>
+        <section className="tm-si-unknown" tabIndex={-1} ref={question} aria-label={t("signInput.unknownRegion", "A sign that was not recognised")}>
           <p className="tm-si-unknown__title">
             {unknown.length > 1
               ? t("signInput.unknownMany", "I didn't recognise {{count}} signs. This is the first.", { count: unknown.length })
@@ -48,7 +65,7 @@ export default function UnknownSign({ words, againId = null, cameraOn, onChoose,
           {!again && first.alternatives.length > 0 && (
             <div className="tm-si-unknown__choices" role="group" aria-labelledby="tm-si-guesses">
               {first.alternatives.map((alt) => (
-                <Button key={alt.word} onClick={() => onChoose(first.id, alt.word)}>
+                <Button key={alt.word} onClick={decide(() => onChoose(first.id, alt.word))}>
                   {alt.word}
                 </Button>
               ))}
@@ -60,7 +77,7 @@ export default function UnknownSign({ words, againId = null, cameraOn, onChoose,
                 {again ? t("signInput.unknownNotAgain", "Don't sign it again") : t("signInput.unknownAgain", "Sign it again")}
               </Button>
             )}
-            <Button onClick={() => onRemove(first.id)}>{t("signInput.unknownRemove", "Leave it out")}</Button>
+            <Button onClick={decide(() => onRemove(first.id))}>{t("signInput.unknownRemove", "Leave it out")}</Button>
           </div>
         </section>
       )}
