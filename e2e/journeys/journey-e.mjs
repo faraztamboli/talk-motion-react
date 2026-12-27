@@ -98,7 +98,13 @@ const draftInView = (page) => page.locator(".tm-si-draft").evaluate((el) => {
   return { ok: r.top >= bar && r.bottom <= innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), bar: Math.round(bar), high: innerHeight };
 });
 const recordInView = async (where, page) => {
-  const at = await draftInView(page);
+  // the page scrolls smoothly: judged where it comes to rest, not on the way
+  let at = await draftInView(page);
+  for (let i = 0, before = null; i < 20 && before !== at.top; i += 1) {
+    before = at.top;
+    await page.waitForTimeout(300);
+    at = await draftInView(page);
+  }
   record(where, "the sentence that is ready is on the screen by itself", at.ok, JSON.stringify(at));
 };
 const unknownBox = (area) => area.getByRole("region", { name: "A sign that was not recognised" });
