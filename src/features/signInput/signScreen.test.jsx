@@ -444,6 +444,25 @@ describe("the two places where people sign", () => {
       expect(screen.queryByText("Hold your hands still for a moment")).toBeNull();
     });
 
+    it(`${name}: "Sign it again" pressed with the hands down: the way back in is not the sign, and the page says so`, async () => {
+      answersInTurn(sure("agree"), NOT, sure("not"));
+      renderWithProviders(panel(), { preloadedState: { flags: flagsState({ sign_screen: true }) } });
+      signOnce((...a) => camera.props.onFrame(...a));
+      signOnce((...a) => camera.props.onFrame(...a));
+      await screen.findByText("I didn't recognise that sign.");
+      act(() => {
+        for (let i = 0; i < 6; i += 1) camera.props.onFrame({ poseLandmarks: [] }, { timestamp: (t += 33) });
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Sign it again" }));
+      expect(screen.getByText("Sign it now. It goes in the same place.")).toBeInTheDocument();
+      signOnce((...a) => camera.props.onFrame(...a)); // a line from outside to where the hand rests
+      expect(screen.getByText(/^I only saw your hand come into the picture\./)).toBeInTheDocument();
+      expect(server.rpc.mock.calls.filter(([n]) => n === "translateGestureSample")).toHaveLength(2);
+      signOnce((...a) => camera.props.onFrame(...a));
+      expect(await screen.findByRole("button", { name: "not. Choose to change or remove." })).toBeInTheDocument();
+      expect(screen.queryByText("I didn't recognise that sign.")).toBeNull();
+    });
+
     it(`${name}: with nothing but a missing sign there is nothing to send`, async () => {
       answersInTurn(NOT);
       renderWithProviders(panel(), { preloadedState: { flags: flagsState({ sign_screen: true }) } });

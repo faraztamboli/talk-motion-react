@@ -51,7 +51,9 @@ function englishOf(res) {
  * And the hand that signs is the hand that presses the buttons. With keepUnknown, a press anywhere
  * on the page drops what the hand is doing and waits until it has been still or out of the picture
  * once (`waiting`). A straight movement out of the picture just before the press, when it was not
- * recognised, asks no new question; it is counted as left out.
+ * recognised, asks no new question; it is counted as left out. While a sign is to be signed again,
+ * a straight movement that began outside the picture is the hand coming back: it is not asked about
+ * and does not take the place, and `cameIn` says so (it may have been the sign after all).
  *
  * meta: { modelVersion, confidence (mean of the kept words), recognizeMs (mean time from a sign
  * ending to its word appearing), englishMs, draftId, englishModelVersion } for measuring drafts.
@@ -68,6 +70,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
   const [sending, setSending] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [holdStill, setHoldStill] = useState(false);
+  const [cameIn, setCameIn] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -225,6 +228,7 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     lastAwayRef.current = null;
     setWaiting(segmenterRef.current.hold());
     setHoldStill(false);
+    setCameIn(false);
     setSigning(false);
     return { segments, reach: away && lastFrameAtRef.current - away.at <= REACH_MS ? away.requestId : null };
   }, []);
@@ -308,8 +312,11 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
       const events = segmenterRef.current.push(frame, at);
       for (const event of events) {
         if (event.type === "segment") {
-          predict(event.frames);
-          lastAwayRef.current = event.away && event.straight ? { requestId: requestIdRef.current, at } : null;
+          const again = stateRef.current.again;
+          const comingIn = Boolean(again && again.by === null && event.entered && event.straight);
+          if (!comingIn) predict(event.frames);
+          setCameIn(comingIn);
+          lastAwayRef.current = !comingIn && event.away && event.straight ? { requestId: requestIdRef.current, at } : null;
         } else if (event.type === "signing") setSigning(true);
         else if (event.type === "holdStill") setHoldStill(true);
         else if (event.type === "ready") {
@@ -353,6 +360,8 @@ export default function useSignRecognizer({ modelId, sharedModel = null, autoSen
     waiting,
     /** ... and they have kept moving, so what they do is not read. */
     holdStill: waiting && holdStill,
+    /** Asked for a sign again, only the hand coming into the picture was seen since. */
+    cameIn: cameIn && state.again !== null,
     sending,
     send,
     clear,

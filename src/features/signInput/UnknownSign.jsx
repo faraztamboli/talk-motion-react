@@ -12,7 +12,7 @@ import "./signInput.css";
  * the three ways on: one of the close guesses, signing it again in the same place, or leaving it
  * out. The guesses are questions, never answers: nothing is put in unless it is chosen.
  */
-export default function UnknownSign({ words, againId = null, waiting = false, cameraOn, onChoose, onAgain, onRemove }) {
+export default function UnknownSign({ words, againId = null, waiting = false, cameIn = false, cameraOn, onChoose, onAgain, onRemove }) {
   const { t } = useTranslation();
   const unknown = words.filter((w) => w.status === "unknown");
   const first = unknown[0];
@@ -64,6 +64,8 @@ export default function UnknownSign({ words, againId = null, waiting = false, ca
             <p>
               {waiting
                 ? t("signInput.unknownAgainStill", "Hold your hands still for a moment, then sign it.")
+                : cameIn
+                ? t("signInput.unknownAgainCameIn", "I only saw your hand come into the picture. Hold it still there for a moment, then sign.")
                 : t("signInput.unknownAgainNow", "Sign it now. It goes in the same place.")}
             </p>
           )}
@@ -95,6 +97,7 @@ UnknownSign.propTypes = {
   words: PropTypes.array.isRequired,
   againId: PropTypes.number,
   waiting: PropTypes.bool, // the hand is still coming back from the button
+  cameIn: PropTypes.bool, // it came back, and nothing else was seen
   cameraOn: PropTypes.bool,
   onChoose: PropTypes.func.isRequired,
   onAgain: PropTypes.func.isRequired,

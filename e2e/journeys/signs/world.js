@@ -9,6 +9,8 @@
 //   __tmSign.reach()                  the hand moves about for some seconds, as on its way to a
 //                                     button, and then leaves the picture; the model is not told
 //                                     what to answer, because it should not be asked
+//   __tmSign.enter()                  the hand comes into the picture in a line and rests there,
+//                                     with nothing signed; the model should not be asked either
 //
 // With tm_e2e_camera = "drawn" in the browser's storage the camera is a drawn picture too, for
 // browsers and devices that have no test camera of their own (e2e/devices).
@@ -35,6 +37,11 @@ const world = {
     const from = world.end ?? 0.35;
     for (let i = 0; i < pictures; i += 1) world.pictures.push(from + 0.02 * (i % 20 < 10 ? i % 20 : 20 - (i % 20)));
     world.lower();
+  },
+  enter() {
+    for (let i = 0; i < MOVING; i += 1) world.pictures.push(0.35 + i * 0.02);
+    world.end = 0.35 + (MOVING - 1) * 0.02;
+    for (let i = 0; i < STILL; i += 1) world.pictures.push(world.end);
   },
   lower() {
     world.end = null;
