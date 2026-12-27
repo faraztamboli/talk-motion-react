@@ -237,6 +237,20 @@ describe("the posts", () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(status()).toHaveTextContent("It is deleted."));
     expect(api.deletePost).toHaveBeenCalledWith("p2");
+    expect(api.listPosts).toHaveBeenCalledTimes(2); // the page shows what is there now
+  });
+
+  it("something that was refused is not called done, and everything is read again", async () => {
+    at("/community/posts");
+    await says(/Hello/);
+    api.deletePost.mockRejectedValue(new ApiError(404, { detail: "Not Found" }));
+    api.listPosts.mockResolvedValue({ posts: [POST], next: null });
+    fireEvent.click(button(/^Delete/));
+    const ask = await screen.findByRole("alertdialog", { name: "Delete this post?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Delete" }));
+    await says("This is no longer there.");
+    expect(status()).toHaveTextContent(/^$/);
+    expect(screen.getAllByRole("article")).toHaveLength(1);
   });
 
   it("blocks after a question", async () => {
@@ -364,6 +378,15 @@ describe("a post and its answers", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("a server in trouble is not a missing post", async () => {
+    api.getThread.mockRejectedValueOnce(new ApiError(500, { detail: "The server had a problem." }));
+    at("/community/posts/p1");
+    await says("The server had a problem.");
+    expect(screen.queryByText(/This post is not here/)).toBeNull();
+    fireEvent.click(button("Try again"));
+    await says("Hi Sam");
+  });
+
   it("nobody answers a hidden post, and somebody who has not joined reads nothing", async () => {
     api.getThread.mockResolvedValue({ post: { ...MINE, hidden: "waiting" }, answers: [] });
     const view = at("/community/posts/p2");
@@ -477,6 +500,7 @@ describe("the moderators' page", () => {
     at("/community/moderate");
     await says("Hidden");
     expect(screen.getByText(/For 7 days\./)).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1); // only the first of the two can be taken back
     fireEvent.click(button("Show it again: Sam"));
     const ask = await screen.findByRole("alertdialog", { name: "Show this to everyone again?" });
     expect(api.undoAction).not.toHaveBeenCalled();
