@@ -70,6 +70,7 @@ export default function LessonPage() {
   const [error, setError] = useState(null); // the lesson could not be opened
   const [notSaved, setNotSaved] = useState(null); // what the person said about a sign was not kept
   const [placeLost, setPlaceLost] = useState(false);
+  const [placeUnknown, setPlaceUnknown] = useState(false); // the server did not say where the person was
   const [busy, setBusy] = useState(false);
   const [camera, setCamera] = useState(false);
   const [view, setView] = useState({ speed: 1, mirror: false });
@@ -85,7 +86,8 @@ export default function LessonPage() {
       const [sets, places] = await Promise.all([getSets(), getPlaces().catch(() => null)]);
       const found = (sets.sets || []).find((s) => s.key === lessonKey) || null;
       const place = found ? placeIn(found, places?.items || []) : { words: [], index: 0 };
-      setPlaceLost(!places);
+      setPlaceLost(false);
+      setPlaceUnknown(!places);
       setAll(place.words);
       setRound(place.words);
       setIndex(place.index);
@@ -105,9 +107,11 @@ export default function LessonPage() {
   const whole = round === all; // practising some again does not move the place in the lesson
   useEffect(() => {
     if (!set || !whole || !all.length) return;
+    // They may have been further on: opening the page must not put them back to the first sign.
+    if (placeUnknown && !moved.current) return;
     const finished = index >= all.length;
     keep.current({ key: set.key, word: all[Math.min(index, all.length - 1)].word, finished });
-  }, [set, whole, all, index]);
+  }, [set, whole, all, index, placeUnknown]);
 
   // After a step the keyboard and a screen reader are at the new sign.
   useEffect(() => {
@@ -116,6 +120,7 @@ export default function LessonPage() {
 
   const go = (to) => {
     moved.current = true;
+    setPlaceUnknown(false);
     setNotSaved(null);
     setIndex(to);
   };
@@ -172,6 +177,9 @@ export default function LessonPage() {
     <div className="learn-page lesson-page">
       {back}
       <h1>{set.title}</h1>
+      {placeUnknown && (
+        <p role="status">{t("learn.placeUnknown", "TalkMotion could not find out where you were in this lesson, so it starts at the first sign. Your place is kept again once you go on.")}</p>
+      )}
       {placeLost && (
         <p role="status">
           {t("learn.placeLost", "TalkMotion could not keep your place just now. You can go on; next time the lesson may start at an earlier sign.")}
