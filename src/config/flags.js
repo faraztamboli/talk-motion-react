@@ -65,8 +65,9 @@ export const FLAG_NAMES = [
   "history_privacy",
   // Deaf-first WP14: "Understand a document" (/explain). Several pages or a PDF, a notice that
   // names who the document is sent to before anything is sent, the original beside the
-  // explanation, and "Check the original" on every date, time, amount of money and long number
-  // in the explanation that is not in the document's text.
+  // explanation, and "Check the original" on the dates, times, amounts of money and long numbers
+  // that the server's comparison reports as not in the document's text. That comparison is of
+  // those details only; it does not show that an explanation is right or complete.
   "document_check",
 ];
 

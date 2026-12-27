@@ -66,7 +66,7 @@ const PRIVACY = {
   keep_choices: [30, 90, 365],
   covered: 21,
   older_than: { 30: 4, 90: 1, 365: 0 },
-  backup_days: 35,
+  backup_days: 41, // not the usual 35: a number written into a page would show
   not_kept_minutes: 15,
   not_kept_idle_minutes: 60,
   deletion_answer_days: 30,
@@ -194,7 +194,7 @@ async function list(browser, { width, height, theme }) {
     await deleteOne.click();
     await question(page).waitFor({ timeout: 8000 });
     const asks = (await question(page).innerText()).replace(/\s+/g, " ");
-    record(where, "before deleting one I started, the page says it is deleted for everyone, and about backups", /Delete this conversation and everything said in it\?/.test(asks) && /1 you started: deleted for everyone in them, with everything that was said\./.test(asks) && /nightly backups are gone within 35 days/.test(asks) && !/someone else started/.test(asks), asks);
+    record(where, "before deleting one I started, the page says it is deleted for everyone, and about backups", /Delete this conversation and everything said in it\?/.test(asks) && /1 you started: deleted for everyone in them, with everything that was said\./.test(asks) && /nightly backups are gone within 41 days/.test(asks) && !/someone else started/.test(asks), asks);
     const box = await question(page).boundingBox();
     record(where, "the question is inside the screen", Boolean(box) && box.x >= 0 && box.x + box.width <= width + 1 && box.y >= 0, JSON.stringify(box));
     await scan(page, where, "The question before deleting");
@@ -212,8 +212,14 @@ async function list(browser, { width, height, theme }) {
     record(where, "before removing one someone else started, the page says it stays for the other people", /Take this conversation out of your list\?/.test(asksTheirs) && /1 someone else started: only taken out of your list\. They stay for the other people\./.test(asksTheirs) && !/deleted for everyone/.test(asksTheirs), asksTheirs);
     await answer(page, "Remove from my list");
     await page.waitForFunction(() => ![...document.querySelectorAll(".hist-item__title")].some((h) => h.textContent.includes("With Riley")), null, { timeout: 8000 }).catch(() => {});
+    // The line is written a moment after the row has gone (REVIEW-R66: reading it at once read
+    // the line from before). This waits for the line to say what happened; the check below
+    // still fails when it never does.
+    await page.waitForFunction(() => /^1 removed from your list\./.test(document.querySelector(".hist-root [role=status]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
     const said = await status(page, ".hist-root");
     record(where, "done: it is gone from the list, and the page says what happened and what is left", !(await titles(page)).includes("With Riley") && /^1 removed from your list\. Showing \d+ conversations/.test(said), said);
+    const onLine = () => page.waitForFunction(() => document.activeElement?.matches(".hist-root [role=status]"), null, { timeout: 5000 }).then(() => true, () => false);
+    record(where, "after it, focus is on the line that says what happened, not at the top of the page (R66-W2)", await onLine(), await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName));
 
     // ---- several at once
     await row(page, "Pharmacy, Thursday").getByRole("checkbox").check();
@@ -229,16 +235,18 @@ async function list(browser, { width, height, theme }) {
     const gone = server.historyCalls.filter((c) => c[0] === "DELETE").at(-1);
     record(where, "done: the server was asked for exactly those two, and the page says 2 deleted", Boolean(gone) && gone[1].length === 2 && gone[1].includes("c-pharmacy") && /^2 deleted\. Showing/.test(await status(page, ".hist-root")), `${JSON.stringify(gone)} ${await status(page, ".hist-root")}`);
     record(where, "nothing is left chosen", (await page.getByRole("button", { name: "Delete selected (0)" }).isDisabled()));
+    // "Delete selected" is switched off now and cannot take focus back (R66-W2).
+    record(where, "after deleting several, focus is on the line that says what happened", await onLine(), await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName));
 
-    // ---- keyboard
-    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    // ---- keyboard: from that line, back to the search box
     let reached = false;
-    for (let i = 0; i < 80 && !reached; i += 1) {
-      await page.keyboard.press("Tab");
-      reached = await page.evaluate(() => Boolean(document.activeElement?.closest(".hist-search")) && document.activeElement.tagName === "INPUT");
+    let presses = 0;
+    for (; presses < 12 && !reached; presses += 1) {
+      await page.keyboard.press("Shift+Tab");
+      reached = await page.evaluate(() => Boolean(document.activeElement?.closest(".hist-search")) && document.activeElement.type === "text");
     }
     const onSearch = reached && (await page.evaluate(() => document.activeElement.labels?.[0]?.textContent || ""));
-    record(where, "the keyboard reaches the search box, which is named 'Search for'", onSearch === "Search for", String(onSearch));
+    record(where, "from there the keyboard reaches the search box, which is named 'Search for', in a few presses", onSearch === "Search for", `${onSearch} after ${presses} presses of Shift+Tab`);
     await page.keyboard.type("refill");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelectorAll(".hist-item").length <= 1 && /No conversation matches|Showing 1 /.test(document.querySelector(".hist-root [role=status]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
@@ -270,7 +278,8 @@ async function privacy(browser, { width, height, theme }) {
     await goto(page, WEB, "/me/privacy", ".priv-section");
     record(where, "one level 1 heading: Privacy and my data", (await page.locator("h1").count()) === 1 && /Privacy and my data/.test(await page.locator("h1").innerText()));
     const all = (await page.locator(".priv-root").innerText()).replace(/\s+/g, " ");
-    record(where, "backups: every night, kept 35 days, the server's number", /makes a backup copy every night and keeps each one for 35 days\. Something you delete is gone from TalkMotion at once, and from the last backup that holds it within 35 days\./.test(all), all.slice(0, 200));
+    record(where, "backups: every night, kept 41 days, the server's number", /makes a backup copy every night and keeps each one for 41 days\. Something you delete is gone from TalkMotion at once, and from the last backup that holds it within 41 days\./.test(all) && !/35 days/.test(all), all.slice(0, 200));
+    record(where, "how long: counted from the end of a conversation; an open one is deleted too; only my own bookmark keeps one (R63-W3)", /The time is counted from when a conversation ended\. One that was never ended is counted from the last thing said in it, or from when it started if nothing was said\./.test(all) && /That includes one that is still open\./.test(all) && /Only your own bookmark does this: another person's bookmark does not keep a conversation you started\./.test(all));
     record(where, "not kept: deleted 15 minutes after it ends; ended after 60 minutes with nothing said", /deleted for everyone in it 15 minutes after it ends/.test(all) && /nothing is said for 60 minutes, it is ended for you/.test(all));
     record(where, "the copy: what is not in it is listed, six things", (await section("A copy of my data").locator("li").count()) === 6);
     record(where, "deleting the account: a person carries it out; the time is the privacy policy's 30 days; no e-mail", /A person at TalkMotion carries it out: it does not happen by itself\./.test(all) && /Our privacy policy says a request like this is answered within 30 days\. No e-mail is sent about it\./.test(all));
@@ -436,9 +445,66 @@ async function flagOff(browser, { width, height }) {
   }
 }
 
+/**
+ * REVIEW-R63: a search for one letter (R63-N1), and deleting everything that is shown while the
+ * server has more (R63-W2: the page said "No conversations yet." with no way to the rest).
+ */
+async function allShownDeleted(browser, { width, height, theme }) {
+  const where = `${width} ${theme} all shown deleted`;
+  const server = makeServer({ flags: ON, preferences: returningPerson(THEME_PREFS[theme]), history: history(), privacy: PRIVACY });
+  const { context, page } = await openPerson(browser, { width, height, theme, server });
+  const asked = () => server.historyCalls.filter((c) => c[0] === "GET");
+  try {
+    await goto(page, WEB, "/conversation/history", ".hist-list");
+    await statusIs(page, ".hist-root", "Showing 20 conversations. There are more.");
+
+    // ---- one letter
+    const before = asked().length;
+    await page.getByLabel("Search for").fill("a");
+    await page.locator(".hist-search").getByRole("button", { name: "Search", exact: true }).click();
+    const refused = "Type two letters or more to search. Nothing was searched for.";
+    const told = await statusIs(page, ".hist-root", refused);
+    record(where, "a search for one letter is not sent: the page says so, marks the box, and the list stays as it was", told === refused && asked().length === before && (await page.locator(".hist-item").count()) === 20 && (await page.getByLabel("Search for").getAttribute("aria-invalid")) === "true", `${told} | asked ${asked().length - before} more`);
+    await scan(page, where, "A one-letter search refused");
+    await page.screenshot({ path: path.join(OUT, `N-one-letter-${width}-${theme}.png`) });
+    await page.getByLabel("Search for").fill("");
+    const back = await statusIs(page, ".hist-root", "Showing 20 conversations. There are more.");
+    record(where, "typing on takes that message away", back === "Showing 20 conversations. There are more." && (await page.getByLabel("Search for").getAttribute("aria-invalid")) === null, back);
+
+    // ---- everything shown, with 3 more at the server
+    await page.getByRole("checkbox", { name: "Select all shown" }).check();
+    await page.getByRole("button", { name: "Delete selected (20)" }).click();
+    await question(page).waitFor({ timeout: 8000 });
+    await answer(page, "Delete");
+    const want = "19 deleted. 1 removed from your list. Showing 3 conversations.";
+    const after = await statusIs(page, ".hist-root", want);
+    const again = asked().at(-1)[1];
+    record(where, "all 20 shown deleted: the 3 the server still has are shown, and the page says what happened and what is shown", after === want && (await page.locator(".hist-item").count()) === 3 && (await page.getByText("No conversations yet.").count()) === 0, after);
+    record(where, "the list was asked for again from the start, not from the old place", asked().length === before + 1 && !("cursor" in again), JSON.stringify(again));
+    record(where, "nothing scrolls sideways", (await sideways(page)) <= 1);
+    await page.screenshot({ path: path.join(OUT, `N-all-shown-deleted-${width}-${theme}.png`) });
+
+    // ---- and the last ones: now there really are none
+    await page.getByRole("checkbox", { name: "Select all shown" }).check();
+    await page.getByRole("button", { name: "Delete selected (3)" }).click();
+    await question(page).waitFor({ timeout: 8000 });
+    await answer(page, "Delete");
+    await page.getByText("No conversations yet.").waitFor({ timeout: 8000 }).catch(() => {});
+    const last = await statusIs(page, ".hist-root", "3 deleted.");
+    record(where, "the last ones deleted: the page says there are none, and offers to start one; the server is not asked again", (await page.getByText("No conversations yet.").count()) === 1 && last === "3 deleted." && asked().length === before + 1 && (await page.locator(".hist-empty a.hist-link").count()) === 1, last);
+    await scan(page, where, "No conversations left");
+  } catch (ex) {
+    record(where, "the journey ran to its end", false, ex.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await launch();
 try {
   await Promise.all([
+    allShownDeleted(browser, { width: 390, height: 844, theme: "light" }),
+    allShownDeleted(browser, { width: 1440, height: 900, theme: "dark" }),
     list(browser, { width: 320, height: 568, theme: "light" }),
     list(browser, { width: 390, height: 844, theme: "dark" }),
     list(browser, { width: 390, height: 844, theme: "high-contrast" }),

@@ -5,9 +5,27 @@
  * Apache-2.0, loaded only when a PDF is chosen) and each page is drawn and saved as a JPEG, the
  * same kind of picture a photo becomes. The pictures are what the person later chooses to send.
  *
- * pdf.js is told not to build code from the file (`isEvalSupported: false`), not to fetch
- * anything a file points to, and not to run forms (XFA). A page is a picture of what the PDF
- * shows: text that is in the file but not shown is not in it.
+ * pdf.js is pinned to 6.5.438 (package.json), its "legacy" build. How it is held:
+ *   - the file is handed over as bytes (`data`), never as an address: nothing is fetched to open
+ *     it, and nothing a file points to is fetched (`disableAutoFetch`, `disableStream`,
+ *     `disableRange`);
+ *   - forms that run code are off (`enableXfa: false`); a PDF's own scripts are never run: that
+ *     takes pdf.js's viewer and its script sandbox, and neither is part of this app (the
+ *     sandbox's files are not shipped: see pdfjsDecoders in vite.config.js);
+ *   - drawing happens on this page's own canvas (`disableWorkerRendering`);
+ *   - the only requests pdf.js makes are for its own two image decoders (scans kept as JBIG2 or
+ *     JPEG 2000 pictures), from this site's own files under PDF_DECODERS_PATH. They are part of
+ *     the same pinned package and are copied into the build by vite.config.js; pdf.js 4 carried
+ *     them inside its one file. This page asks for them (`useWorkerFetch: false`), which also
+ *     leaves pdf.js's colour-profile module unused and unshipped, as before. No font or
+ *     character map files are shipped: a PDF that needs one is drawn with a font of the device.
+ *   (pdf.js 4 had `isEvalSupported: false` here. From version 5 pdf.js builds no code from a
+ *   file at all, and the setting is gone.)
+ *
+ * Which browsers: the legacy build is made for Chrome 125, Safari 18 and Firefox ESR or later
+ * (pdf.js's own list). An older browser gets a sentence that says so and what to do instead;
+ * photos of the pages work everywhere. A page is a picture of what the PDF shows: text that is
+ * in the file but not shown is not in it.
  */
 import shrinkImage, { MAX_SIDE } from "./shrinkImage";
 
@@ -17,8 +35,25 @@ export const PDF_PAGES = true;
 /** Larger files are refused before they are opened: a phone runs out of memory on them. */
 export const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
+/** Where this site keeps pdf.js's image decoders (vite.config.js puts them there). */
+export const PDF_DECODERS_PATH = "pdfjs-decoders/";
+
 export function isPdf(file) {
   return Boolean(file) && (file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""));
+}
+
+/**
+ * Can pdf.js 6 run in this browser? It calls these without bringing them along; a browser that
+ * lacks one (Safari before 17.4, for one) would stop part-way with no word to the person. This
+ * is a floor, not a promise: pdf.js names Safari 18 as the oldest it is made for, and a browser
+ * between the two is told when opening fails (below).
+ */
+export function pdfOpensHere(scope = globalThis) {
+  return (
+    typeof scope.Worker === "function" &&
+    typeof scope.Promise?.withResolvers === "function" &&
+    typeof scope.ArrayBuffer?.prototype?.transferToFixedLength === "function"
+  );
 }
 
 async function loadPdfjs() {
@@ -27,75 +62,101 @@ async function loadPdfjs() {
     // Built by Vite into an ordinary script of this site (no file is fetched from elsewhere).
     import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker"),
   ]);
-  return { pdfjs, makeWorker: () => new worker.default() };
+  return {
+    pdfjs,
+    makeWorker: () => new worker.default(),
+    decodersUrl: new URL(`${import.meta.env.BASE_URL}${PDF_DECODERS_PATH}`, document.baseURI).href,
+  };
 }
 
 function toBlob(canvas) {
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
 }
 
+const TOO_OLD = "PDFs cannot be opened in this browser: it is too old for that. Take photos of the pages instead, or use a newer browser.";
+
 /**
  * { pages, total }: the first `maxPages` pages as JPEG files small enough to send, and how many
  * pages the PDF has. Throws with a sentence a person can act on.
  */
-export async function pdfToPages(file, { maxPages, load = loadPdfjs } = {}) {
+export async function pdfToPages(file, { maxPages, load = loadPdfjs, opensHere = pdfOpensHere } = {}) {
   if (file.size > MAX_PDF_BYTES) {
     throw new Error(`\u201c${file.name}\u201d is too large to open here (20 MB at most). Take photos of the pages instead.`);
   }
+  if (!opensHere()) throw new Error(TOO_OLD);
   let lib;
   try {
     lib = await load();
   } catch {
     throw new Error("The part of the app that opens PDFs could not be loaded. Check your connection, or take photos of the pages instead.");
   }
-  const { pdfjs, makeWorker } = lib;
+  const { pdfjs, makeWorker, decodersUrl } = lib;
   const port = makeWorker();
+  // The part of pdf.js that reads the file runs beside the page. If it stops (a browser that
+  // cannot run it), nothing would ever come back: this turns that into an answer.
+  const stopped = new Promise((resolve, reject) => {
+    port.addEventListener?.("error", (event) => reject(Object.assign(new Error(event?.message || "stopped"), { name: "PdfWorkerStopped" })));
+  });
+  stopped.catch(() => {});
+  const unlessStopped = (work) => Promise.race([work, stopped]);
   const worker = new pdfjs.PDFWorker({ port });
-  let doc;
+  let task;
   try {
+    let doc;
     try {
-      doc = await pdfjs.getDocument({
+      task = pdfjs.getDocument({
         data: new Uint8Array(await file.arrayBuffer()),
         worker,
-        isEvalSupported: false,
         enableXfa: false,
         disableAutoFetch: true,
         disableStream: true,
         disableRange: true,
-      }).promise;
+        disableWorkerRendering: true,
+        // pdf.js's own image decoders, from this site; asked for by this page, not the worker
+        wasmUrl: decodersUrl,
+        useWorkerFetch: false,
+      });
+      doc = await unlessStopped(task.promise);
     } catch (err) {
       if (err?.name === "PasswordException") {
         throw new Error(`\u201c${file.name}\u201d is locked with a password. Open it yourself and take a photo or a screenshot of each page instead.`);
       }
+      if (err?.name === "PdfWorkerStopped") throw new Error(TOO_OLD);
       throw new Error(`\u201c${file.name}\u201d could not be opened as a PDF. Take photos of the pages instead.`);
     }
     const total = doc.numPages;
     const pages = [];
     for (let n = 1; n <= Math.min(total, maxPages); n += 1) {
-      // eslint-disable-next-line no-await-in-loop
-      const page = await doc.getPage(n);
-      const size = page.getViewport({ scale: 1 });
-      // As many pixels as a photo is shrunk to: small print stays readable.
-      const viewport = page.getViewport({ scale: MAX_SIDE / Math.max(size.width, size.height) });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      // eslint-disable-next-line no-await-in-loop
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      // eslint-disable-next-line no-await-in-loop
-      const blob = await toBlob(canvas);
+      let blob = null;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const page = await unlessStopped(doc.getPage(n));
+        const size = page.getViewport({ scale: 1 });
+        // As many pixels as a photo is shrunk to: small print stays readable.
+        const viewport = page.getViewport({ scale: MAX_SIDE / Math.max(size.width, size.height) });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        // eslint-disable-next-line no-await-in-loop
+        await unlessStopped(page.render({ canvasContext: ctx, canvas, viewport }).promise);
+        // eslint-disable-next-line no-await-in-loop
+        blob = await toBlob(canvas);
+        page.cleanup();
+      } catch {
+        blob = null;
+      }
       if (!blob) throw new Error(`Page ${n} of \u201c${file.name}\u201d could not be drawn. Take a photo of it instead.`);
       // eslint-disable-next-line no-await-in-loop
       pages.push(await shrinkImage(new File([blob], `page-${n}.jpg`, { type: "image/jpeg" })));
-      page.cleanup();
     }
     return { pages, total };
   } finally {
     try {
-      await doc?.destroy();
+      // pdf.js 6: the document is closed through the task that opened it
+      await task?.destroy();
     } catch {
       // already gone
     }

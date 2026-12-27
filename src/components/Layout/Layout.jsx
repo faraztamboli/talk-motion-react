@@ -18,6 +18,12 @@ export const PHONE_THEME = {
   },
 };
 
+// Everything else: no changes of its own (antd takes the app's theme from around it). It is still
+// given as a theme, and not left out: antd puts a wrapper around the page only when it has a
+// theme, so "a theme on phones, none otherwise" took the page down and built it again every time
+// the window crossed the line between the two layouts (REVIEW-R66, R66-W1).
+export const WIDE_THEME = {};
+
 function AppLayout(props) {
   const style = {
     marginLeft: props.collapsedWidth,
@@ -59,8 +65,9 @@ function AppLayout(props) {
           tabIndex={-1}
         >
           <Layout className="site-layout mh-100vh" style={layoutStyle}>
-            {/* Always rendered, so turning a phone sideways never remounts the page. */}
-            <ConfigProvider theme={phone ? PHONE_THEME : undefined}>{props.children}</ConfigProvider>
+            {/* Always rendered, and always with a theme, so turning a device or resizing the
+                window never takes the page down (layout.test.jsx). */}
+            <ConfigProvider theme={phone ? PHONE_THEME : WIDE_THEME}>{props.children}</ConfigProvider>
           </Layout>
         </Content>
       </Layout>

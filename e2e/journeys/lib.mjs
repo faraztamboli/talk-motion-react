@@ -170,6 +170,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({
           items: rows.slice(start, start + limit).map(({ x, match }) => ({ conversation: x.conversation, mine: x.mine, is_owner: x.is_owner, match })),
           next_cursor: start + limit < rows.length ? String(start + limit) : null,
+          // how long a backup is kept: the server says it with the list (REVIEW-R63, R63-W1)
+          ...(facts?.backup_days ? { backup_days: facts.backup_days } : {}),
         });
       }
       if (p === "/conversations/history/delete" && req.method() === "POST") {
@@ -383,6 +385,39 @@ export function makePdf(pages) {
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
+}
+
+/**
+ * A one-page PDF whose whole page is one picture kept as JPEG 2000, the way some scanners and
+ * fax services store a page. `picture` is the bytes of a .jp2 file of `width` x `height` pixels.
+ */
+export function makeScanPdf(picture, { width, height }) {
+  const draw = "q 612 0 0 792 0 0 cm /Im1 Do Q";
+  const objects = [
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>"],
+    [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode /Length ${picture.length} >>\nstream\n`, picture, "\nendstream"],
+    [`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`],
+  ];
+  const chunks = [Buffer.from("%PDF-1.5\n", "latin1")];
+  let at = chunks[0].length;
+  const add = (piece) => {
+    const bytes = Buffer.isBuffer(piece) ? piece : Buffer.from(piece, "latin1");
+    chunks.push(bytes);
+    at += bytes.length;
+  };
+  const offsets = objects.map((parts, i) => {
+    const start = at;
+    add(`${i + 1} 0 obj\n`);
+    parts.forEach(add);
+    add("\nendobj\n");
+    return start;
+  });
+  const xref = at;
+  add(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`);
+  add(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(chunks);
 }
 
 /** Someone who has used TalkMotion before: the first-time questions are answered. */

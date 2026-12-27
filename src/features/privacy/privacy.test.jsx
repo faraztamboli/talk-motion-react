@@ -65,6 +65,16 @@ describe("the privacy page", () => {
     expect(keep.textContent).toContain("This is about 7 conversations now.");
     expect(keep.textContent).toContain("A conversation you bookmarked is kept until you delete it yourself.");
     expect(keep.textContent).toContain("deleted for everyone in it");
+    // What the server does, in the page's words (R63-W3): counted from the end; an open one too;
+    // only the person's own bookmark keeps it.
+    expect(keep.textContent).toContain(
+      "The time is counted from when a conversation ended. One that was never ended is counted from the last thing said in it, or from when it started if nothing was said."
+    );
+    expect(keep.textContent).toContain("That includes one that is still open.");
+    expect(keep.textContent).toContain(
+      "Only your own bookmark does this: another person's bookmark does not keep a conversation you started."
+    );
+    expect(keep.textContent).not.toContain("The time is counted from the last thing said in a conversation.");
     expect(keep.textContent).toContain("It is not about conversations someone else started, conversations at a location, or lessons.");
 
     const temp = section("A conversation that is not kept");

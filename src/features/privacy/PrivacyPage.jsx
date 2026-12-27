@@ -193,9 +193,24 @@ export default function PrivacyPage() {
               ? t("privacy.coveredOne", "This is about 1 conversation now.")
               : t("privacy.covered", { defaultValue: "This is about {{n}} conversations now.", n: facts.covered })}
           </li>
-          <li>{t("privacy.keepCounted", "The time is counted from the last thing said in a conversation.")}</li>
-          <li>{t("privacy.keepEveryone", "A conversation that is past its time is deleted for everyone in it, with everything that was said.")}</li>
-          <li>{t("privacy.keepBookmarked", "A conversation you bookmarked is kept until you delete it yourself.")}</li>
+          <li>
+            {t(
+              "privacy.keepCounted",
+              "The time is counted from when a conversation ended. One that was never ended is counted from the last thing said in it, or from when it started if nothing was said."
+            )}
+          </li>
+          <li>
+            {t(
+              "privacy.keepEveryone",
+              "A conversation that is past its time is deleted for everyone in it, with everything that was said. That includes one that is still open."
+            )}
+          </li>
+          <li>
+            {t(
+              "privacy.keepBookmarked",
+              "A conversation you bookmarked is kept until you delete it yourself. Only your own bookmark does this: another person's bookmark does not keep a conversation you started."
+            )}
+          </li>
           <li>
             {t(
               "privacy.keepNotAbout",

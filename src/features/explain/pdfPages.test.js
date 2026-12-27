@@ -4,7 +4,7 @@
  * is drawn by the real library in a real browser is journey F (e2e/journeys/journey-f.mjs).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_PDF_BYTES, isPdf, pdfToPages } from "./pdfPages";
+import { MAX_PDF_BYTES, PDF_DECODERS_PATH, isPdf, pdfOpensHere, pdfToPages } from "./pdfPages";
 
 vi.mock("./shrinkImage", async (importOriginal) => ({ ...(await importOriginal()), default: vi.fn(async (file) => file) }));
 
@@ -16,26 +16,28 @@ const pdfFile = (name = "letter.pdf", size = 4) => {
   return file;
 };
 
-function standIn({ numPages = 3, open = null } = {}) {
-  const calls = { getDocument: [], viewports: [], rendered: [], cleaned: 0, destroyed: 0, workerDestroyed: 0, terminated: 0, ports: [] };
+const DECODERS = `https://app.example/${PDF_DECODERS_PATH}`;
+const yes = () => true;
+
+// The calls of pdf.js 6: the document is closed through the task that opened it (a document has
+// no destroy() of its own any more).
+function standIn({ numPages = 3, open = null, never = false, page = null } = {}) {
+  const calls = { getDocument: [], viewports: [], rendered: [], cleaned: 0, destroyed: 0, workerDestroyed: 0, terminated: 0, ports: [], stop: null };
   const doc = {
     numPages,
-    getPage: async (n) => ({
+    getPage: async (n) => page?.(n) || ({
       getViewport: ({ scale }) => {
         calls.viewports.push(scale);
         return { width: 612 * scale, height: 792 * scale };
       },
       render: (args) => {
-        calls.rendered.push({ n, width: args.viewport.width, hasCanvas: Boolean(args.canvasContext) });
+        calls.rendered.push({ n, width: args.viewport.width, hasCanvas: Boolean(args.canvasContext) && args.canvas instanceof HTMLCanvasElement });
         return { promise: Promise.resolve() };
       },
       cleanup: () => {
         calls.cleaned += 1;
       },
     }),
-    destroy: async () => {
-      calls.destroyed += 1;
-    },
   };
   const pdfjs = {
     PDFWorker: class {
@@ -48,12 +50,22 @@ function standIn({ numPages = 3, open = null } = {}) {
     },
     getDocument: (options) => {
       calls.getDocument.push(options);
-      return { promise: open ? Promise.reject(open) : Promise.resolve(doc) };
+      const promise = never ? new Promise(() => {}) : open ? Promise.reject(open) : Promise.resolve(doc);
+      return {
+        promise,
+        destroy: async () => {
+          calls.destroyed += 1;
+        },
+      };
     },
   };
   const load = vi.fn(async () => ({
     pdfjs,
+    decodersUrl: DECODERS,
     makeWorker: () => ({
+      addEventListener: (type, heard) => {
+        if (type === "error") calls.stop = (message) => heard({ message });
+      },
       terminate: () => {
         calls.terminated += 1;
       },
@@ -70,7 +82,9 @@ describe("a PDF's pages as pictures", () => {
     drawn = [];
     getContext = HTMLCanvasElement.prototype.getContext;
     toBlob = HTMLCanvasElement.prototype.toBlob;
-    HTMLCanvasElement.prototype.getContext = () => ({ fillRect() {}, fillStyle: "" });
+    HTMLCanvasElement.prototype.getContext = function context() {
+      return { fillRect() {}, fillStyle: "", canvas: this };
+    };
     HTMLCanvasElement.prototype.toBlob = function make(done, type) {
       drawn.push(`${this.width}x${this.height}`);
       done(new Blob(["jpeg"], { type }));
@@ -90,7 +104,7 @@ describe("a PDF's pages as pictures", () => {
 
   it("draws the first pages there is room for, 1600 px on the long side, and says how many the PDF has", async () => {
     const { load, calls } = standIn({ numPages: 9 });
-    const { pages, total } = await pdfToPages(pdfFile(), { maxPages: 2, load });
+    const { pages, total } = await pdfToPages(pdfFile(), { maxPages: 2, load, opensHere: yes });
     expect(total).toBe(9);
     expect(pages.map((p) => [p.name, p.type])).toEqual([["page-1.jpg", "image/jpeg"], ["page-2.jpg", "image/jpeg"]]);
     expect(calls.rendered.map((r) => r.n)).toEqual([1, 2]);
@@ -101,27 +115,86 @@ describe("a PDF's pages as pictures", () => {
 
   it("a short PDF is drawn whole", async () => {
     const { load, calls } = standIn({ numPages: 1 });
-    const { pages, total } = await pdfToPages(pdfFile(), { maxPages: 6, load });
+    const { pages, total } = await pdfToPages(pdfFile(), { maxPages: 6, load, opensHere: yes });
     expect([pages.length, total]).toEqual([1, 1]);
     expect(calls.rendered).toHaveLength(1);
   });
 
-  it("opens the file without letting it build code, run forms or fetch anything, and tidies up after", async () => {
+  it("opens the file from its bytes, without forms that run code and without fetching anything a file names, and tidies up after", async () => {
     const { load, calls } = standIn();
-    await pdfToPages(pdfFile(), { maxPages: 6, load });
+    await pdfToPages(pdfFile(), { maxPages: 6, load, opensHere: yes });
     expect(calls.getDocument).toHaveLength(1);
     const options = calls.getDocument[0];
-    expect(options).toMatchObject({ isEvalSupported: false, enableXfa: false, disableAutoFetch: true, disableStream: true, disableRange: true });
+    expect(options).toMatchObject({ enableXfa: false, disableAutoFetch: true, disableStream: true, disableRange: true });
     expect(options.data).toBeInstanceOf(Uint8Array);
-    expect(options.url).toBeUndefined();
-    expect(options.cMapUrl).toBeUndefined();
-    expect(options.standardFontDataUrl).toBeUndefined();
+    // every setting handed over is one of these: nothing else is switched on by this file
+    expect(Object.keys(options).sort()).toEqual(
+      ["data", "disableAutoFetch", "disableRange", "disableStream", "disableWorkerRendering", "enableXfa", "useWorkerFetch", "wasmUrl", "worker"].sort()
+    );
+    expect([calls.destroyed, calls.workerDestroyed, calls.terminated]).toEqual([1, 1, 1]);
+  });
+
+  it("the only place pdf.js may ask for a file is this site's own folder of its two image decoders", async () => {
+    const { load, calls } = standIn();
+    await pdfToPages(pdfFile(), { maxPages: 6, load, opensHere: yes });
+    const options = calls.getDocument[0];
+    expect(options.wasmUrl).toBe(DECODERS);
+    expect(options.wasmUrl.endsWith("/")).toBe(true); // pdf.js puts the file name straight after it
+    expect(options.useWorkerFetch).toBe(false); // this page asks, not the part that reads the file
+    expect(options.disableWorkerRendering).toBe(true); // pages are drawn on this page's canvas
+    for (const elsewhere of ["url", "cMapUrl", "standardFontDataUrl", "iccUrl", "docBaseUrl", "httpHeaders", "range"]) {
+      expect(options[elsewhere]).toBeUndefined();
+    }
+  });
+
+  it("says which browsers can open PDFs by what pdf.js 6 calls", () => {
+    class W {}
+    const modern = { Worker: W, Promise: { withResolvers() {} }, ArrayBuffer: { prototype: { transferToFixedLength() {} } } };
+    expect(pdfOpensHere(modern)).toBe(true);
+    expect(pdfOpensHere({ ...modern, Promise: {} })).toBe(false); // Safari before 17.4, Chrome before 119
+    expect(pdfOpensHere({ ...modern, ArrayBuffer: { prototype: {} } })).toBe(false);
+    expect(pdfOpensHere({ ...modern, Worker: undefined })).toBe(false);
+    expect(pdfOpensHere({})).toBe(false);
+  });
+
+  it("a browser too old for pdf.js is told so before anything is loaded", async () => {
+    const { load } = standIn();
+    await expect(pdfToPages(pdfFile(), { maxPages: 6, load, opensHere: () => false })).rejects.toThrow(
+      "PDFs cannot be opened in this browser: it is too old for that. Take photos of the pages instead, or use a newer browser."
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("when the part that reads the file stops, the person gets a sentence, not an endless wait", async () => {
+    const { load, calls } = standIn({ never: true });
+    const waiting = pdfToPages(pdfFile(), { maxPages: 6, load, opensHere: yes });
+    await vi.waitFor(() => expect(calls.getDocument).toHaveLength(1));
+    calls.stop("SyntaxError: unexpected token");
+    await expect(waiting).rejects.toThrow(/^PDFs cannot be opened in this browser: it is too old for that\./);
+    expect([calls.destroyed, calls.workerDestroyed, calls.terminated]).toEqual([1, 1, 1]);
+  });
+
+  it("a page that cannot be drawn is named, and what was opened is closed", async () => {
+    const { load, calls } = standIn({
+      page: (n) =>
+        n === 2
+          ? {
+              getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale }),
+              render: () => ({ promise: Promise.reject(new Error("bad image")) }),
+              cleanup() {},
+            }
+          : null,
+    });
+    await expect(pdfToPages(pdfFile("scan.pdf"), { maxPages: 6, load, opensHere: yes })).rejects.toThrow(
+      `Page 2 of ${Q("scan.pdf")} could not be drawn. Take a photo of it instead.`
+    );
+    expect(calls.rendered.map((r) => r.n)).toEqual([1]);
     expect([calls.destroyed, calls.workerDestroyed, calls.terminated]).toEqual([1, 1, 1]);
   });
 
   it("a file that is too large is refused before anything is loaded", async () => {
     const { load } = standIn();
-    await expect(pdfToPages(pdfFile("big.pdf", MAX_PDF_BYTES + 1), { maxPages: 6, load })).rejects.toThrow(
+    await expect(pdfToPages(pdfFile("big.pdf", MAX_PDF_BYTES + 1), { maxPages: 6, load, opensHere: yes })).rejects.toThrow(
       `${Q("big.pdf")} is too large to open here (20 MB at most). Take photos of the pages instead.`
     );
     expect(load).not.toHaveBeenCalled();
@@ -129,17 +202,17 @@ describe("a PDF's pages as pictures", () => {
 
   it("a locked PDF, a broken one, and a library that cannot be loaded each get a sentence to act on", async () => {
     const locked = standIn({ open: Object.assign(new Error("No password given"), { name: "PasswordException" }) });
-    await expect(pdfToPages(pdfFile("locked.pdf"), { maxPages: 6, load: locked.load })).rejects.toThrow(
+    await expect(pdfToPages(pdfFile("locked.pdf"), { maxPages: 6, load: locked.load, opensHere: yes })).rejects.toThrow(
       `${Q("locked.pdf")} is locked with a password. Open it yourself and take a photo or a screenshot of each page instead.`
     );
-    expect([locked.calls.workerDestroyed, locked.calls.terminated]).toEqual([1, 1]);
+    expect([locked.calls.destroyed, locked.calls.workerDestroyed, locked.calls.terminated]).toEqual([1, 1, 1]);
     const broken = standIn({ open: Object.assign(new Error("Invalid PDF structure."), { name: "InvalidPDFException" }) });
-    await expect(pdfToPages(pdfFile("broken.pdf"), { maxPages: 6, load: broken.load })).rejects.toThrow(
+    await expect(pdfToPages(pdfFile("broken.pdf"), { maxPages: 6, load: broken.load, opensHere: yes })).rejects.toThrow(
       `${Q("broken.pdf")} could not be opened as a PDF. Take photos of the pages instead.`
     );
     const offline = vi.fn(async () => {
       throw new Error("Failed to fetch dynamically imported module");
     });
-    await expect(pdfToPages(pdfFile(), { maxPages: 6, load: offline })).rejects.toThrow(/^The part of the app that opens PDFs could not be loaded\./);
+    await expect(pdfToPages(pdfFile(), { maxPages: 6, load: offline, opensHere: yes })).rejects.toThrow(/^The part of the app that opens PDFs could not be loaded\./);
   });
 });

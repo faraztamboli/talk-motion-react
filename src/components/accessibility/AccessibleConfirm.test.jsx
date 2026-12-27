@@ -111,6 +111,61 @@ describe("AccessibleConfirm", () => {
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Delete" })[0]).toHaveAttribute("aria-expanded", "false"));
   });
 
+  // On a page (no dialog around it): R66-W2.
+  function OnPage({ after = true, fail = false }) {
+    const [left, setLeft] = useState(2);
+    const place = React.useRef(null);
+    return (
+      <div>
+        <button type="button">First on the page</button>
+        <p tabIndex={-1} ref={place}>What happened</p>
+        <AccessibleConfirm
+          title="Delete them?"
+          okText="Yes, delete"
+          disabled={left === 0}
+          focusAfter={after ? () => place.current : undefined}
+          onConfirm={async () => {
+            if (!fail) setLeft(0);
+          }}
+        >
+          <Button disabled={left === 0}>Delete selected</Button>
+        </AccessibleConfirm>
+      </div>
+    );
+  }
+  const confirmOnPage = async () => {
+    const trigger = screen.getByRole("button", { name: "Delete selected" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const question = await screen.findByRole("alertdialog", { name: "Delete them?" });
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("Cancel"));
+    const ok = [...question.querySelectorAll("button")].find((b) => b.textContent.includes("Yes, delete"));
+    await act(async () => fireEvent.click(ok));
+    return trigger;
+  };
+
+  it("on a page, when the action switches its button off, focus goes to the place the caller names", async () => {
+    render(<OnPage />);
+    await confirmOnPage();
+    expect(screen.getByRole("button", { name: "Delete selected" })).toBeDisabled();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText("What happened")));
+  });
+
+  it("on a page, when the button is still there after the action, focus returns to it and not to that place", async () => {
+    render(<OnPage fail />);
+    const trigger = await confirmOnPage();
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    await act(async () => new Promise((r) => setTimeout(r, 350)));
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("on a page without a named place, nothing else is given focus (as before)", async () => {
+    render(<OnPage after={false} />);
+    await confirmOnPage();
+    await act(async () => new Promise((r) => setTimeout(r, 350)));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("disabled renders only the button", () => {
     render(
       <AccessibleConfirm title="Remove?" disabled>

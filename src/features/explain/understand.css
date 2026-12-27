@@ -224,15 +224,22 @@
 }
 .ud-mark,
 .ud-important,
-.ud-check--marked {
+.ud-check--marked,
+.ud-check--incomplete {
   border-left: 4px solid var(--tm-status-warning-fg, #8a5a00);
   background: var(--tm-status-warning-bg, #fff7e6);
 }
 .ud-mark {
   font-weight: 600;
 }
+/* Not a finding: a detail that could not be compared, a comparison that named nothing, or none.
+   Told apart from a finding by its words and its icon; the colour only follows. No green and no
+   tick anywhere: nothing here says the explanation is right. */
 .ud-unreadable,
-.ud-check--ok,
+.ud-mark--unsure,
+.ud-mark--none,
+.ud-check--compared,
+.ud-check--unsure,
 .ud-check--none {
   border-left: 4px solid var(--tm-border-strong, #8c8c8c);
   background: var(--tm-surface-secondary, #fafafa);
@@ -245,6 +252,13 @@
 }
 .ud-check__first {
   font-weight: 600;
+}
+.ud-check__elsewhere {
+  margin-top: 8px;
+}
+.ud-check__elsewhere .ud-mark {
+  background: transparent;
+  padding-left: 8px;
 }
 .ud-list {
   margin: 0;
