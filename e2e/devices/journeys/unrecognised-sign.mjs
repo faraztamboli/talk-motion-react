@@ -28,7 +28,7 @@ export default defineJourney({
     { id: "corrected", title: "a guess the person chooses goes into that place", ...about },
     { id: "corrected-waits", title: "the corrected sentence waits for a tap", ...about },
     { id: "way-to-button", title: "the hand on its way to a button is not read as a sign, and does not take the place", ...about },
-    { id: "signed-again", title: "signed again, it goes into the same place", ...about },
+    { id: "signed-again", title: "signed again, at once on coming back into the picture, it goes into the same place", ...about },
     { id: "signed-again-waits", title: "that sentence waits for a tap too", ...about },
     { id: "comes-in", title: "a hand that was already down when “Sign it again” was pressed: its way back into the picture does not take the place, and the page says so", ...about },
     { id: "comes-in-signed", title: "the sign made after that goes into the place", ...about },
@@ -97,7 +97,7 @@ export default defineJourney({
     await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
     const ready = await appears(question.getByText("Sign it now. It goes in the same place."));
     await done("way-to-button", ready && (await asked()) === before && (await appears(sentence(/hello.*not recognised.*food/s))), "a movement was read as a sign, or the page does not say when to sign");
-    await sign("Sign it again, clearly", [NO]);
+    await step("Come back into the picture and sign it at once", () => page.evaluate((one) => window.__tmSign.sign(one, { bent: true }), NO));
     await done("signed-again", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
     await step("Done signing", () => press("Done signing"));
     await done("signed-again-waits", (await appears(draft("hello no food"))) && (await silent()), `said: ${said()}`);

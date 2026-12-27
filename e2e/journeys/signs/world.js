@@ -4,6 +4,9 @@
 // The journey drives it from the page:
 //   __tmSign.sign([["hello", 0.9]])   the hand moves once and stops; the model will answer this
 //   __tmSign.sign([], { move: false }) nothing moves: no sign is cut
+//   __tmSign.sign(answer, { bent: true }) the hand goes and comes back, as in most signs. A sign
+//                                     made at once on coming into the picture has to be one of
+//                                     these: a straight line from outside is the hand coming in
 //   __tmSign.sign("fails")            the model throws on this one
 //   __tmSign.lower()                  the hands leave the picture
 //   __tmSign.reach()                  the hand moves about for some seconds, as on its way to a
@@ -23,14 +26,15 @@ const world = {
   asked: 0,
   at: null, // where the hand is once there is nothing to come
   hold: 0, // ms the model takes
-  sign(answer, { move = true } = {}) {
+  sign(answer, { move = true, bent = false } = {}) {
     const from = world.end ?? 0.35;
     const step = from < 0.5 ? 0.02 : -0.02;
     if (move) {
       world.answers.push(answer);
-      for (let i = 0; i < MOVING; i += 1) world.pictures.push(from + i * step);
+      const places = Array.from({ length: MOVING }, (_, i) => from + (bent && i > MOVING / 2 ? MOVING - i : i) * step);
+      world.pictures.push(...places);
     }
-    world.end = move ? from + (MOVING - 1) * step : from;
+    world.end = move ? world.pictures.at(-1) : from;
     for (let i = 0; i < STILL; i += 1) world.pictures.push(world.end);
   },
   reach(pictures = 120) {
