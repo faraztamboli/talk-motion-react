@@ -137,6 +137,21 @@
   font-weight: 600;
 }
 
+/* On a phone the words were pressed out of the frame, over the switch below it (320 x 568, or large
+   text). Two lines are enough: they are the person's own words. */
+@media (max-width: 767px), (max-height: 500px) {
+  .conv-turn:not(.is-idle) {
+    flex: none;
+    line-height: 1.3;
+  }
+  .conv-turn > span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
 .conv-turn.is-speaking {
   border: 2px solid #d46b08;
   background: #fff7e6;
@@ -1714,11 +1729,14 @@
   }
   .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices--open {
     flex-shrink: 1;
-    min-height: min(10rem, 40%);
   }
   .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state):has(.conv-notices--open) .conv-dock {
     flex-shrink: 1000;
-    min-height: 6rem;
+    min-height: min(7rem, 22%); /* the line and the box */
+  }
+  /* With large text the parts together were higher than the screen, and the box was below it. */
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-body {
+    min-height: min(9rem, 28%);
   }
   /* In a group the list of people takes a row; the line that says who is talking is scrolled to. */
   .conv-root:has(.conv-group):has(.conv-reply-state):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {

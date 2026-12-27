@@ -5,6 +5,7 @@ import { defineJourney } from "../journey.mjs";
 
 const REPLY = "I need a moment, please. I am still typing.";
 const THEIRS = "Good morning. How can I help you today?";
+const NEXT = "Of course. Take your time.";
 
 const about = {
   items: ["P-1", "D-7"],
@@ -26,6 +27,7 @@ export default defineJourney({
     { id: "not-lost-in-sight", title: "that they may not have been said can be seen in the same place, and a press on it leads to the whole notice", ...about },
     { id: "once", title: "connected again, the reply is said once, and the notice goes away", ...about },
     { id: "quiet", title: "after that it is not said a second time", ...about },
+    { id: "still-followed", title: "nobody scrolled: the other person's words stayed in sight, their next ones come into sight by themselves, and so is the typing box", ...about },
   ],
   open: {
     // a server that confirms each message and says where its sound went, as the WP15 one does
@@ -63,7 +65,10 @@ export default defineJourney({
     await step("Press the line on the typing box", () => line("This may not have been said.").click());
     const reached = await notice("This may not have been said.").first().evaluate((el) => el === document.activeElement);
     const whole = await inSight(notice("This may not have been said."));
-    await done("not-lost-in-sight", seenThere && reached && whole, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}`);
+    // The way back to typing: the box, or at least the line on it, is still on the screen.
+    const boxLeft = await inSight(box);
+    const theirsThere = await inSight(page.getByText(THEIRS, { exact: true }));
+    await done("not-lost-in-sight", seenThere && reached && whole && boxLeft, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}; the typing box after that: ${boxLeft}`);
 
     await step("The connection comes back", async () => { server.socketDown = false; });
     await appears(page.getByText("You: Online"));
@@ -76,5 +81,11 @@ export default defineJourney({
 
     await step("Wait", quiet);
     await done("quiet", said() === 1 && played() === 1, `said ${said()} times, its sound sent ${played()} times`);
+
+    await step("The other person speaks again", async () => server.say(9001, NEXT));
+    const nextThere = await inSight(page.getByText(NEXT, { exact: true }));
+    const boxThere = await inSight(box);
+    const asked = await page.getByRole("button", { name: /^(Jump to the latest caption|New caption)/ }).count();
+    await done("still-followed", theirsThere && nextThere && boxThere && !asked, `in sight: the first words ${theirsThere}, the next ${nextThere}, the typing box ${boxThere}; asked to jump: ${asked > 0}`);
   },
 });
