@@ -30,6 +30,7 @@ import document from "./journeys/document.mjs";
 import keyboard from "./journeys/keyboard.mjs";
 import replySurvives from "./journeys/reply-survives.mjs";
 import showLarge from "./journeys/show-large.mjs";
+import signDictionary from "./journeys/sign-dictionary.mjs";
 import startConversation from "./journeys/start-conversation.mjs";
 import unrecognisedSign from "./journeys/unrecognised-sign.mjs";
 import { checkBaseUrl, staging, standIn } from "./places.mjs";
@@ -38,7 +39,7 @@ import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign, signDictionary];
 
 const stop = (words) => {
   console.error(words);

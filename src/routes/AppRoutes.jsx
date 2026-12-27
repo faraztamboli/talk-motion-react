@@ -89,6 +89,10 @@ const ShowTextPage = React.lazy(() => import("../features/showText/ShowTextPage"
 const PhrasesPage = React.lazy(() => import("../features/speakingForMe/PhrasesPage"));
 const PassPage = React.lazy(() => import("../features/pass/PassPage"));
 const LearnPage = React.lazy(() => import("../features/learn/LearnPage"));
+const SignDictionaryPage = React.lazy(() => import("../features/signDictionary/DictionaryPage"));
+const SignWordPage = React.lazy(() => import("../features/signDictionary/WordPage"));
+const MySignRecordingsPage = React.lazy(() => import("../features/signDictionary/MyRecordingsPage"));
+const CheckSignsPage = React.lazy(() => import("../features/signDictionary/CheckPage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
 );
@@ -531,6 +535,42 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <LearnPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* The sign dictionary (Deaf-first WP17, WP18): API account, flag sign_dictionary. */}
+      <Route path="/learn/dictionary" element={<FlagRoute flag="sign_dictionary" auth="api" fallback="404" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <SignDictionaryPage />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path="mine"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <MySignRecordingsPage />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path="check"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <CheckSignsPage />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path=":wordId"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <SignWordPage />
             </React.Suspense>
           }
         />

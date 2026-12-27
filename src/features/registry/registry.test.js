@@ -69,7 +69,7 @@ describe("feature registry", () => {
     expect(ids).not.toContain("conversation");
     expect(ids).not.toContain("site-analytics");
     expect(ids).toContain("translate");
-    const everything = { ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true, history_privacy: true };
+    const everything = { ...ALL_ON, preferences: true, destinations: true, show_text: true, phrase_board: true, communication_pass: true, history_privacy: true, sign_dictionary: true };
     expect(availableFeatures(everything)).toHaveLength(FEATURES.length);
     // WP13: the privacy page, and the words for searching and bookmarking past conversations,
     // are offered only with their flag.

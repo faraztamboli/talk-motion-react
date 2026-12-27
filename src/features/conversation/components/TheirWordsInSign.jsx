@@ -9,6 +9,7 @@ import { toGloss } from "../../translator/SpeechToSignPanel";
 import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "../../translator/avatar/signSets";
 import { loadPoseBook } from "../../videoSubtitles/viewer/avatarPoseBook";
 import { traceGloss } from "../../audio/acceptance";
+import AvatarReport from "../../signDictionary/AvatarReport";
 import "../../translator/translator.css";
 
 /** When the avatar falls this many sentences behind, the oldest waiting ones are skipped. */
@@ -159,6 +160,7 @@ export default function TheirWordsInSign({ sentences, moves = sentenceMoves, pri
       {failed && (
         <Alert type="warning" showIcon message={t("conversation.avatarFailed", "The avatar couldn't sign that sentence. Read the captions.")} />
       )}
+      <AvatarReport privateMode={privateMode} />
     </section>
   );
 }

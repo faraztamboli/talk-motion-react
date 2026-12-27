@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { signDictionary } from "./signsServer.mjs";
 
 const require = createRequire(import.meta.url);
 export const { chromium } = require("playwright-core");
@@ -59,7 +60,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [] } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [], signs = null } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -71,6 +72,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
   // Facts about me (AI-15): the person's confirmed facts, or null for an account without the flag
   // (404). One of the API's rules is here, that a fact cannot agree to something.
   let own = confirmedFacts;
+  // The sign dictionary (WP17, WP18): what signsServer.mjs takes, or null for an account without the flag (404).
+  const dictionary = signs && signDictionary(signs);
   // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
   // the built-in quick requests only when asked for, favourites, a set in the person's order.
   let board = phrases.map((x) => ({ label: null, favourite: false, ...x }));
@@ -80,6 +83,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
   const me = { id: 1, username: "signer", email: "signer@example.test", display_name: "Sam", flags, orgs: [] };
   const server = {
     flags, // also seeds this device's kept copy (openPerson)
+    signs: dictionary, // { calls, mine, approve(id), ... }
     created: [], // bodies of POST /conversations
     sent: [], // messages the page sent on the conversation socket
     socket: null,
@@ -340,6 +344,16 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       if (/^\/conversations\/[^/]+\/utterances/.test(p)) {
         const after = Number(new URL(req.url()).searchParams.get("after_id") || 0);
         return json({ items: server.remembers ? server.spoken.filter((u) => u.id > after).map((u) => mine(u.id, u.text)) : [] });
+      }
+      if (/^\/(signs|stand-in)\//.test(p) || (dictionary && p === "/dictionary/lookup")) {
+        if (!dictionary) return json({ detail: "Not Found" }, 404);
+        const method = req.method();
+        return dictionary.handle({
+          method, path: p, json, query: new URL(req.url()).searchParams,
+          body: method === "GET" || method === "DELETE" ? null : req.postDataJSON(),
+          empty: () => route.fulfill({ status: 204, body: "" }),
+          file: (body, contentType) => route.fulfill({ status: 200, contentType, body }),
+        });
       }
       if (p.startsWith("/learn/sets")) return json({ sets: [] });
       if (p.startsWith("/learn/progress")) return json({ words: [] });

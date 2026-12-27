@@ -16,6 +16,7 @@ import { buildPlaylist } from "./playlist";
 import { fetchPoses, fetchSharedPoses } from "./avatarPoses";
 import { loadPoseBook } from "../videoSubtitles/viewer/avatarPoseBook";
 import SignVideoPlayer from "./SignVideoPlayer";
+import AvatarReport from "../signDictionary/AvatarReport";
 import AvatarPlayer from "./AvatarPlayer";
 import { applySignSet, isExperimentalSet, prepareSignSet, useSignSet } from "./avatar/signSets";
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
@@ -356,14 +357,19 @@ export default function SpeechToSignPanel({ modelId, sharedAvatar = false, langu
       </header>
 
       {mode === "avatar" ? (
-        <AvatarPlayer
-          avatar={avatar}
-          onReplay={replayAvatar}
-          canReplay={lastPosesRef.current.length > 0}
-          placeholder={placeholder}
-          signSet={signSet}
-          onSignSet={setSignSet}
-        />
+        <>
+          {/* the same words as in a conversation: generated signing always says so (TM-SIGN-007) */}
+          <p className="tm-tr-muted">{t("conversation.avatarLabel", "Avatar signing: computer-made, may contain mistakes.")}</p>
+          <AvatarPlayer
+            avatar={avatar}
+            onReplay={replayAvatar}
+            canReplay={lastPosesRef.current.length > 0}
+            placeholder={placeholder}
+            signSet={signSet}
+            onSignSet={setSignSet}
+          />
+          <AvatarReport />
+        </>
       ) : (
         <SignVideoPlayer queue={queue} placeholder={placeholder} />
       )}
