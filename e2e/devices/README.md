@@ -32,6 +32,10 @@ Only an address on this computer is accepted. The `--people` file exports `perso
 
 A target that is missing gives a record in which every check is `not-run`.
 
+### A new Android device
+
+Chrome shows its welcome screens the first time, and nothing can drive it until they are gone. Open Chrome once by hand, choose "Use without an account" and "No thanks", and then run `adb shell am set-debug-app --persistent com.android.chrome`. Until that is done the checks are `not-run`, after a minute and a half.
+
 ## Reading a record
 
 - `target` and `settings` are what the browser or the device said about itself during the run, not the name of the target.

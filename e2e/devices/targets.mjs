@@ -29,10 +29,11 @@ const DESKTOP = { viewport: { width: 1440, height: 900 } };
 //   close()        ends what it started and nothing else
 //   keyboard       whether the device has a keyboard with a Tab key; tabKey, if Tab alone does
 //                  not reach buttons there
-// Of the page the journeys use: goto, url, screenshot, evaluate (reading only), getByRole,
-// getByText, locator, keyboard.press and type, context().setOffline; of a control: click, fill,
-// inputValue, setInputFiles, count, first, filter, and, or, waitFor, boundingBox, evaluate. One
-// it cannot do must throw, so that the check is recorded as stopped and never as passed.
+// Of the page the journeys use: goto, url, screenshot, viewportSize, evaluate (reading only),
+// getByRole, getByText, getByLabel, locator, keyboard.press and type, context().setOffline; of a
+// control: click, fill, check, selectOption, inputValue, setInputFiles, count, first, filter, and,
+// or, waitFor, boundingBox, evaluate. One it cannot do must throw, so that the check is recorded as
+// stopped and never as passed.
 export const TARGETS = {
   "chrome-desktop": { engine: "chromium", launch: () => ({ executablePath: findChrome() }), context: DESKTOP, usual: true },
   "edge-desktop": { engine: "chromium", launch: () => ({ channel: "msedge" }), context: DESKTOP, usual: true },
@@ -122,6 +123,8 @@ export async function openTarget(name) {
   };
 }
 
+const ANDROID_START_MS = 90000;
+
 async function openAndroid() {
   const devices = await playwright._android.devices().catch(() => []);
   const wanted = process.env.ANDROID_SERIAL;
@@ -129,7 +132,15 @@ async function openAndroid() {
   if (!device) throw new NotHere("android-chrome: adb lists no Android device or emulator");
   const say = async (command) => (await device.shell(command)).toString("utf8").trim();
   await device.shell("am force-stop com.android.chrome");
-  const context = await device.launchBrowser();
+  // On a new device Chrome stops at its welcome screens, and launchBrowser() waits for ever.
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, ANDROID_START_MS); });
+  const context = await Promise.race([device.launchBrowser(), late]);
+  clearTimeout(timer);
+  if (!context) {
+    await device.close().catch(() => {});
+    throw new NotHere(`android-chrome: Chrome did not open within ${ANDROID_START_MS / 1000} s. On a new device, open it once by hand (README.md, "A new Android device")`);
+  }
   const ports = [];
   return {
     keyboard: false,

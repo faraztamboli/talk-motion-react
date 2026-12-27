@@ -58,14 +58,18 @@ export default defineJourney({
     const button = page.getByRole("button", { name: /^(Spell the word|Stop)$/ });
     await appears(button);
     // The letters are a file of some megabytes; the button can be pressed when they are there.
-    const ready = await button.click({ timeout: 60000, trial: true }).then(() => true, () => false);
-    const slow = await page.getByRole("radio", { name: "Slow", exact: true }).isChecked();
+    let ready = false;
+    for (let tries = 0; tries < 200 && !ready; tries += 1) {
+      ready = await button.evaluate((b) => !b.disabled);
+      if (!ready) await new Promise((r) => { setTimeout(r, 300); });
+    }
+    const slow = await page.getByRole("radio", { name: "Slow", exact: true }).evaluate((r) => r.checked);
     await done("spelled", ready && slow && (await appears(page.locator(".game-stage canvas"))) && (await appears(page.getByText(/computer-made, may contain mistakes/))), `ready ${ready}, slow ${slow}`);
 
     await step("Press I'm not sure: show me", () => press("I'm not sure: show me"));
     const told = page.getByText(/^This is: /);
     const there = await appears(told);
-    const text = there ? await told.innerText() : "";
+    const text = there ? await told.evaluate((p) => p.innerText) : "";
     const answer = text.match(/This is: ([a-z]+)/)?.[1] || "?";
     await done("letters", there && text.includes([...answer].join(" - ").toUpperCase()), text);
   },
