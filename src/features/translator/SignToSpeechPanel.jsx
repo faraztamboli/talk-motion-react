@@ -205,6 +205,10 @@ function SignToSpeechWorking({
             <span className="tm-tr-live-badge" role="status">
               {t("translator.signing", "Signing…")}
             </span>
+          ) : rec.holdStill ? (
+            <span className="tm-tr-live-badge" role="status">
+              {t("signInput.holdStill", "Hold your hands still for a moment")}
+            </span>
           ) : null
         }
       />
@@ -238,7 +242,7 @@ function SignToSpeechWorking({
         }
       />
       {clear && (
-        <UnknownSign words={rec.words} againId={rec.againId} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
+        <UnknownSign words={rec.words} againId={rec.againId} waiting={rec.waiting} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
       )}
       {cameraOn && knownSigns.length > 0 && <KnownSigns signs={knownSigns} />}
       {sharedEntry && shared.status === "failed" && (

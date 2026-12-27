@@ -9,7 +9,7 @@ import { autoSpeakOn } from "../preferences/prefs";
 import FingerspellPanel from "./fingerspell/FingerspellPanel";
 import useSignModels, { fingerspellingModel } from "./fingerspell/useSignModels";
 import SignWordsPanel from "./SignWordsPanel";
-import { CONFIDENCE_FIRM, clearEnough } from "./sentence";
+import { clearEnough, unsureOf } from "./sentence";
 import "./signInput.css";
 
 /**
@@ -29,7 +29,7 @@ import "./signInput.css";
  *   onSpeak({ text, draft })  Speak, or say it as signed / spelled (counted as an edit)
  *   onEdit(draft)             move the draft into the text box to change it first
  *   onReject(draft)           Not this
- * draft: { text, draftId, modality, modelVersion, confidence, recognizeMs, englishMs, shownAt }
+ * draft: { text, draftId, modality, modelVersion, confidence, recognizeMs, englishMs, shownAt, leftOut? }
  *
  * toEnglish(gloss) turns recognized signs into English; completeWord(letters) offers words for
  * what was spelled. Both resolve to null when the conversation's language layer is off.
@@ -138,6 +138,8 @@ export default function SignDraftTray({
     recognizeMs: d.meta.recognizeMs ?? null,
     englishMs: d.meta.englishMs ?? null,
     shownAt: d.shownAt,
+    // Wherever these words go, they go with this: they may say the opposite of what was signed.
+    ...(d.meta.leftOut > 0 ? { leftOut: d.meta.leftOut } : {}),
   });
 
   // Deaf-first WP7: a draft still on the screen when signing is closed is handed over as words,
@@ -194,7 +196,7 @@ export default function SignDraftTray({
   };
 
   const altDiffers = draft && draft.alt && draft.alt.toLowerCase() !== draft.text.toLowerCase();
-  const unsure = draft && typeof draft.meta.confidence === "number" && draft.meta.confidence < CONFIDENCE_FIRM;
+  const unsure = draft && unsureOf(draft.meta);
 
   let body;
   if (mode === "spell" && spellModel) {

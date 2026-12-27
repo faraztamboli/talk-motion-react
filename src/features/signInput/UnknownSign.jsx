@@ -12,7 +12,7 @@ import "./signInput.css";
  * the three ways on: one of the close guesses, signing it again in the same place, or leaving it
  * out. The guesses are questions, never answers: nothing is put in unless it is chosen.
  */
-export default function UnknownSign({ words, againId = null, cameraOn, onChoose, onAgain, onRemove }) {
+export default function UnknownSign({ words, againId = null, waiting = false, cameraOn, onChoose, onAgain, onRemove }) {
   const { t } = useTranslation();
   const unknown = words.filter((w) => w.status === "unknown");
   const first = unknown[0];
@@ -60,7 +60,13 @@ export default function UnknownSign({ words, againId = null, cameraOn, onChoose,
           <p>
             {where} {t("signInput.unknownWaits", "The sentence is not sent by itself while a sign is missing.")}
           </p>
-          {again && <p>{t("signInput.unknownAgainNow", "Sign it now. It goes in the same place.")}</p>}
+          {again && (
+            <p>
+              {waiting
+                ? t("signInput.unknownAgainStill", "Hold your hands still for a moment, then sign it.")
+                : t("signInput.unknownAgainNow", "Sign it now. It goes in the same place.")}
+            </p>
+          )}
           {!again && first.alternatives.length > 0 && <p id="tm-si-guesses">{t("signInput.unknownGuess", "Was it one of these? They are guesses.")}</p>}
           {!again && first.alternatives.length > 0 && (
             <div className="tm-si-unknown__choices" role="group" aria-labelledby="tm-si-guesses">
@@ -88,6 +94,7 @@ export default function UnknownSign({ words, againId = null, cameraOn, onChoose,
 UnknownSign.propTypes = {
   words: PropTypes.array.isRequired,
   againId: PropTypes.number,
+  waiting: PropTypes.bool, // the hand is still coming back from the button
   cameraOn: PropTypes.bool,
   onChoose: PropTypes.func.isRequired,
   onAgain: PropTypes.func.isRequired,
