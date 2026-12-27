@@ -62,6 +62,7 @@ const use = ({ keepUnknown = true, toEnglish = vi.fn(async () => null) } = {}) =
     still: (n = 8) => frames(range(n, () => hand(0.34))),
     reach: (n = 12) => frames(range(n, (i) => hand(0.36 + i * 0.03, 0.5))), // straight, and still moving
     curved: (n = 14) => frames(range(n, (i) => hand(0.5 + 0.12 * Math.cos(i * 0.5), 0.5 + 0.12 * Math.sin(i * 0.5)))), // still moving
+    stop: (n = 8) => frames(range(n, () => hand(0.69, 0.5))), // where a reach of 12 ends
     gone: (n = 6) => frames(range(n, () => NO_HANDS)),
   };
 };
@@ -199,6 +200,13 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     s.gone();
     act(() => s.rec().choose(s.rec().words[1].id, "not"));
     await settled(s.rec, "I not agree bye");
+
+    // and the same when it stood there before the press
+    s.reach();
+    s.gone();
+    await settled(s.rec, "I not agree bye bye");
+    act(() => s.rec().confirm(s.rec().words[0].id));
+    expect(said(s.rec)).toBe("I not agree bye bye");
   });
 
   it("a question that was there for longer, or a movement that was not straight, is not taken for the way to the button", async () => {
@@ -213,17 +221,31 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     }
   });
 
-  it("the question about the last movement itself can be answered", async () => {
-    answers([sure("I"), NOT, sure("not")]);
-    const s = use();
-    s.sign();
+  it("nor is a straight movement that stopped in the picture", async () => {
+    const s = await withOneMissing({}, [NOT]);
     s.reach();
-    s.gone();
-    await settled(s.rec, "I ?");
-    act(() => s.rec().signAgain(s.rec().words[1].id));
-    expect(said(s.rec)).toBe("I ?");
-    s.sign();
-    await settled(s.rec, "I not");
+    s.stop();
+    await settled(s.rec, "I ? agree ?");
+    act(() => s.rec().remove(s.rec().words[1].id));
+    expect(said(s.rec)).toBe("I agree ?");
+  });
+
+  it("the question about the last movement itself can be answered, also with a real press", async () => {
+    for (const withPointer of [false, true]) {
+      answers([sure("I"), NOT, sure("not")]);
+      const s = use();
+      s.sign();
+      s.reach();
+      s.gone();
+      await settled(s.rec, "I ?");
+      if (withPointer) fireEvent.pointerDown(document.body);
+      act(() => s.rec().signAgain(s.rec().words[1].id));
+      if (withPointer) fireEvent.click(document.body);
+      expect(said(s.rec)).toBe("I ?");
+      s.sign();
+      await settled(s.rec, "I not");
+      s.unmount();
+    }
   });
 
   it("Undo takes one word, not two", async () => {
@@ -379,6 +401,34 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     s.still();
     await settled(s.rec, "I agree");
     expect(s.rec().waiting).toBe(false);
+    // Send in the middle of a movement: what follows is read, as it always was
+    s.reach();
+    act(() => s.rec().send());
+    await waitFor(() => expect(s.onSentence).toHaveBeenCalled());
+    const before = asked();
+    s.reach(10);
+    s.still();
+    expect(asked()).toBe(before + 1);
+  });
+
+  it("the segmenter after a press: nothing from before is left, and leaving the picture ends the waiting", () => {
+    const seg = createSegmenter();
+    let at = 0;
+    const push = (list) => list.flatMap((f) => seg.push(f, (at += STEP)));
+    const line = (n, from = 0.2) => Array.from({ length: n }, (_, i) => hand(from + i * 0.03));
+    const stop = (f, n = 8) => Array.from({ length: n }, () => f);
+    push(line(10));
+    expect(seg.hold()).toBe(true);
+    expect(seg.flush()).toEqual([]);
+    expect(push(stop(NO_HANDS)).map((e) => e.type)).toEqual(["ready", "handsGone"]);
+    // the next sign holds its own pictures only
+    const sign = push([...line(10), ...stop(hand(0.47))]).find((e) => e.type === "segment");
+    expect(sign.frames[0].data).toEqual(hand(0.2));
+    expect(sign.frames).toHaveLength(16);
+    // and the hand that comes to rest is still the same as leaving
+    push(line(10));
+    seg.hold();
+    expect(push(stop(hand(0.47))).map((e) => e.type)).toEqual(["ready"]);
   });
 
   it("the segmenter says when a movement ended by leaving, and whether it was straight", () => {
@@ -399,13 +449,17 @@ describe("W1: the hand that goes to a button is not a sign", () => {
 });
 
 describe("W1: Send", () => {
-  const sendAfter = async (move, list) => {
+  const sendAfter = async (move, list, withPointer = false) => {
     answers([sure("I"), sure("agree"), ...list], sure("bye"));
     const s = use({ toEnglish: vi.fn(async () => "I agree with you.") });
     s.sign();
     s.sign();
     await settled(s.rec, "I agree");
     s[move]();
+    if (withPointer) {
+      fireEvent.pointerDown(document.body);
+      s.reach(3); // from the finger going down to the click
+    }
     act(() => s.rec().send());
     s.reach(8);
     s.gone();
@@ -415,8 +469,8 @@ describe("W1: Send", () => {
     return { call: s.onSentence.mock.calls[0], toEnglish: s.toEnglish };
   };
 
-  it("the hand on its way to Send puts no word in; that something was not read is said", async () => {
-    const { call, toEnglish } = await sendAfter("reach", []);
+  it.each([false, true])("the hand on its way to Send puts no word in; that something was not read is said (a real press: %s)", async (withPointer) => {
+    const { call, toEnglish } = await sendAfter("reach", [], withPointer);
     expect(asked()).toBe(2);
     expect(call[1]).toEqual(["I", "agree"]);
     expect(call[2]).toMatchObject({ leftOut: 1 });
