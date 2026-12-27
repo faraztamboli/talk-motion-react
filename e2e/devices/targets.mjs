@@ -98,6 +98,12 @@ const standInKeyboard = {
     const offsetTop = Object.getOwnPropertyDescriptor(proto, "offsetTop");
     Object.defineProperty(proto, "height", { configurable: true, get() { return height.get.call(this) - window.__tmKeyboard.height; } });
     Object.defineProperty(proto, "offsetTop", { configurable: true, get() { return offsetTop.get.call(this) + window.__tmKeyboard.moved; } });
+    // It goes when the focus goes to something that is not typed in, as a real one does.
+    document.addEventListener("focusin", (e) => {
+      if (!window.__tmKeyboard.height || e.target.matches("input, textarea, [contenteditable]")) return;
+      window.__tmKeyboard = { height: 0, moved: 0 };
+      ["resize", "scroll"].forEach((type) => window.visualViewport.dispatchEvent(new Event(type)));
+    });
   },
   open: async (page, box) => {
     await box.click();

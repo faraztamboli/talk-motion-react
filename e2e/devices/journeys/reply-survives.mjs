@@ -62,7 +62,8 @@ export default defineJourney({
     const seenThere = (await inSight(line("This may not have been said."))) && (await inSight(box));
     await step("Press the line on the typing box", () => line("This may not have been said.").click());
     const reached = await notice("This may not have been said.").first().evaluate((el) => el === document.activeElement);
-    await done("not-lost-in-sight", seenThere && reached, `in sight: ${seenThere}; the notice was reached: ${reached}`);
+    const whole = await inSight(notice("This may not have been said."));
+    await done("not-lost-in-sight", seenThere && reached && whole, `in sight: ${seenThere}; the notice was reached: ${reached}; the whole notice can be seen: ${whole}`);
 
     await step("The connection comes back", async () => { server.socketDown = false; });
     await appears(page.getByText("You: Online"));
