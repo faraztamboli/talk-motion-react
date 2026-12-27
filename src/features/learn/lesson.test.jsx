@@ -110,6 +110,7 @@ describe("a lesson", () => {
     expect(screen.queryByText(/could not find out where you were/)).toBeNull();
     expect(screen.getByText("Sign 2 of 3")).toBeInTheDocument();
     expect(screen.getByText("When to sign more.")).toBeInTheDocument();
+    expect(screen.getByText(/You decide; TalkMotion does not judge your signing/)).toBeInTheDocument();
     fireEvent.click(button("Next sign"));
     const hot = await signShown("hot");
     await waitFor(() => expect(hot).toHaveFocus());
@@ -158,6 +159,22 @@ describe("a lesson", () => {
     await signShown("more");
     expect(screen.getByText("Sign 1 of 1")).toBeInTheDocument();
     expect(api.keepPlace).toHaveBeenCalledTimes(steps); // the lesson stays finished
+    fireEvent.click(button("Finish the lesson"));
+    fireEvent.click(await screen.findByRole("button", { name: "Start this lesson again" }));
+    await signShown("milk");
+    expect(screen.getByText("Sign 1 of 3")).toBeInTheDocument(); // all of them, not only that one
+  });
+
+  it("while an answer is being saved nothing else can be pressed", async () => {
+    let saved;
+    api.recordPractice.mockReturnValue(new Promise((ok) => { saved = ok; }));
+    await at("/learn/lesson/mealtime");
+    await signShown("milk");
+    fireEvent.click(button("I've got it"));
+    ["I've got it", "Practice again", "Next sign"].forEach((name) => expect(button(name)).toBeDisabled());
+    await act(async () => saved({}));
+    await signShown("more");
+    ["I've got it", "Practice again", "Next sign"].forEach((name) => expect(button(name)).toBeEnabled());
   });
 
   it("an answer that was not saved is said, and the sign stays", async () => {
@@ -327,6 +344,14 @@ describe("Learn signs at home", () => {
     await at("/learn");
     expect(await screen.findByRole("link", { name: "Start the lesson: Mealtime" })).toBeInTheDocument();
     expect(screen.queryByText("Go on where you stopped")).toBeNull();
+  });
+
+  it("when the places cannot be read, the lessons are still there; a set without videos has none", async () => {
+    api.getPlaces.mockRejectedValue(new Error("no answer"));
+    api.getSets.mockResolvedValue({ sets: [MEAL, { ...FAMILY, words: [sign("mom", false)] }], tips: [] });
+    await at("/learn");
+    expect(await screen.findByRole("link", { name: "Start the lesson: Mealtime" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Family/ })).toBeNull();
   });
 
   it("without the flag the page is as it was", async () => {
