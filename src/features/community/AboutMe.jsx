@@ -72,7 +72,7 @@ export default function AboutMe({ me, act, focusAfter }) {
       </ul>
 
       <h3>{leaveText}</h3>
-      <p>{t("community.me.leaveWhat", "Everything you wrote here is deleted, and other people's answers to your posts. You can join again later.")}</p>
+      <p>{t("community.me.leaveWhat", "Everything you wrote here is deleted, and other people's answers to your posts. The people you blocked are not blocked any more. You can join again later.")}</p>
       <AccessibleConfirm
         title={t("community.me.leaveAsk", "Leave, and delete everything you wrote here?")}
         description={t("community.me.leaveSure", "It cannot be brought back.")}

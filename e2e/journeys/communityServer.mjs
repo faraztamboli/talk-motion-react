@@ -55,7 +55,7 @@ export function community({ name = null, closed = null, moderator = false } = {}
     if (what === "desk" && !moderator) return json({ detail: "Moderators only" }, 403);
     if (what === "desk" && !id) {
       const about = shown(state.posts.find((p) => p.id === "p-sam"));
-      const item = { about: "post", urgent: false, name: sam.name, suspended: null, decided_before: 0, post: about, reports: state.reports, yours: false };
+      const item = { about: "post", urgent: false, name: sam.name, suspended: null, decided_before: 0, post: about, reports: state.reports, people: 1, yours: false };
       return json({ items: state.reports.length ? [item] : [], more: false, recent: state.recent });
     }
     if (what === "desk") {
@@ -63,8 +63,8 @@ export function community({ name = null, closed = null, moderator = false } = {}
       const undo = act !== undefined;
       Object.assign(about, undo ? { hidden: null, hidden_rule: null } : body.decision === "keep" ? {} : { hidden: "rule", hidden_rule: body.rule });
       state.recent = [
-        { id: state.recent.length + 1, action: undo ? "show_again" : body.decision, name: sam.name, by: "Dana", rule: body.rule || null, days: body.days || null, note: body.note, at: AT, undo: !undo && body.decision === "hide" ? "show_again" : null },
-        ...state.recent.map((r) => ({ ...r, undo: undo ? null : r.undo })),
+        { id: state.recent.length + 1, action: undo ? "show_again" : body.decision, name: sam.name, by: "Dana", rule: body.rule || null, days: body.days || null, note: body.note, at: AT, undo: !undo && body.decision === "hide" ? ["show_again"] : [] },
+        ...state.recent.map((r) => ({ ...r, undo: undo ? [] : r.undo })),
       ];
       state.reports = [];
       return empty();

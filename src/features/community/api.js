@@ -23,7 +23,8 @@ export const unblockPerson = (id) => send("DELETE", `/people/${id}/block`);
 
 export const getDesk = () => apiFetch("/community/desk");
 export const decide = (body) => send("POST", "/desk/decide", body);
-export const undoAction = (id, note) => send("POST", `/desk/actions/${id}/undo`, { note });
+/** `what`: "show_again" or "end_suspension"; one decision can have both, and each is taken back by itself. */
+export const undoAction = (id, what) => send("POST", `/desk/actions/${id}/undo`, { what, note: "" });
 
 export const listModerators = () => apiFetch("/community/moderators");
 export const nameModerator = (username, basis) => send("POST", "/moderators", { username, basis });

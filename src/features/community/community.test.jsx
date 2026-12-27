@@ -40,7 +40,7 @@ const POST = {
 const MINE = { ...POST, id: "p2", author: { id: "m-dana", name: "Dana" }, mine: true, text: "", video_id: 473, answers: 0 };
 const ANSWER = { ...POST, id: "a1", parent_id: "p1", text: "Hi Sam", answers: 0 };
 const REPORT = { id: "r1", reason: "respect", note: "rude", at: "2026-12-27T11:00:00Z", copy_text: "Bad words", copy_video_id: null };
-const ITEM = { about: "post", urgent: false, name: "Sam", suspended: null, decided_before: 0, post: { ...POST, text: "Bad words" }, reports: [REPORT], yours: false };
+const ITEM = { about: "post", urgent: false, name: "Sam", suspended: null, decided_before: 0, post: { ...POST, text: "Bad words" }, reports: [REPORT], people: 1, yours: false };
 
 const button = (name) => screen.getByRole("button", { name });
 const at = (route, user = {}) =>
@@ -416,6 +416,68 @@ describe("the moderators' page", () => {
     expect(screen.queryByRole("heading", { name: "Moderators" })).toBeNull();
   });
 
+  it("a moderator who cannot write now is told why the reports are closed to them", async () => {
+    api.getMe.mockResolvedValue({ ...ME, suspended: { rule: "spam", until: null } });
+    at("/community/moderate");
+    await says("You cannot write here now. Until that ends you cannot read or decide about reports either.");
+    expect(screen.queryByText("Only people named as moderators can read reports.")).toBeNull();
+    expect(api.getDesk).not.toHaveBeenCalled();
+  });
+
+  it("says how many people reported it, and that reports about oneself are elsewhere", async () => {
+    const twice = [REPORT, { ...REPORT, id: "r9", reason: "spam", copy_text: "" }];
+    api.getDesk.mockResolvedValue({ more: false, recent: [], items: [
+      { ...ITEM, reports: twice, people: 1 },
+      { ...ITEM, reports: twice.map((r) => ({ ...r, id: r.id + "b" })), people: 2 },
+      { ...ITEM, reports: [{ ...REPORT, id: "r8" }] },
+    ] });
+    at("/community/moderate");
+    await waitFor(() => expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+      "Reports (2), all from one person", "Reports (2), from 2 people", "Reports (1)",
+    ]));
+    expect(screen.getByText(/Reports about you are not shown here; the other moderators have them\./)).toBeInTheDocument();
+  });
+
+  it("a person who cannot write already: until when, and that a shorter time changes nothing", async () => {
+    api.getDesk.mockResolvedValue({ more: false, recent: [], items: [{ ...ITEM, suspended: { rule: "spam", until: "2027-02-03T12:00:00Z" } }] });
+    at("/community/moderate");
+    await says(/This person cannot write until .*2027/);
+    const shorter = /A shorter time does not shorten what is decided already/;
+    expect(screen.queryByText(shorter)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Hide it, and stop this person from writing" }));
+    expect(screen.getByText(shorter)).toBeInTheDocument();
+  });
+
+  it("a person who can write: nothing is said about a shorter time", async () => {
+    at("/community/moderate");
+    await says("Bad words");
+    fireEvent.click(screen.getByRole("radio", { name: "Hide it, and stop this person from writing" }));
+    expect(screen.queryByText(/A shorter time/)).toBeNull();
+  });
+
+  it("hidden and stopped in one decision: each is taken back by itself", async () => {
+    const did = { id: 6, action: "suspend", name: "Sam", by: "Robin", rule: "spam", days: 7, note: "", at: "2026-12-27T12:00:00Z", undo: ["show_again", "end_suspension"] };
+    api.getDesk.mockResolvedValue({ items: [], more: false, recent: [did] });
+    at("/community/moderate");
+    await says(/For 7 days\./);
+    expect(button("Show it again: Sam")).toBeInTheDocument();
+    fireEvent.click(button("Let them write again: Sam"));
+    const ask = await screen.findByRole("alertdialog", { name: "Let Sam write again?" });
+    await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Let them write again" })));
+    expect(api.undoAction.mock.calls).toEqual([[6, "end_suspension"]]);
+  });
+
+  it("a moderator who cannot write is marked in the list of moderators", async () => {
+    api.getMe.mockResolvedValue({ ...ME, moderator: true });
+    const one = { user_id: "u1", username: "robin", display_name: "Robin", basis: "Runs the club", added_at: "2026-12-27T10:00:00Z", suspended: null };
+    api.listModerators.mockResolvedValue([one, { ...one, user_id: "u2", username: "kim", display_name: "Kim", suspended: { rule: "spam", until: null } }]);
+    at("/community/moderate");
+    await says(/they decide nothing and do not count/);
+    const row = (name) => button(`Remove: ${name}`).closest("li");
+    expect(row("Kim")).toHaveTextContent("Cannot write now");
+    expect(row("Robin")).not.toHaveTextContent("Cannot write now");
+  });
+
   it("shows what was reported and why, and chooses nothing beforehand", async () => {
     at("/community/moderate");
     await says("Bad words");
@@ -484,8 +546,8 @@ describe("the moderators' page", () => {
     expect(urgent).toHaveTextContent("Someone may be in danger. Look at this first.");
     expect(urgent).toHaveTextContent("Nobody else can see it until you decide.");
     expect(urgent).toHaveTextContent("decided against something of theirs before: 2 times");
-    expect(urgent).toHaveTextContent("This person cannot write now.");
-    expect(own).toHaveTextContent("Another moderator has to decide.");
+    expect(urgent).toHaveTextContent("This person cannot write until a moderator ends it.");
+    expect(own).toHaveTextContent("Only you reported this. Another moderator has to decide.");
     expect(within(own).queryByRole("radio")).toBeNull();
     expect(gone).toHaveTextContent("A post by someone who has left");
     expect(gone).toHaveTextContent("This is the copy from the report.");
@@ -495,8 +557,8 @@ describe("the moderators' page", () => {
   });
 
   it("a decision is taken back after a question", async () => {
-    const did = { id: 5, action: "hide", name: "Sam", by: "Robin", rule: "spam", days: null, note: "again", at: "2026-12-27T12:00:00Z", undo: "show_again" };
-    api.getDesk.mockResolvedValue({ items: [], more: false, recent: [did, { ...did, id: 4, action: "suspend", days: 7, undo: null }] });
+    const did = { id: 5, action: "hide", name: "Sam", by: "Robin", rule: "spam", days: null, note: "again", at: "2026-12-27T12:00:00Z", undo: ["show_again"] };
+    api.getDesk.mockResolvedValue({ items: [], more: false, recent: [did, { ...did, id: 4, action: "suspend", days: 7, undo: [] }] });
     at("/community/moderate");
     await says("Hidden");
     expect(screen.getByText(/For 7 days\./)).toBeInTheDocument();
@@ -505,7 +567,7 @@ describe("the moderators' page", () => {
     const ask = await screen.findByRole("alertdialog", { name: "Show this to everyone again?" });
     expect(api.undoAction).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Show it again" })));
-    expect(api.undoAction).toHaveBeenCalledWith(5, "");
+    expect(api.undoAction).toHaveBeenCalledWith(5, "show_again");
   });
 
   it("platform admins name moderators, and are told what too few of them means", async () => {

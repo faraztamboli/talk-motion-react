@@ -83,6 +83,9 @@ function Decide({ item, rules, onDecide }) {
           </select>
         </label>
       )}
+      {what === "suspend" && item.suspended && (
+        <p>{t("community.desk.notShorter", "A shorter time does not shorten what is decided already. That can be ended in the list below.")}</p>
+      )}
       <label className="community-field">
         {t("community.desk.note", "A note for the other moderators, if you want to")}
         <Input.TextArea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -107,6 +110,7 @@ const ItemShape = PropTypes.shape({
   decided_before: PropTypes.number,
   post: PropTypes.object,
   reports: PropTypes.arrayOf(PropTypes.object).isRequired,
+  people: PropTypes.number,
   yours: PropTypes.bool,
 });
 
@@ -122,6 +126,7 @@ function Item({ item, rules, onDecide }) {
   }[item.about];
   // The copies are what was reported; a post cannot be changed, so they differ only when it is gone.
   const copy = item.reports[0];
+  const n = item.reports.length;
   return (
     <li className="community-box">
       <h3>{title}</h3>
@@ -137,11 +142,27 @@ function Item({ item, rules, onDecide }) {
       )}
       {item.about !== "person" && !item.post && <p>{t("community.desk.deleted", "It has been deleted since. This is the copy from the report.")}</p>}
       {item.post?.hidden && <p>{t("community.desk.waiting", "Nobody else can see it until you decide.")}</p>}
-      {item.suspended && <p>{t("community.desk.stopped", "This person cannot write now.")}</p>}
+      {item.suspended && (
+        <p>
+          {item.suspended.until
+            ? t("community.desk.stoppedUntil", { defaultValue: "This person cannot write until {{day}}.", day: day(item.suspended.until) })
+            : t("community.desk.stoppedOpen", "This person cannot write until a moderator ends it.")}
+        </p>
+      )}
       {item.decided_before > 0 && (
         <p>{t("community.desk.before", { defaultValue: "Moderators decided against something of theirs before: {{n}} times.", n: item.decided_before })}</p>
       )}
-      <h4>{t("community.desk.reports", { defaultValue: "Reports ({{n}})", n: item.reports.length })}</h4>
+      <h4>
+        {t("community.desk.reports", { defaultValue: "Reports ({{n}})", n })}
+        {n > 1 && (
+          <>
+            {", "}
+            {item.people === 1
+              ? t("community.desk.fromOne", "all from one person")
+              : t("community.desk.fromPeople", { defaultValue: "from {{people}} people", people: item.people })}
+          </>
+        )}
+      </h4>
       <ul>
         {item.reports.map((r) => (
           <li key={r.id}>
@@ -153,7 +174,7 @@ function Item({ item, rules, onDecide }) {
         ))}
       </ul>
       {item.yours ? (
-        <p>{t("community.desk.yours", "This is about you, or only you reported it. Another moderator has to decide.")}</p>
+        <p>{t("community.desk.yours", "Only you reported this. Another moderator has to decide.")}</p>
       ) : (
         <Decide item={item} rules={rules} onDecide={onDecide} />
       )}
@@ -194,17 +215,18 @@ function Recent({ actions, rules, act, focusAfter }) {
                 )}
                 {a.note && <> {a.note}</>}
               </span>
-              {a.undo && (
+              {a.undo.map((what) => (
                 <AccessibleConfirm
-                  title={a.undo === "show_again" ? t("community.undo.askShow", "Show this to everyone again?") : t("community.undo.askEnd", { defaultValue: "Let {{name}} write again?", name })}
+                  key={what}
+                  title={what === "show_again" ? t("community.undo.askShow", "Show this to everyone again?") : t("community.undo.askEnd", { defaultValue: "Let {{name}} write again?", name })}
                   description={t("community.undo.what", "Your name and the time go in this list.")}
-                  okText={back[a.undo]}
-                  onConfirm={() => act(() => undoAction(a.id, ""), t("community.undo.done", "Saved."))}
+                  okText={back[what]}
+                  onConfirm={() => act(() => undoAction(a.id, what), t("community.undo.done", "Saved."))}
                   focusAfter={focusAfter}
                 >
-                  <Button aria-label={`${back[a.undo]}: ${name}`}>{back[a.undo]}</Button>
+                  <Button aria-label={`${back[what]}: ${name}`}>{back[what]}</Button>
                 </AccessibleConfirm>
-              )}
+              ))}
             </li>
           );
         })}
@@ -274,6 +296,7 @@ function Moderators({ onChanged }) {
             <span>
               <strong>{p.display_name}</strong> ({p.username}): {p.basis}.{" "}
               {t("community.team.since", { defaultValue: "Named on {{day}}.", day: day(p.added_at) })}
+              {p.suspended && <> {t("community.team.stopped", "Cannot write now, so they decide nothing and do not count.")}</>}
             </span>
             <AccessibleConfirm
               title={t("community.team.removeAsk", "Stop this person from being a moderator?")}
@@ -369,10 +392,16 @@ export default function ModeratePage() {
       {error && <Alert type="warning" showIcon message={error} action={<Button onClick={load}>{t("community.again", "Try again")}</Button>} />}
       {!me && !error && <Skeleton active />}
       {me && <Closed why={me.closed_because} />}
-      {me && !me.moderator && <p>{t("community.desk.closed", "Only people named as moderators can read reports.")}</p>}
+      {me && !me.moderator && (
+        <p>
+          {me.suspended
+            ? t("community.desk.stoppedToo", "You cannot write here now. Until that ends you cannot read or decide about reports either.")
+            : t("community.desk.closed", "Only people named as moderators can read reports.")}
+        </p>
+      )}
       {me && desk && (
         <>
-          <p>{t("community.desk.intro", "You are not told who reported. Look at the video too, when there is one.")}</p>
+          <p>{t("community.desk.intro", "You are not told who reported. Reports about you are not shown here; the other moderators have them. Look at the video too, when there is one.")}</p>
           {desk.items.length === 0 && <p>{t("community.desk.none", "There are no open reports.")}</p>}
           {desk.more && <p>{t("community.desk.more", "There are more. They appear when these are decided.")}</p>}
           <ul className="community-plainlist">
