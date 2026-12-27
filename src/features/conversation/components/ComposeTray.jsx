@@ -64,6 +64,9 @@ export default function ComposeTray({
   const stored = Boolean(draftStore);
   const text = stored ? draftStore.text : localText;
   const draft = stored ? draftStore.origin : localDraft;
+  // A sign that was not recognised is left out of the words in the box (Deaf-first WP16).
+  const gap = Boolean(text.trim()) && (stored ? draftStore.gap : draft?.leftOut > 0);
+  const leftOutNote = t("signInput.leftOut", "A sign that was not recognised is left out here");
   const typed = (value) => (stored ? draftStore.type(value) : setLocalText(value));
   // Words put in the box, or the box emptied, by something other than typing.
   const fill = (value, origin) => {
@@ -230,6 +233,7 @@ export default function ComposeTray({
           <FaSignLanguage aria-hidden />
           <span className="conv-kept__text">
             {t("conversation.heldSign", "From your signing, not spoken:")} <q>{draftStore.held.text}</q>
+            {draftStore.held.leftOut > 0 && <strong className="conv-kept__gap">{leftOutNote}</strong>}
           </span>
           <Button
             onClick={() => {
@@ -506,6 +510,7 @@ export default function ComposeTray({
             : t("conversation.fromSuggestion", "Edited from a suggestion")}
         </span>
       )}
+      {gap && <strong className="conv-draft-note conv-draft-note--gap">{leftOutNote}</strong>}
     </div>
   );
 

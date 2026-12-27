@@ -126,6 +126,10 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
             <span className="tm-tr-live-badge" role="status">
               {t("translator.signing", "Signing…")}
             </span>
+          ) : rec.holdStill ? (
+            <span className="tm-tr-live-badge" role="status">
+              {t("signInput.holdStill", "Hold your hands still for a moment")}
+            </span>
           ) : null
         }
       />
@@ -143,7 +147,7 @@ export default function SignWordsPanel({ toEnglish, onSentence, sharedEntry = nu
       />
 
       {clear && (
-        <UnknownSign words={rec.words} againId={rec.againId} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
+        <UnknownSign words={rec.words} againId={rec.againId} waiting={rec.waiting} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
       )}
       {clear && cameraOn && shared.labels.length > 0 && <KnownSigns signs={everydayFirst(shared.labels)} />}
 

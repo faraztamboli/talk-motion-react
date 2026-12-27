@@ -25,8 +25,9 @@
  *   - its hour runs from when the person last changed the words, not from the last reload;
  *   - brought back into the box as words to read, marked as such. Nothing is sent or spoken by
  *     bringing it back: that takes the person's own tap, as for anything typed;
- *   - only the words: where they came from (a suggestion, a sign draft and its ids) is not kept,
- *     so after a reload they count as typed. "What you typed before" is not kept either.
+ *   - only the words, and whether a sign that was not recognised is left out of them (`gap`: they may
+ *     say the opposite of what was signed, REVIEW-R81 W5). Where they came from (a suggestion, a
+ *     sign draft and its ids) is not kept, so after a reload they count as typed. "What you typed before" is not kept either.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_AGE_MS, belongs, isFresh, isStrangers, sessionStore } from "./keptWords";
@@ -36,7 +37,9 @@ export const DRAFT_KEY = "tm_conv_draft";
 export const DRAFT_MAX_AGE_MS = MAX_AGE_MS;
 const MAX_CHARS = 4000;
 
-const EMPTY = { text: "", origin: null, previous: null, held: null, prefillNonce: null, restored: false };
+const EMPTY = { text: "", origin: null, gap: false, previous: null, held: null, prefillNonce: null, restored: false };
+
+const gapOf = (draft) => draft?.leftOut > 0;
 
 const words = (value) => (typeof value === "string" ? value.slice(0, MAX_CHARS) : "");
 
@@ -54,7 +57,13 @@ export function readKeptDraft(conversationId, { owner = null, storage = sessionS
       storage.removeItem(DRAFT_KEY);
       return null;
     }
-    return { text, held: held.trim() ? held : "", at: kept.at };
+    return {
+      text,
+      held: held.trim() ? held : "",
+      at: kept.at,
+      ...(kept.gap === true ? { gap: true } : {}),
+      ...(kept.heldGap === true ? { heldGap: true } : {}),
+    };
   } catch {
     try {
       storage.removeItem(DRAFT_KEY);
@@ -74,7 +83,13 @@ function writeKeptDraft(conversationId, state, last, { owner, add = true, storag
   const held = words(state.held?.text);
   const empty = !text.trim() && !held.trim();
   const same = last && last.text === text && last.held === held;
-  const next = { text, held, at: same ? last.at : now() };
+  const next = {
+    text,
+    held,
+    at: same ? last.at : now(),
+    ...(state.gap ? { gap: true } : {}),
+    ...(gapOf(state.held) ? { heldGap: true } : {}),
+  };
   if (!storage || !conversationId || !owner || (!add && !empty)) return last;
   try {
     if (empty || !isFresh(next.at, now())) storage.removeItem(DRAFT_KEY);
@@ -156,8 +171,9 @@ export function useDraftStore({ keepFor = null, owner = null, mayAdd = true, onR
         // ones are then offered as "what you typed before", so neither is lost.
         text: typedMeanwhile ? s.text : kept.text,
         origin: typedMeanwhile ? s.origin : null,
-        previous: typedMeanwhile && kept.text.trim() ? { text: kept.text, origin: null } : s.previous,
-        held: s.held || (kept.held ? { text: kept.held, modality: "sign" } : null),
+        gap: typedMeanwhile ? s.gap : Boolean(kept.gap),
+        previous: typedMeanwhile && kept.text.trim() ? { text: kept.text, origin: null, ...(kept.gap ? { gap: true } : {}) } : s.previous,
+        held: s.held || (kept.held ? { text: kept.held, modality: "sign", ...(kept.heldGap ? { leftOut: 1 } : {}) } : null),
         restored: Boolean(kept.text.trim() || kept.held),
       };
     });
@@ -190,22 +206,23 @@ export function useDraftStore({ keepFor = null, owner = null, mayAdd = true, onR
         ...s,
         text,
         origin,
+        gap: gapOf(origin),
         restored: false,
         // a prefill is applied once, even if the typing box goes away and comes back
         prefillNonce: prefillNonce === undefined ? s.prefillNonce : prefillNonce,
-        previous: s.text.trim() && s.text !== text ? { text: s.text, origin: s.origin } : s.previous,
+        previous: s.text.trim() && s.text !== text ? { text: s.text, origin: s.origin, ...(s.gap ? { gap: true } : {}) } : s.previous,
       })),
     []
   );
 
   /** The reply was spoken: nothing is left to put back. */
   const spoken = useCallback(
-    () => setState((s) => ({ ...s, text: "", origin: null, previous: null, restored: false })),
+    () => setState((s) => ({ ...s, text: "", origin: null, gap: false, previous: null, restored: false })),
     []
   );
 
   const putBack = useCallback(
-    () => setState((s) => (s.previous ? { ...s, text: s.previous.text, origin: s.previous.origin, previous: null } : s)),
+    () => setState((s) => (s.previous ? { ...s, text: s.previous.text, origin: s.previous.origin, gap: Boolean(s.previous.gap), previous: null } : s)),
     []
   );
   const forgetPrevious = useCallback(() => setState((s) => ({ ...s, previous: null })), []);
