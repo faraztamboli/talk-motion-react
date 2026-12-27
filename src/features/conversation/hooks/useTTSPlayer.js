@@ -82,20 +82,20 @@ export default function useTTSPlayer({ lang = "en-US", onStart, onEnd, onResult,
       const url = URL.createObjectURL(item.blob);
       const audio = audioRef.current || new Audio();
       audioRef.current = audio;
-      const finish = () => {
+      // One end for this sound. A browser that cannot read it reports an error and refuses to play
+      // as well; the words went to the device's voice for each of the two, twice (REVIEW-R77, W2).
+      let over = false;
+      const once = (next) => () => {
+        if (over) return;
+        over = true;
         URL.revokeObjectURL(url);
-        done(true);
+        next();
       };
-      audio.onended = finish;
-      audio.onerror = () => {
-        URL.revokeObjectURL(url);
-        synthesize();
-      };
+      const onDevice = once(synthesize);
+      audio.onended = once(() => done(true));
+      audio.onerror = onDevice;
       audio.src = url;
-      audio.play().catch(() => {
-        URL.revokeObjectURL(url);
-        synthesize();
-      });
+      audio.play().catch(onDevice);
     } else {
       synthesize();
     }

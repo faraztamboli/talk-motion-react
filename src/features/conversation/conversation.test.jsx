@@ -379,6 +379,35 @@ describe("useTTSPlayer", () => {
     expect(globalThis.speechSynthesis.speak.mock.calls.map(([u]) => u.text)).toEqual(["I am not allergic to anything."]);
   });
 
+  it.each([
+    ["reports an error and refuses to play", ["error", "refuse"]],
+    ["refuses to play, and then reports an error", ["refuse", "error"]],
+    ["only refuses", ["refuse"]],
+    ["only reports an error", ["error"]],
+    ["reports an error after the sound has ended", ["end", "error"]],
+  ])("a sound the browser cannot play is said once by the device's voice: it %s", async (_name, order) => {
+    const onResult = vi.fn();
+    globalThis.Audio.prototype.play = function play() {
+      return new Promise((_ok, no) => {
+        order.forEach((what, i) => setTimeout(() => {
+          if (what === "refuse") no(new DOMException("", "NotSupportedError"));
+          else if (what === "end") this.onended();
+          else this.onerror();
+        }, i));
+      });
+    };
+    const { result } = renderHook(() => useTTSPlayer({ onResult }));
+    act(() => {
+      result.current.begin({ speech_id: speechId, mime_type: "audio/mpeg", utterance_id: 7 });
+      result.current.chunk(frame(new Uint8Array([1])));
+      result.current.end({ speech_id: speechId, text: "I need a doctor.", utterance_id: 7 });
+    });
+    await act(() => new Promise((done) => setTimeout(done, 40)));
+    expect(globalThis.speechSynthesis.speak).toHaveBeenCalledTimes(order[0] === "end" ? 0 : 1);
+    expect(onResult.mock.calls).toEqual([[{ utteranceId: 7, said: true }]]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
   describe("tells whether the words were heard", () => {
     const sayText = (options) => {
       const onResult = vi.fn();

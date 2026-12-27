@@ -19,6 +19,7 @@ import { isExperimentalSet, useSignSet } from "../../translator/avatar/signSets"
 import { avatarTrackUsable, signingSources } from "./avatarTrack";
 import { findCueIndexAt } from "../captions/cueOps";
 import { useFlag } from "../../../hooks/useFlag";
+import AvatarReport from "../../signDictionary/AvatarReport";
 import usePreferences, { setPreference } from "../../preferences/store";
 
 const LAYOUT_KEY = "tm_signer_layout";
@@ -491,6 +492,7 @@ export default function SubtitledVideoPlayer({ videoId, shots, captions, prepari
                   : undefined
             }
           />
+          <AvatarReport />
         </div>
       )}
       {sync.signerError && <Alert className="tm-sub-gap" type="warning" showIcon message={t("subtitles.viewer.signerError", sync.signerError)} />}

@@ -137,6 +137,21 @@
   font-weight: 600;
 }
 
+/* On a phone the words were pressed out of the frame, over the switch below it (320 x 568, or large
+   text). Two lines are enough: they are the person's own words. */
+@media (max-width: 767px), (max-height: 500px) {
+  .conv-turn:not(.is-idle) {
+    flex: none;
+    line-height: 1.3;
+  }
+  .conv-turn > span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
 .conv-turn.is-speaking {
   border: 2px solid #d46b08;
   background: #fff7e6;
@@ -1621,6 +1636,120 @@
   }
   .conv-root .conv-waiting__more {
     margin-top: 0;
+  }
+}
+
+/* The same in one line on the typing box (ReplyState): with a phone's keyboard open the notices
+   above are off the screen, and the typing box is not. */
+.conv-typing {
+  background: var(--tm-bg-app, #f5f5f5);
+}
+.conv-reply-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--tm-border-strong, #8c8c8c);
+  border-radius: 8px;
+  background: var(--tm-surface-secondary, #f0f5ff);
+  color: var(--tm-text-primary, #1f1f1f);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+}
+.conv-reply-state.is-warning {
+  border-color: currentColor;
+  background: var(--tm-status-warning-bg, #fffbe6);
+  color: var(--tm-status-warning-fg, #613400);
+  border-inline-start-width: 5px;
+  font-weight: 600;
+}
+.conv-reply-state > .anticon {
+  flex: none;
+}
+.conv-reply-state__what {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Two lines at most: what happened comes first, then as much of the words as there is room for. */
+.conv-reply-state__what > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.conv-reply-state__more {
+  flex: none;
+}
+
+/* The notices above the captions. They take their own room, as if this part were not there... */
+.conv-notices {
+  display: contents;
+}
+/* ...but on an upright phone, while the line stands on the typing box, they give way first: at
+   320 x 568 two notices pushed the box and the line below the edge of the screen. What the person
+   chose to say comes first, the connection after it; the rest is scrolled to, and a press on the
+   line goes there. The dock keeps room for the ways to answer, the line and the box. */
+@media (max-width: 559px), (max-width: 767px) and (orientation: portrait) {
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-height: 3.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices > * {
+    flex: none;
+  }
+  .conv-notices > .conv-unsent {
+    order: -1;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-dock {
+    min-height: min(9.5rem, 40%);
+  }
+}
+/* A short one: the dock keeps one height whatever the notices hold, so the typing box does not
+   move under the finger, or under the keyboard, when a second notice comes. Room for the ways to
+   answer, the line, the box and Speak. A press on the line gives the notices room for their
+   buttons (conv-notices--open), until the person goes back to the box. */
+@media (max-width: 559px) and (max-height: 760px), (max-width: 767px) and (max-height: 760px) and (orientation: portrait) {
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices {
+    flex-shrink: 1000;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-dock {
+    flex: 0 1 min(12.5rem, 40%);
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-notices--open {
+    flex-shrink: 1;
+  }
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state):has(.conv-notices--open) .conv-dock {
+    flex-shrink: 1000;
+    min-height: min(7rem, 22%); /* the line and the box */
+  }
+  /* With large text the parts together were higher than the screen, and the box was below it. */
+  .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state) .conv-body {
+    min-height: min(9rem, 28%);
+  }
+  /* While somebody writes, one low line says that their words are being said: with the keyboard
+     open the captions had 14 px left on the screen (REVIEW-R85). */
+  .conv-root:has(.conv-dock--writing) .conv-turn:not(.is-idle) {
+    min-height: 0;
+    padding: 3px 12px;
+  }
+  .conv-root:has(.conv-dock--writing) .conv-turn > span:last-child {
+    -webkit-line-clamp: 1;
+  }
+  /* In a group the list of people takes a row; the line that says who is talking is scrolled to. */
+  .conv-root:has(.conv-group):has(.conv-reply-state):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
+    min-height: 9.25rem;
   }
 }
 

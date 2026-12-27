@@ -2,6 +2,29 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Button, Space } from "antd";
 
+/** Those a person is told about: words the server answers for at once never are. */
+export const toldAbout = (entries) => entries.filter((e) => e.state !== "sending" || e.slow);
+
+/** What is known about these words, in one sentence. Also beside the typing box (ReplyState). */
+export function whatBecame(t, entry) {
+  switch (entry.state) {
+    case "sending":
+      return t("conversation.stillSending", "Still sending. Not said yet.");
+    case "checking":
+      return t("conversation.notConfirmed", "This may not have been said.");
+    case "queued":
+      return t("offline.waitingTitle", "Not said yet: there is no connection.");
+    case "unheard":
+      return t("conversation.unheardTitle", "This may not have been heard.");
+    case "unknown":
+      return t("conversation.unknownTitle", "This may not have been said: the connection dropped.");
+    default:
+      return entry.refused
+        ? t("conversation.refusedTitle", "Not said: TalkMotion could not say it just now.")
+        : t("conversation.unsentTitle", "Not said: the connection dropped.");
+  }
+}
+
 /**
  * The words a person chose to say that the server has not answered for (REVIEW-R68, R68-W1),
  * each with what is known about it and what can be done. With no flag: whatever happens to the
@@ -15,7 +38,7 @@ import { Alert, Button, Space } from "antd";
  */
 export default function UndeliveredSpeech({ entries, connected, over, deviceVoice, offlineMode, leavesNothing = false, onSay, onSayOnDevice, onTakeBack, onDismiss }) {
   const { t } = useTranslation();
-  const shown = entries.filter((e) => e.state !== "sending" || e.slow);
+  const shown = toldAbout(entries);
   if (!shown.length) return null;
 
   const onDevice = (entry, primary = false) =>
@@ -28,19 +51,17 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
   const parts = (entry) => {
     switch (entry.state) {
       case "sending":
-        return { type: "info", role: "status", message: t("conversation.stillSending", "Still sending. Not said yet.") };
+        return { type: "info", role: "status" };
       case "checking":
         return {
           type: "warning",
           role: "alert",
-          message: t("conversation.notConfirmed", "This may not have been said."),
           more: t("conversation.notConfirmedText", "Checked when the connection is back."),
         };
       case "queued":
         return {
           type: "warning",
           role: "alert",
-          message: t("offline.waitingTitle", "Not said yet: there is no connection."),
           more: deviceVoice
             ? t("offline.waitingText", "It is said if the connection is back within 10 seconds. Or this device can say it now, with its own voice.")
             : offlineMode
@@ -59,7 +80,6 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
         return {
           type: "warning",
           role: "alert",
-          message: t("conversation.unheardTitle", "This may not have been heard."),
           more: t("conversation.unheardText", "It is in the conversation, but the sound may not have played."),
           action: (
             <Space direction="vertical">
@@ -77,11 +97,6 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
         return {
           type: "warning",
           role: "alert",
-          message: unknown
-            ? t("conversation.unknownTitle", "This may not have been said: the connection dropped.")
-            : entry.refused
-              ? t("conversation.refusedTitle", "Not said: TalkMotion could not say it just now.")
-              : t("conversation.unsentTitle", "Not said: the connection dropped."),
           action: (
             <Space direction="vertical">
               {!over && (
@@ -99,7 +114,7 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
   };
 
   return shown.map((entry) => {
-    const { type, role, message, more, action } = parts(entry);
+    const { type, role, more, action } = parts(entry);
     return (
       <Alert
         key={`${entry.id}-${entry.state}`}
@@ -107,7 +122,7 @@ export default function UndeliveredSpeech({ entries, connected, over, deviceVoic
         showIcon
         role={role}
         className={`conv-unsent conv-unsent--${entry.state}${entry.state === "queued" ? " conv-waiting" : ""}`}
-        message={message}
+        message={whatBecame(t, entry)}
         description={
           <>
             <q>{entry.payload.text}</q>

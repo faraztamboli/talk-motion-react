@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FLAG_NAMES,
   OVERRIDES_STORAGE_KEY,
   envDefaults,
   readLocalOverrides,
@@ -13,6 +14,12 @@ describe("feature flags", () => {
   it("keeps v1 models visible until told otherwise", () => {
     expect(envDefaults(PROD).legacy_models_visible).toBe(true);
     expect(envDefaults(PROD).conversation_v2).toBe(false);
+  });
+
+  it("everything new is off until the server says otherwise, and no flag is without a default", () => {
+    const defaults = envDefaults(PROD);
+    expect(Object.keys(defaults).filter((name) => defaults[name])).toEqual(["legacy_models_visible"]);
+    expect(Object.keys(defaults).sort()).toEqual([...FLAG_NAMES].sort());
   });
 
   it("reads build-time env defaults", () => {

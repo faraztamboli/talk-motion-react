@@ -84,6 +84,11 @@ export const FLAG_NAMES = [
   // sentence is not sent by itself while one is there. Words instead of percentages; the model
   // choice and the drawn hand points are out of the way. What is recognised does not change.
   "sign_screen",
+  // Deaf-first WP17 and WP18: the sign dictionary (/learn/dictionary). Words, meanings, ways to sign
+  // them, and recordings a named sign reviewer has checked; a person's own recordings with a
+  // separate answer for each use; the reviewers' page; and "Report a wrong sign", also beside the
+  // signing avatar. Without named reviewers nothing can be checked, so nothing is shown as checked.
+  "sign_dictionary",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -118,6 +123,7 @@ export function envDefaults(env = import.meta.env) {
     offline_mode: envBool(env.VITE_FLAG_OFFLINE_MODE, false),
     confirmed_facts: envBool(env.VITE_FLAG_CONFIRMED_FACTS, false),
     sign_screen: envBool(env.VITE_FLAG_SIGN_SCREEN, false),
+    sign_dictionary: envBool(env.VITE_FLAG_SIGN_DICTIONARY, false),
   };
 }
 
