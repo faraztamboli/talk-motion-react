@@ -175,7 +175,7 @@ export const conversationV2Slice = createSlice({
         items: p.items || [],
         // "note_conflict" | "note_stale" | "note_skipped" | "note_withheld": About me needs checking
         // before it is relied on, or was held back on purpose. With confirmed facts (AI-15):
-        // "fact_conflict" | "fact_more" | "fact_stale" | "fact_withheld" | "fact_missing".
+        // "fact_conflict" | "fact_too_many" | "fact_more" | "fact_stale" | "fact_withheld" | "fact_missing".
         notices: p.notices || [],
         requestId: p.request_id || null,
         available: p.available !== false,

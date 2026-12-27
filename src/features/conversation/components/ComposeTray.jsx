@@ -302,6 +302,10 @@ export default function ComposeTray({
           "Your About me note is not offered here, because this asks you to agree to something or decide now. Answer in your own words.",
         ),
         fact_conflict: t("facts.conflict", "Your facts say different things about this, so they are not offered. Check them, and answer in your own words."),
+        fact_too_many: t(
+          "facts.tooMany",
+          "You have more facts about this than can be shown here, so none of them is offered. Answer in your own words. One fact can name several things, for example all your medicines.",
+        ),
         fact_more: t("facts.more", "You have more facts about this than are shown here."),
         fact_stale: t("facts.stale", "You confirmed this a while ago. Check that it is still right before you say it."),
         fact_withheld: t(
