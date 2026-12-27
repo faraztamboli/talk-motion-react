@@ -65,8 +65,14 @@ export default function UnknownSign({ words, againId = null, waiting = false, ca
               {waiting
                 ? t("signInput.unknownAgainStill", "Hold your hands still for a moment, then sign it.")
                 : cameIn
-                ? t("signInput.unknownAgainCameIn", "I only saw your hand come into the picture. Hold it still there for a moment, then sign.")
+                ? null
                 : t("signInput.unknownAgainNow", "Sign it now. It goes in the same place.")}
+              {/* Read out when it comes: the person signed, and nothing happened. */}
+              <span role="status">
+                {!waiting && cameIn
+                  ? t("signInput.unknownAgainCameIn", "I only saw your hand come into the picture. Hold it still there for a moment, then sign.")
+                  : ""}
+              </span>
             </p>
           )}
           {!again && first.alternatives.length > 0 && <p id="tm-si-guesses">{t("signInput.unknownGuess", "Was it one of these? They are guesses.")}</p>}

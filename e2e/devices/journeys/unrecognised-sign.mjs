@@ -30,7 +30,7 @@ export default defineJourney({
     { id: "way-to-button", title: "the hand on its way to a button is not read as a sign, and does not take the place", ...about },
     { id: "signed-again", title: "signed again, at once on coming back into the picture, it goes into the same place", ...about },
     { id: "signed-again-waits", title: "that sentence waits for a tap too", ...about },
-    { id: "comes-in", title: "a hand that was already down when “Sign it again” was pressed: its way back into the picture does not take the place, and the page says so", ...about },
+    { id: "comes-in", title: "the hands were down when “Sign it again” was pressed, and come back in a straight line: even with a clear answer ready it is not read, it does not take the place, and the page says so", ...about },
     { id: "comes-in-signed", title: "the sign made after that goes into the place", ...about },
     { id: "skipped", title: "skipped, the draft says that a sign is left out", ...about },
     { id: "skipped-waits", title: "that sentence waits for a tap too", ...about },
@@ -109,10 +109,10 @@ export default defineJourney({
     const beforeIn = await asked();
     await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
     await appears(question.getByText("Sign it now. It goes in the same place."));
-    await step("The hand comes into the picture and rests", () => page.evaluate(() => window.__tmSign.enter()));
+    await sign("Move in a straight line from outside the picture; the model would call it a clear “no”", [NO]);
     const told = await appears(question.getByText(/I only saw your hand come into the picture/));
     await done("comes-in", told && (await asked()) === beforeIn && (await appears(sentence(/hello.*not recognised.*food/s))), "the way in was read as a sign, took the place, or was not mentioned");
-    await sign("Sign it, after resting", [NO]);
+    await step("Rest, and make the same movement", () => page.evaluate(() => window.__tmSign.sign()));
     await done("comes-in-signed", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
     await step("Done signing", () => press("Done signing"));
     await appears(draft("hello no food"));
