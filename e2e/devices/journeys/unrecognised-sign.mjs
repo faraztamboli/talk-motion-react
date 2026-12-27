@@ -8,6 +8,10 @@ const LABELS = ["hello", "no", "food", "water", "go", "dad"];
 const HELLO = [["hello", 0.93]];
 const FOOD = [["food", 0.88]];
 const NO = [["no", 0.9]];
+// Pictures a second. Below it the hand is still moving when a person would long have pressed the button,
+// and the page rightly drops that movement: the journey would test the device's speed. An Android
+// emulator without a graphics card gave 0.6.
+const SLOWEST = 10;
 const MISSED = [["no", 0.21], ["go", 0.14], ["dad", 0.09]];
 
 const about = {
@@ -48,14 +52,36 @@ export default defineJourney({
     },
     prepare: (server) => Object.assign(server, { answers: true, sounds: true }),
   },
-  async play({ page, site, step, done, appears, goes, quiet, visit }) {
+  async play({ page, site, step, done, appears, goes, quiet, visit, cannotHere }) {
     const { server } = site;
     const tray = page.getByRole("region", { name: "Sign to speak" });
     const sentence = (words) => tray.getByLabel("Sentence so far").filter({ hasText: words });
     const question = tray.getByRole("region", { name: "A sign that was not recognised" });
     const press = (name) => tray.getByRole("button", { name, exact: true }).first().click();
     const draft = (words) => tray.getByText(words, { exact: true });
-    const sign = (words, list) => step(words, () => page.evaluate((all) => all.forEach((one) => window.__tmSign.sign(one)), list));
+    /** The hand does this, and the camera has shown all of it: a person presses when they have signed. */
+    const hand = (words, act, arg) => step(words, async () => {
+      await page.evaluate(act, arg);
+      await page.waitForFunction(() => window.__tmSign.pictures.length === 0, null, { timeout: 30000 });
+    });
+    const sign = (words, list) => hand(words, (all) => all.forEach((one) => window.__tmSign.sign(one)), list);
+    /** How many pictures a second this device takes from the drawn camera, over 20 pictures or ten seconds. */
+    const pace = () => page.evaluate(() => new Promise((resolve) => {
+      const { pictures } = window.__tmSign;
+      for (let i = 0; i < 40; i += 1) pictures.push(null); // no hands: nothing that could be a sign
+      const all = pictures.length;
+      const start = performance.now();
+      let first = null;
+      const look = () => {
+        const at = performance.now();
+        const used = all - pictures.length;
+        if (!first && used > 0) first = { at, used };
+        if (first && (used - first.used >= 20 || at - first.at > 10000)) resolve((1000 * (used - first.used)) / (at - first.at));
+        else if (at - start > 60000) resolve(0);
+        else setTimeout(look, 50);
+      };
+      look();
+    }));
     const silent = async () => {
       await quiet();
       await quiet(); // longer than the countdown of automatic speech
@@ -75,11 +101,13 @@ export default defineJourney({
     });
     await step("Start the camera", () => press("Start camera"));
     await appears(tray.getByRole("button", { name: "Stop camera" }));
+    const speed = await pace();
+    if (speed < SLOWEST) cannotHere(`this device takes ${speed.toFixed(1)} pictures a second from the drawn camera; the journey needs ${SLOWEST}`);
 
     const kept = await missing();
     await done("keeps-place", kept && (await appears(question.getByText("I didn't recognise that sign."))) && (await appears(question.getByText(/It comes after .hello./))), "its place or the words about it are not there");
     await done("nothing-put-in", (await appears(question.getByText("Was it one of these? They are guesses."))) && (await sentence(/\bno\b(?!t)/).count()) === 0, "a guess is in the sentence, or the guesses are not called guesses");
-    await step("Lower the hands", () => page.evaluate(() => window.__tmSign.lower()));
+    await hand("Lower the hands", () => window.__tmSign.lower());
     await done("waits", (await silent()) && (await tray.getByText("Ready to say").count()) === 0 && (await question.count()) === 1, `said: ${said()}`);
 
     await step("Choose the guess “no”", () => question.getByRole("button", { name: "no", exact: true }).click());
@@ -98,14 +126,14 @@ export default defineJourney({
     await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
     const ready = await appears(question.getByText("Sign it now. It goes in the same place."));
     await done("way-to-button", ready && (await asked()) === before && (await appears(sentence(/hello.*not recognised.*food/s))), "a movement was read as a sign, or the page does not say when to sign");
-    await step("Come back into the picture and sign it at once", () => page.evaluate((one) => window.__tmSign.sign(one, { bent: true }), NO));
+    await hand("Come back into the picture and sign it at once", (one) => window.__tmSign.sign(one, { bent: true }), NO);
     await done("signed-again", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
     await step("Done signing", () => press("Done signing"));
     await done("signed-again-waits", (await appears(draft("hello no food"))) && (await silent()), `said: ${said()}`);
     await step("Not this", () => press("Not this"));
 
     await missing();
-    await step("Lower the hands", () => page.evaluate(() => window.__tmSign.lower()));
+    await hand("Lower the hands", () => window.__tmSign.lower());
     await quiet();
     const beforeIn = await asked();
     await step("Choose Sign it again", () => question.getByRole("button", { name: "Sign it again" }).click());
@@ -118,16 +146,16 @@ export default defineJourney({
     await sign("Move in a straight line from outside the picture; the model would call it a clear “no”", [NO]);
     const told = await appears(question.getByText(/I only saw your hand come into the picture/));
     await done("comes-in", told && (await asked()) === beforeIn && (await appears(sentence(/hello.*not recognised.*food/s))), "the way in was read as a sign, took the place, or was not mentioned");
-    await step("Lower the hands again", () => page.evaluate(() => window.__tmSign.lower()));
+    await hand("Lower the hands again", () => window.__tmSign.lower());
     await quiet();
-    await step("Move in the same way once more", () => page.evaluate(() => window.__tmSign.sign()));
+    await hand("Move in the same way once more", () => window.__tmSign.sign());
     await quiet();
     const announced = await page.evaluate(() => window.__tmAnnounced);
     await done("comes-in-again", announced.length === 2 && announced.every((words) => /not read as a sign/.test(words))
       && (await appears(question.getByText(/I only saw your hand come into the picture/)))
       && (await question.getByRole("button", { name: /^(Leave it out|Don't sign it again)$/, disabled: false }).count()) === 2
       && (await asked()) === beforeIn, `announced: ${JSON.stringify(announced)}`);
-    await step("Rest, and make the same movement", () => page.evaluate(() => window.__tmSign.sign()));
+    await hand("Rest, and make the same movement", () => window.__tmSign.sign());
     await done("comes-in-signed", (await goes(question)) && (await appears(sentence(/hello.*no.*food/s))), "it is not in its place");
     await step("Done signing", () => press("Done signing"));
     await appears(draft("hello no food"));
