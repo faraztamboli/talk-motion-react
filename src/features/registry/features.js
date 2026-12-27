@@ -421,6 +421,18 @@ export const FEATURES = [
     intents: ["find a signed video", "find a video", "watch something signed", "videos with a signer"],
   },
   {
+    id: "community-posts",
+    name: "Community posts",
+    description: "Write or sign to other people, and answer them. For people of 18 or older.",
+    route: "/community/posts",
+    destination: "community",
+    icon: "team",
+    kind: "feature",
+    flag: "community",
+    synonyms: ["posts", "post", "forum", "people", "discussion", "talk to others", "report someone", "block someone"],
+    intents: ["write a post", "ask other people", "talk with other deaf people", "block a person", "report a person"],
+  },
+  {
     id: "my-videos",
     name: "My videos",
     description: "Everything you made or that was shared with you.",

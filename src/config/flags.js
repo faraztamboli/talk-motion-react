@@ -100,6 +100,10 @@ export const FLAG_NAMES = [
   // TalkMotion has not checked the signing, and showing only videos with a signer or captions.
   // The server decides who may watch, whatever this flag says; opening a link does not need it.
   "video_visibility",
+  // Deaf-first WP22: /community/posts: posts and answers in words or signed video, with reporting,
+  // blocking and a page for moderators. Nobody can write until the owner has agreed to the rules and
+  // moderators are named: the server decides that. There are no private messages.
+  "community",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -138,6 +142,7 @@ export function envDefaults(env = import.meta.env) {
     lesson_player: envBool(env.VITE_FLAG_LESSON_PLAYER, false),
     games: envBool(env.VITE_FLAG_GAMES, false),
     video_visibility: envBool(env.VITE_FLAG_VIDEO_VISIBILITY, false),
+    community: envBool(env.VITE_FLAG_COMMUNITY, false),
   };
 }
 

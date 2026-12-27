@@ -65,6 +65,10 @@ const remotePyOptionalPages = [
   "pass",
   // Deaf-first WP13: the privacy page asks the API only.
   "me/privacy",
+  // Deaf-first WP22: the community asks the API only (the list of a person's own videos is left out
+  // while the classic connection is not there).
+  "community/posts",
+  "community/moderate",
 ];
 
 function isRemotePyOptionalPath(pathname = "") {

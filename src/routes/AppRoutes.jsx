@@ -96,6 +96,9 @@ const SignDictionaryPage = React.lazy(() => import("../features/signDictionary/D
 const SignWordPage = React.lazy(() => import("../features/signDictionary/WordPage"));
 const MySignRecordingsPage = React.lazy(() => import("../features/signDictionary/MyRecordingsPage"));
 const CheckSignsPage = React.lazy(() => import("../features/signDictionary/CheckPage"));
+const CommunityPostsPage = React.lazy(() => import("../features/community/PostsPage"));
+const CommunityThreadPage = React.lazy(() => import("../features/community/ThreadPage"));
+const ModeratePage = React.lazy(() => import("../features/community/ModeratePage"));
 const ConversationHistory = React.lazy(() =>
   import("../features/conversation/pages/ConversationHistory")
 );
@@ -550,6 +553,36 @@ function AppRoutes(props) {
           element={
             <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
               <LessonPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+
+      {/* The community (Deaf-first WP22): API account, flag community. */}
+      <Route path="/community/posts" element={<FlagRoute flag="community" auth="api" fallback="404" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <CommunityPostsPage />
+            </React.Suspense>
+          }
+        />
+        <Route
+          path=":postId"
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <CommunityThreadPage />
+            </React.Suspense>
+          }
+        />
+      </Route>
+      <Route path="/community/moderate" element={<FlagRoute flag="community" auth="api" fallback="404" />}>
+        <Route
+          index
+          element={
+            <React.Suspense fallback={<Skeleton active style={skeletonStyle} />}>
+              <ModeratePage />
             </React.Suspense>
           }
         />
