@@ -48,6 +48,7 @@ export default function ComposeTray({
   prefs = null, // { autoSuggest, tapToSpeak } shown in the reply settings, or null
   onPrefChange,
   settingsLink = true, // link to /conversation/speaking (accounts only)
+  replyState = null, // what became of the last words, right above the typing box (ReplyState)
   // Deaf-first WP7 (flag workspace): the conversation's draft store (draftStore.js). With it the
   // words are kept outside this tray, so nothing that closes or replaces the tray's parts loses
   // them, and the Sign and Phrases buttons are left to the mode row above.
@@ -389,18 +390,22 @@ export default function ComposeTray({
         )}
       </div>
     );
+  // The box and what is said about the last words are one piece: where the box is seen, so is that.
   const typingBox = (
-    <Input.TextArea
-      ref={inputRef}
-      value={text}
-      onChange={handleChange}
-      onKeyDown={handleKeyDown}
-      autoSize={compact ? { minRows: 1, maxRows: 4 } : { minRows: 2, maxRows: 5 }}
-      maxLength={1000}
-      placeholder={t("conversation.typeHere", "Type what you want to say")}
-      aria-label={t("conversation.typeHere", "Type what you want to say")}
-      disabled={disabled}
-    />
+    <div className="conv-typing">
+      {replyState}
+      <Input.TextArea
+        ref={inputRef}
+        value={text}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        autoSize={compact ? { minRows: 1, maxRows: 4 } : { minRows: 2, maxRows: 5 }}
+        maxLength={1000}
+        placeholder={t("conversation.typeHere", "Type what you want to say")}
+        aria-label={t("conversation.typeHere", "Type what you want to say")}
+        disabled={disabled}
+      />
+    </div>
   );
   const buttonsRow = (
     <div className="conv-tray-row">

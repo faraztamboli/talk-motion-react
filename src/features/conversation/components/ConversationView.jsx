@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Result, Segmented, Space, Switch, Typography } from "antd";
 import { notices } from "../../../components/accessibility/notices";
 import { announce } from "../../../components/accessibility/announcer";
@@ -37,6 +37,7 @@ import { endConversation, fetchTranscript, listUtterances, removeParticipant, sh
 import { clearGuestSession, loadGuestSession } from "../guestSession";
 import GroupBar from "./GroupBar";
 import UndeliveredSpeech from "./UndeliveredSpeech";
+import ReplyState from "./ReplyState";
 import { isUnidentifiedSpeech, markNoticeSeen, noticeSeen, seatNumbers } from "../group";
 import {
   conversationOpened,
@@ -326,6 +327,7 @@ export default function ConversationView({
   const [undelivered, setUndelivered] = useState([]);
   // WP15: what became of words said by the device itself.
   const [saidHere, setSaidHere] = useState(null);
+  const rootRef = useRef(null);
   // Read by the socket callback, which is created once.
   const autoRef = useRef({ enabled: false, mode: null, meId: null });
 
@@ -974,6 +976,37 @@ export default function ConversationView({
     });
   }
 
+  // A part that scrolls can be reached with the keyboard too.
+  const noticesRef = useRef(null);
+  const [noticesScroll, setNoticesScroll] = useState(false);
+  // On a small phone the part has little room; asked for, it takes some from the typing box, until
+  // the person goes back to typing.
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  useLayoutEffect(() => {
+    const box = noticesRef.current;
+    setNoticesScroll(Boolean(box && box.scrollHeight > box.clientHeight + 1 && box.clientHeight > 0));
+  }, [undelivered, saidHere, status, conv.error, layout, noticesOpen]);
+  // On an upright phone the part under the captions is low and scrolls. While the line stands on
+  // the typing box, both are to be seen there: with large text the ways to answer took all of it
+  // (REVIEW-R85). Afterwards it goes back, unless the person has scrolled it since.
+  const dockMovedRef = useRef(null);
+  useLayoutEffect(() => {
+    const dock = rootRef.current?.querySelector(".conv-dock--portrait");
+    if (!dock) return;
+    const typing = dock.querySelector(".conv-typing");
+    if (typing?.querySelector(".conv-reply-state")) {
+      const top = typing.parentElement.getBoundingClientRect().top - dock.getBoundingClientRect().top;
+      if (top > 0 && top + typing.offsetHeight > dock.clientHeight) {
+        dock.scrollTop += top;
+        dockMovedRef.current = dock.scrollTop;
+      }
+      return;
+    }
+    if (dockMovedRef.current !== null && Math.abs(dock.scrollTop - dockMovedRef.current) < 2) dock.scrollTop = 0;
+    dockMovedRef.current = null;
+    setNoticesOpen(false); // the last one is answered
+  }, [undelivered, saidHere, status, conv.error, conv.noPlace, layout, noticesOpen, workspace, mode]);
+
   if (conv.removed) {
     // WP11: the host removed this person. Said plainly, once, with a way on. The words of the
     // conversation are gone from this page (the store dropped them), and nothing reconnects.
@@ -1274,10 +1307,34 @@ export default function ConversationView({
     />
   );
 
+  // The line on the typing box says it in short; this goes to the notice itself, and the keyboard
+  // of a phone closes on the way.
+  const showNotice = (which) => {
+    const all = rootRef.current?.querySelectorAll(
+      { here: ".conv-said-here", words: ".conv-unsent:not(.conv-said-here)", connection: ".conv-no-place, .conv-banner", error: ".conv-error-notice" }[which]
+    );
+    const notice = all?.[all.length - 1];
+    if (!notice) return;
+    setNoticesOpen(true);
+    notice.tabIndex = -1;
+    notice.focus();
+  };
+  const replyState = conv.ended ? null : (
+    <ReplyState
+      entries={undelivered}
+      saidHere={saidHere}
+      connection={conv.noPlace ? "full" : !lostConnection ? null : endedAway ? "ended" : speakHere ? "here" : status === "closed" ? "closed" : "lost"}
+      error={conv.error ? conv.error.message || conv.error.code : null}
+      onShow={showNotice}
+    />
+  );
+
   return (
     <div
+      ref={rootRef}
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
       data-text-size={textSize}
+      onFocus={(e) => e.target.closest(".conv-typing") && e.target.tagName === "TEXTAREA" && setNoticesOpen(false)}
     >
       {/* The page's heading, for screen readers: the screen itself starts with who is here. */}
       <h1 className="tm-visually-hidden">{t("conversation.pageTitle", "Conversation")}</h1>
@@ -1364,6 +1421,13 @@ export default function ConversationView({
           }
         />
       )}
+      {/* Every notice in one part: on a small upright phone it gives way, and scrolls, before the
+          typing box is pushed off the screen (conversation.css). Elsewhere it changes nothing. */}
+      <div
+        className={`conv-notices${noticesOpen ? " conv-notices--open" : ""}`}
+        ref={noticesRef}
+        {...(noticesScroll ? { tabIndex: 0, role: "group", "aria-label": t("conversation.notices", "Notices") } : {})}
+      >
       {conv.noPlace ? (
         // R56-A1: this person was away for longer than a place is kept, and every place is taken
         // now. Not an end and not a removal: what was said stays, and they can ask again.
@@ -1426,6 +1490,7 @@ export default function ConversationView({
           type="warning"
           showIcon
           closable
+          className="conv-error-notice"
           onClose={() => dispatch(errorCleared())}
           message={conv.error.message || conv.error.code}
         />
@@ -1467,6 +1532,7 @@ export default function ConversationView({
           action={saidHere.state === "saying" ? null : <Button onClick={() => setSaidHere(null)}>{t("common.dismiss", "Dismiss")}</Button>}
         />
       )}
+      </div>
 
       {isTeacher && <LessonPanel conversationId={conversationId} initialShare={initialShare} />}
 
@@ -1598,6 +1664,7 @@ export default function ConversationView({
         suggestions={conv.suggestions}
         llmAvailable={conv.llmAvailable}
         disabled={cannotSpeak}
+        replyState={replyState}
         prefill={prefill}
         voices={voices.voices}
         voiceId={voices.voiceId}

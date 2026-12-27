@@ -55,6 +55,7 @@ function captionBox(utterances) {
   place(box, 100, 200);
   Object.defineProperty(box, "clientHeight", { configurable: true, value: 200 });
   Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => 900 });
+  view.rerender(<CaptionStream utterances={utterances} {...props} />); // the layout is settled
   return { ...view, box };
 }
 
@@ -105,6 +106,159 @@ describe("a caption box scrolled up to read is left where it is (W-7)", () => {
   });
 });
 
+describe("only the person ends the following of the newest caption (REVIEW-R85, E1)", () => {
+  const first = [said(1, "Good morning.")];
+  const next = [...first, said(2, "Please sit down.")];
+  const away = () => screen.queryByRole("button", { name: /Jump to the latest caption|New caption/ });
+  const open = () => {
+    const view = captionBox(first);
+    const show = (utterances) => view.rerender(<CaptionStream utterances={utterances} {...props} workspace />);
+    show(first);
+    return { ...view, show, caption: view.container.querySelector(".conv-caption") };
+  };
+
+  it("a scroll that comes with a change of the layout puts the newest caption back in sight", () => {
+    const { box, show, caption } = open();
+    // A notice shrinks and moves the box; the browser scrolls it, before any observer has run.
+    place(box, 180, 90);
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 90 });
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(900);
+    expect(away()).toBeNull();
+    // The next words are followed.
+    box.scrollTop = 800;
+    show(next);
+    expect(box.scrollTop).toBe(900);
+    expect(away()).toBeNull();
+  });
+
+  it("14 px of the box on the screen (keyboard open, \"Speaking out loud\" shown): its own scroll does not end the following", () => {
+    // Measured on an Android emulator, 628 px high: the box is y 212 to 322, the screen begins at 308.
+    const viewport = new EventTarget();
+    viewport.height = 320;
+    viewport.offsetTop = 253;
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    try {
+      const { box, show, caption, container } = open();
+      place(box, 212, 110);
+      Object.defineProperty(box, "clientHeight", { configurable: true, value: 110 });
+      Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => 183 });
+      // The caption stands where the spacer before it and the scrolling put it.
+      const start = container.querySelector(".conv-captions-start");
+      caption.getBoundingClientRect = () => rect(221 + (parseInt(start.style.height, 10) || 0) - box.scrollTop, 71);
+      Object.defineProperty(caption, "offsetHeight", { configurable: true, value: 71 });
+      box.scrollTop = 0;
+      viewport.offsetTop = 308;
+      act(() => viewport.dispatchEvent(new Event("scroll")));
+      expect(start.style.height).toBe("96px");
+      expect(box.scrollTop).toBe(1); // the caption's top is 8 px below the top of the strip: 316
+      fireEvent.scroll(box);
+      expect(away()).toBeNull();
+      // The keyboard closes, and she speaks: followed.
+      viewport.offsetTop = 0;
+      viewport.height = 628;
+      act(() => viewport.dispatchEvent(new Event("resize")));
+      box.scrollTop = 0;
+      show(next);
+      expect(box.scrollTop).toBe(183);
+      expect(away()).toBeNull();
+    } finally {
+      delete window.visualViewport;
+    }
+  });
+
+  it("the event of its own scroll is never the person's, wherever the caption came to stand", () => {
+    const { box, show, caption } = open();
+    // A caption taller than the box, begun at its first line: 8 px below the top, not at the end.
+    place(box, 260, 200);
+    place(caption, 400, 250);
+    box.scrollTop = 0;
+    show(first);
+    expect(box.scrollTop).toBe(132);
+    place(caption, 520, 250);
+    fireEvent.scroll(box);
+    expect(away()).toBeNull();
+    // From another place it is somebody's.
+    box.scrollTop = 60;
+    fireEvent.scroll(box);
+    expect(away()).toBeInTheDocument();
+  });
+
+  it("somebody who scrolls back to the newest caption in such a strip follows it again", () => {
+    const viewport = new EventTarget();
+    viewport.height = 320;
+    viewport.offsetTop = 308;
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    try {
+      const { box, caption } = open();
+      place(box, 212, 110);
+      Object.defineProperty(box, "clientHeight", { configurable: true, value: 110 });
+      place(caption, 520, 71);
+      fireEvent.touchMove(box);
+      box.scrollTop = 40;
+      fireEvent.scroll(box);
+      expect(away()).toBeInTheDocument();
+      place(caption, 316, 71);
+      box.scrollTop = 300;
+      fireEvent.scroll(box);
+      expect(away()).toBeNull();
+    } finally {
+      delete window.visualViewport;
+    }
+  });
+
+  it("a scroll with no finger and no change of the layout is somebody's (a screen reader), and is respected", () => {
+    const { box, show, caption } = open();
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(40);
+    expect(away()).toBeInTheDocument();
+    show(next);
+    expect(box.scrollTop).toBe(40);
+  });
+
+  it.each([["a finger", "touchMove"], ["a wheel", "wheel"], ["a key", "keyDown"], ["the scroll bar", "mouseDown"]])(
+    "%s scrolls up while the layout changes: respected",
+    (_, how) => {
+      const { box, caption } = open();
+      place(box, 180, 200);
+      place(caption, 520, 60);
+      fireEvent[how](box);
+      box.scrollTop = 40;
+      fireEvent.scroll(box);
+      expect(box.scrollTop).toBe(40);
+      expect(away()).toBeInTheDocument();
+    }
+  );
+
+  it("a box that is moved and keeps its size: the newest caption is brought back at the next change of the page", () => {
+    const { box, show } = open();
+    place(box, 260, 200);
+    box.scrollTop = 700;
+    show(first);
+    expect(box.scrollTop).toBe(900);
+    // Nothing moved: nothing is scrolled.
+    box.scrollTop = 700;
+    show(first);
+    expect(box.scrollTop).toBe(700);
+  });
+
+  it("somebody who reads further up stays there when the box is moved", () => {
+    const { box, show, caption } = open();
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    place(box, 260, 200);
+    show(first);
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(40);
+    expect(away()).toBeInTheDocument();
+  });
+});
+
 describe("with the on-screen keyboard open, the newest caption sits above it (W-4)", () => {
   let viewport;
   beforeEach(() => {
@@ -134,6 +288,30 @@ describe("with the on-screen keyboard open, the newest caption sits above it (W-
     viewport.height = 668;
     act(() => viewport.dispatchEvent(new Event("resize")));
     expect(end.style.height).toBe("0px");
+  });
+
+  it("brings the first captions down when the browser moved the top of the box off the screen", () => {
+    const first = [said(1, "Good morning.")];
+    const { box, container, rerender } = captionBox(first);
+    const start = container.querySelector(".conv-captions-start");
+    // Seen: y 180 to 668. The box is y 100 to 300, so its first 80 px are above the screen.
+    viewport.offsetTop = 180;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("80px");
+    rerender(<CaptionStream utterances={[...first, said(2, "Please sit down.")]} {...props} />);
+    expect(start.style.height).toBe("80px");
+    viewport.offsetTop = 0;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("0px");
+
+    // Somebody who reads further up is left alone: the words do not move under their eyes.
+    const captions = container.querySelectorAll(".conv-caption");
+    place(captions[captions.length - 1], 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    viewport.offsetTop = 180;
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(start.style.height).toBe("0px");
   });
 
   it("starts a caption taller than the part on the screen at its first line", () => {
