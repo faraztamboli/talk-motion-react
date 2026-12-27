@@ -26,6 +26,11 @@ vi.mock("../landmarks/useLandmarker", () => ({
 vi.mock("../landmarks/LandmarkerView", () => ({ default: () => null }));
 vi.mock("../models/ModelPicker", () => ({ default: () => <span>model picker</span> }));
 vi.mock("./useBrowserModel", () => ({ default: () => ({ status: "server", ready: false, predict: vi.fn(), legacyInput: null }) }));
+// The shared model: ready and naming its signs when a panel is given one, otherwise off.
+vi.mock("./isolated/useSharedSignModel", async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: (entry) => ({ status: entry ? "ready" : "off", ready: Boolean(entry), predict: vi.fn(async () => []), labels: entry?.labels || [], version: entry?.version || null, thresholds: {} }),
+}));
 const server = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("../../api/rpc", () => ({
   rpc: (...args) => server.rpc(...args),
@@ -86,6 +91,7 @@ describe("a sign that was not recognised keeps its place", () => {
     s = sentenceReducer(s, { type: "choose", id: s.words[1].id, word: "not" });
     expect(glossOf(s)).toEqual(["I", "not", "agree"]);
     expect(s.words[1].alternatives.map((a) => a.word)).toEqual(["go", "no"]);
+    expect(s.words[1].confidence).toBe(0.2); // a guess stays as unsure as it was
   });
 
   it("signed again, the next sign takes its place, not one that was already being recognised", () => {
@@ -274,6 +280,22 @@ describe("sending", () => {
     expect(onSentence.mock.calls[0][2]).not.toHaveProperty("leftOut");
   });
 
+  it("a model that asks for more than the usual threshold: its own goes with the sentence", async () => {
+    const said = async (firm) => {
+      const onSentence = vi.fn();
+      const sharedModel = { status: "ready", version: "x1", thresholds: { firm, tentative: 0.3 }, predict: async () => sure("agree") };
+      const { result, unmount } = renderHook(() => useSignRecognizer({ sharedModel, onSentence, toEnglish: async () => null, keepUnknown: true }));
+      signOnce((...a) => result.current.onFrame(...a));
+      await waitFor(() => expect(result.current.words).toHaveLength(1));
+      act(() => result.current.send());
+      await waitFor(() => expect(onSentence).toHaveBeenCalled());
+      unmount();
+      return onSentence.mock.calls[0][2];
+    };
+    expect((await said(0.8)).firm).toBe(0.8);
+    expect(await said(CONFIDENCE_FIRM)).not.toHaveProperty("firm");
+  });
+
   it("nothing but missing signs is not a sentence", async () => {
     answersInTurn(NOT);
     const { rec, onSentence } = use();
@@ -314,6 +336,13 @@ describe("what the person sees", () => {
     expect(on.onRemove).toHaveBeenCalledWith(2);
     expect(box.textContent).not.toMatch(/%/);
     expect(screen.getByRole("status")).toHaveTextContent("1 not recognised. The sentence waits for you.");
+  });
+
+  it("two missing: asks about the first one first", () => {
+    const on = show({ words: [words[0], words[1], words[2], { ...words[1], id: 4, alternatives: [{ word: "today", confidence: 0.2 }] }] });
+    expect(screen.queryByRole("button", { name: "today" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Leave it out" }));
+    expect(on.onRemove).toHaveBeenCalledWith(2);
   });
 
   it("at the start of the sentence it is named by the word after it", () => {
@@ -371,6 +400,7 @@ describe("the two places where people sign", () => {
       signOnce((...a) => camera.props.onFrame(...a));
       expect(await screen.findByText("I didn't recognise that sign.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /without what is missing/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "agree. Choose to change or remove." })).toBeInTheDocument(); // no percentage
       fireEvent.click(screen.getByRole("button", { name: "not" }));
       expect(screen.queryByText("I didn't recognise that sign.")).toBeNull();
       expect(screen.queryByRole("button", { name: /without what is missing/ })).toBeNull();
@@ -391,11 +421,62 @@ describe("the two places where people sign", () => {
       signOnce((...a) => camera.props.onFrame(...a));
       await waitFor(() => expect(server.rpc).toHaveBeenCalledTimes(2));
       await act(async () => {});
+      expect(await screen.findByRole("button", { name: "agree (90%). Choose to change or remove." })).toBeInTheDocument();
+      expect(screen.getByLabelText("Sentence so far")).toHaveTextContent(/^agree$/);
       expect(screen.queryByText("I didn't recognise that sign.")).toBeNull();
       expect(screen.queryByText(/It recognises some single signs/)).toBeNull();
       expect(camera.props.points).toBe(true);
     });
   }
+
+  const translate = (on) => renderWithProviders(places.Translate(), { preloadedState: { flags: flagsState({ sign_screen: on }) } });
+
+  it("Translate: a missed sign is said once: the old message only without the flag", async () => {
+    answersInTurn(NOT, NOT);
+    const { unmount } = translate(true);
+    signOnce((...a) => camera.props.onFrame(...a));
+    await screen.findByText("I didn't recognise that sign.");
+    expect(screen.queryByText("That sign wasn't clear. Try it again.")).toBeNull();
+    unmount();
+    translate(false);
+    signOnce((...a) => camera.props.onFrame(...a));
+    expect(await screen.findByText("That sign wasn't clear. Try it again.")).toBeInTheDocument();
+  });
+
+  it("Translate: sent without a sign, the sentence says so; a whole one does not", async () => {
+    const LEFT_OUT = "A sign that was not recognised is left out here";
+    answersInTurn(sure("agree"), NOT, sure("today"));
+    translate(true);
+    signOnce((...a) => camera.props.onFrame(...a));
+    signOnce((...a) => camera.props.onFrame(...a));
+    await screen.findByText("I didn't recognise that sign.");
+    fireEvent.click(screen.getByRole("button", { name: /without what is missing/ }));
+    expect(await screen.findByText(LEFT_OUT)).toBeInTheDocument();
+    signOnce((...a) => camera.props.onFrame(...a));
+    await screen.findByRole("button", { name: "today. Choose to change or remove." });
+    fireEvent.click(screen.getByRole("button", { name: /Send$/ }));
+    await waitFor(() => expect(screen.queryByText(LEFT_OUT)).toBeNull());
+  });
+
+  it("Translate: the points are drawn when the person asks for them, and that is remembered", () => {
+    const { unmount } = translate(true);
+    expect(camera.props.points).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Sentence settings" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show the points it follows on my hands" }));
+    expect(camera.props.points).toBe(true);
+    unmount();
+    translate(true);
+    expect(camera.props.points).toBe(true);
+  });
+
+  it("Conversation Mode: with the shared model, the signs it knows are named, with the flag only", () => {
+    const panel = <SignWordsPanel onSentence={vi.fn()} sharedEntry={{ id: "s", kind: "signs", version: "x1", labels: ["water", "dog"] }} />;
+    const { unmount } = renderWithProviders(panel, { preloadedState: { flags: flagsState({ sign_screen: true }) } });
+    expect(screen.getByText(/^Signs it knows: /)).toHaveTextContent(/water/);
+    unmount();
+    renderWithProviders(panel, { preloadedState: { flags: flagsState({ sign_screen: false }) } });
+    expect(screen.queryByText(/^Signs it knows: /)).toBeNull();
+  });
 
   it("Conversation Mode: the choice of a model is folded away, open only while there is none", () => {
     const { unmount } = renderWithProviders(places["Conversation Mode"](), { preloadedState: { flags: flagsState({ sign_screen: true }) } });
