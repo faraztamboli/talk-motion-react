@@ -463,6 +463,32 @@ describe("the two places where people sign", () => {
       expect(screen.queryByText("I didn't recognise that sign.")).toBeNull();
     });
 
+    it(`${name}: signed again and still being recognised: a sign made straight in from outside is the next sign, and is read`, async () => {
+      let answer;
+      const list = [sure("agree"), NOT, new Promise((resolve) => { answer = resolve; }), sure("today")];
+      server.rpc.mockImplementation(async (rpc) => (rpc === "translateGestureSample" ? { predictions: await list.shift() } : { text: "" }));
+      renderWithProviders(panel(), { preloadedState: { flags: flagsState({ sign_screen: true }) } });
+      const asked = () => server.rpc.mock.calls.filter(([n]) => n === "translateGestureSample");
+      signOnce((...a) => camera.props.onFrame(...a));
+      signOnce((...a) => camera.props.onFrame(...a));
+      await screen.findByText("I didn't recognise that sign.");
+      fireEvent.click(screen.getByRole("button", { name: "Sign it again" }));
+      act(() => {
+        for (let i = 0; i < 8; i += 1) camera.props.onFrame(hand(0.46), { timestamp: (t += 33) });
+      });
+      signOnce((...a) => camera.props.onFrame(...a)); // the sign that was asked for; its answer takes a while
+      expect(asked()).toHaveLength(3);
+      act(() => {
+        for (let i = 0; i < 6; i += 1) camera.props.onFrame({ poseLandmarks: [] }, { timestamp: (t += 33) });
+      });
+      signOnce((...a) => camera.props.onFrame(...a));
+      expect(asked()).toHaveLength(4);
+      expect(screen.queryByText(/^I only saw your hand come into the picture\./)).toBeNull();
+      await act(async () => answer(sure("not")));
+      expect(await screen.findByRole("button", { name: "today. Choose to change or remove." })).toBeInTheDocument();
+      expect(screen.getByLabelText("Sentence so far")).toHaveTextContent(/agree.*not.*today/);
+    });
+
     it(`${name}: straight in from outside three times: the words stay, each try is announced once, and there is a way out each time`, async () => {
       answersInTurn(sure("agree"), NOT, sure("not"));
       renderWithProviders(panel(), { preloadedState: { flags: flagsState({ sign_screen: true }) } });
