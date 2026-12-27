@@ -23,6 +23,20 @@ export const QUIET = 2500;
 export const IN_TIME = 20000; // for things that take a second or two on a phone
 const OPENS = 60000;
 
+/** Waits until the page has stopped scrolling (at most 1.5 s): a picture taken on the way shows bars out of place. */
+const atRest = (page) => Promise.resolve().then(() => page.evaluate(() => new Promise((resolve) => {
+  const start = performance.now();
+  let last = null;
+  let same = 0;
+  const look = () => {
+    same = window.scrollY === last ? same + 1 : 0;
+    last = window.scrollY;
+    if (same >= 5 || performance.now() - start > 1500) resolve();
+    else requestAnimationFrame(look);
+  };
+  look();
+}))).catch(() => {});
+
 export function defineJourney({ name, build = "app", flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
   const idOf = (variant, part) => [name, variant.id, part.id].filter(Boolean).join("/");
   const missing = (part, { environment, keyboard }) => {
@@ -59,6 +73,7 @@ export function defineJourney({ name, build = "app", flags = {}, variants = [{ i
           if (!left.includes(part)) return; // not for this place or device
           left.splice(left.indexOf(part), 1);
           const picture = path.join(out, `${record.run_id}-${[variant.id, id].filter(Boolean).join("-")}.png`);
+          await atRest(page);
           await page.screenshot({ path: picture });
           record.check({ id: idOf(variant, part), ...about(part), result: ok ? "pass" : "fail", steps: [...steps], message: ok ? "" : message || `not so: ${part.title}`, files: [picture] });
         };
