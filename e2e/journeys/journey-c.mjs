@@ -168,7 +168,9 @@ function makeGroup({ flags = ON, preferences = returningPerson() } = {}) {
         if (typeof raw !== "string") return;
         const m = JSON.parse(raw);
         if (person.removed) return;
-        if (m.type === "hello") {
+        if (m.type === "ping") {
+          ws.send(envelope("pong", { ref_id: m.id }));
+        } else if (m.type === "hello") {
           person.sockets.add(ws);
           person.online = true;
           ws.send(envelope("hello.ack", {

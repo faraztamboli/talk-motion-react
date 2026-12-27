@@ -69,6 +69,12 @@ export const FLAG_NAMES = [
   // that the server's comparison reports as not in the document's text. That comparison is of
   // those details only; it does not show that an explanation is right or complete.
   "document_check",
+  // Deaf-first WP15: without a connection. A notice in words that says what still works; Show
+  // text, the phrase board and the Communication Pass open with no connection (a small service
+  // worker keeps the app's own files on the device); the reply being written in a conversation
+  // survives a reload; and words that could not be sent can be said by the device's own voice.
+  // In a conversation every device follows the flag of the person who started it.
+  "offline_mode",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -100,6 +106,7 @@ export function envDefaults(env = import.meta.env) {
     situation_presets: envBool(env.VITE_FLAG_SITUATION_PRESETS, false),
     history_privacy: envBool(env.VITE_FLAG_HISTORY_PRIVACY, false),
     document_check: envBool(env.VITE_FLAG_DOCUMENT_CHECK, false),
+    offline_mode: envBool(env.VITE_FLAG_OFFLINE_MODE, false),
   };
 }
 

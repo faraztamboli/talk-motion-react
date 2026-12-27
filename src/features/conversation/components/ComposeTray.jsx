@@ -204,8 +204,26 @@ export default function ComposeTray({
 
   // What the draft store keeps besides the box itself: the text something replaced, and a sign
   // draft left behind when signing was closed. Each is shown in words with its own buttons.
-  const keptRow = stored && (draftStore.previous || draftStore.held) && (
+  const keptRow = stored && (draftStore.previous || draftStore.held || draftStore.restored) && (
     <div className="conv-kept" role="group" aria-label={t("conversation.keptDrafts", "Kept for you")}>
+      {draftStore.restored && (
+        // Deaf-first WP15: the box (or the row below) holds words brought back after a reload.
+        // Said in words, so nobody takes them for something new, or for something already sent.
+        <div className="conv-kept__item conv-kept__restored">
+          <EditOutlined aria-hidden />
+          <span className="conv-kept__text">
+            {t("offline.draftRestored", "Kept from before the page was reloaded. Not sent, and not said.")}
+          </span>
+          <Button
+            onClick={() => {
+              draftStore.seenRestored();
+              inputRef.current?.focus();
+            }}
+          >
+            {t("offline.draftRestoredOk", "OK")}
+          </Button>
+        </div>
+      )}
       {draftStore.held && (
         <div className="conv-kept__item">
           <FaSignLanguage aria-hidden />

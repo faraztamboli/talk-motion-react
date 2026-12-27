@@ -3,6 +3,7 @@
  * functionality unreadable"). Ratios use WCAG 2.x relative luminance (utils/contrastChecker.js).
  */
 import { describe, expect, it } from "vitest";
+import { theme as antd } from "antd";
 import { getContrastRatio } from "../utils/contrastChecker";
 import { COLOR_TOKENS, CONTRAST_PAIRS, THEMES, VIDEO_CAPTION_OPACITY, antdTokens, minimumRatio, themeStylesheet } from "./tokens";
 
@@ -46,6 +47,14 @@ describe("design tokens", () => {
   it("map to antd tokens from the same values", () => {
     expect(antdTokens("dark").colorBgContainer).toBe(COLOR_TOKENS["surface-primary"].dark);
     expect(antdTokens("high-contrast").controlOutlineWidth).toBe(3);
+  });
+
+  it.each(THEMES)("%s: a notice stands on the theme's own background, not on one antd mixes", (name) => {
+    const made = antd.getDesignToken({ token: antdTokens(name) });
+    [["colorErrorBg", "status-error-bg"], ["colorWarningBg", "status-warning-bg"], ["colorSuccessBg", "status-success-bg"]].forEach(([token, ours]) => {
+      expect(made[token], token).toBe(COLOR_TOKENS[ours][name]);
+      expect(CONTRAST_PAIRS).toContainEqual(["text-primary", ours, "text"]);
+    });
   });
 
   // antd derives a paler colour for what is under the pointer or pressed (in the light theme

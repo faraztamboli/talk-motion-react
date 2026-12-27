@@ -13,6 +13,11 @@
 //          one or several; the privacy page; a conversation that is not kept; the flag off
 //   K      "make captions bigger" in the search opens the setting, and it is kept
 //   L      keyboard only, text at 200%, high contrast
+//   M      without a connection (flag offline_mode on): the reply kept through a reload, Speak by
+//          the device's own voice while the connection is cut, and the app opened with no
+//          connection at all (its own web server, stopped and started by the journey); words
+//          spoken into a connection that is gone while it looks open, with the flag and without;
+//          a release met half way, and a site that has gone back to the version before
 //   P      quick requests and the phrase board (flag phrase_board on): the page, a conversation, My phrases
 //   Q      the Communication Pass (flag communication_pass on): write it, show it large, copy, picture, QR
 //   S      presets for situations (flag situation_presets on): the choice on the start page, a
@@ -44,6 +49,7 @@ const FILES = {
   N: "journey-n.mjs",
   K: "journey-k.mjs",
   L: "journey-l.mjs",
+  M: "journey-m.mjs",
   P: "journey-p.mjs",
   Q: "journey-q.mjs",
   S: "journey-s.mjs",
@@ -72,15 +78,11 @@ const run = (file, params = [], options = {}) => new Promise((resolve) => {
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 
-/** The build, with index.html for every page address, like the production web server. */
+/** The build, with index.html for every address it has no file for, like the production web server. */
 function serveBuild() {
   const server = http.createServer((req, res) => {
     const file = path.normalize(path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname)));
     const found = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
-    if (!found && path.extname(file)) {
-      res.writeHead(404).end();
-      return;
-    }
     const send = found ? file : path.join(dist, "index.html");
     res.writeHead(200, { "Content-Type": TYPES[path.extname(send)] || "application/octet-stream" });
     fs.createReadStream(send).pipe(res);

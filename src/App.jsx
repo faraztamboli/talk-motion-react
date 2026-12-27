@@ -17,6 +17,9 @@ import { isRemotePyOptionalPath } from "./config/layoutConfig";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ConnectionBanner from "./components/ConnectionBanner";
 import { ServerUnavailable } from "./components/PrivateRoute";
+import { useFlag } from "./hooks/useFlag";
+import OfflineNotice, { PageNotLoaded, isLoadFailure } from "./features/offline/OfflineNotice";
+import useOfflineShell from "./features/offline/useOfflineShell";
 
 const App = () => {
   const { phone, collapsed, collapsedWidth, onCollapsed, sideBarWidth, sm, md } = useMediaQueries();
@@ -30,6 +33,14 @@ const App = () => {
   useApiAuthBootstrap();
   // classic session check on every (re)connect, plus single sign-in for linked accounts
   useClassicSession();
+  // Deaf-first WP15 (flag offline_mode): the service worker that lets Show text, the phrase board
+  // and the Communication Pass open with no connection; a line in words while there is none; and
+  // "this page needs a connection" where a page could not be loaded.
+  useOfflineShell();
+  const offlineMode = useFlag("offline_mode");
+  const pageFallback = offlineMode
+    ? ({ error }) => (isLoadFailure(error) ? <PageNotLoaded pathname={location.pathname} /> : null)
+    : undefined;
 
   // Classic pages need the server's function library before their first call. Once the app
   // has connected, pages stay mounted through reconnects (ConnectionBanner explains), so the
@@ -48,14 +59,16 @@ const App = () => {
         collapsedWidth={collapsedWidth}
       >
         <ConnectionBanner />
-        <ErrorBoundary resetKey={location.pathname}>
+        <OfflineNotice pathname={location.pathname} />
+        <ErrorBoundary resetKey={location.pathname} fallback={pageFallback}>
           <AppRoutes sm={sm} md={md} collapsedWidth={collapsedWidth} />
         </ErrorBoundary>
       </LayoutWrapper>
     );
   } else if (phase === "offline") {
     body = (
-      <div className="mh-100vh flex flex-center-center">
+      <div className="mh-100vh flex flex-center-center tm-offline-wall">
+        <OfflineNotice pathname={location.pathname} unreachable />
         <ServerUnavailable />
       </div>
     );

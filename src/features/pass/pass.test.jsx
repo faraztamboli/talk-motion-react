@@ -238,7 +238,8 @@ describe("the copy kept on the device", () => {
     writePassCache({ user: "u-1", card: CARD });
     localStorage.setItem(PHRASES_CACHE_KEY, JSON.stringify({ v: 1, items: [] }));
     localStorage.setItem(LAST_SETUP_KEY, JSON.stringify({ role: "primary", mode: "same_device" }));
-    expect(ACCOUNT_COPY_KEYS).toEqual([PHRASES_CACHE_KEY, PASS_CACHE_KEY]);
+    // (WP15 added the account's last-known flags, tm_flags_last: names with true or false.)
+    expect(ACCOUNT_COPY_KEYS).toEqual([PHRASES_CACHE_KEY, PASS_CACHE_KEY, "tm_flags_last"]);
     clearAccountCopies();
     expect(localStorage.getItem(PASS_CACHE_KEY)).toBeNull();
     expect(localStorage.getItem(PHRASES_CACHE_KEY)).toBeNull();

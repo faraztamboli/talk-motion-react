@@ -7,6 +7,7 @@
 // a real phone, screen reader, microphone or person behaves.
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -34,7 +35,8 @@ export const launch = (args = []) => chromium.launch({ executablePath: findChrom
 export const FLAGS = { conversation_v2: true, theme_choice: true, launcher: true, destinations: true, preferences: true, legacy_models_visible: false };
 
 const envelope = (type, payload) => JSON.stringify({ id: "x", type, conversation_id: "c1", payload });
-const hello = (conversation = {}) => envelope("hello.ack", {
+const hello = (conversation = {}, server = {}) => envelope("hello.ack", {
+  ...server,
   participant_id: "me", role: "primary", display_name: "Me", is_owner: true,
   conversation: { mode: "same_device", settings: {}, spoken_language: "en", ...conversation },
   asr_provider: "browser", asr_server_side: false, tts_provider: "browser", llm_available: true, audio_intent: false,
@@ -43,7 +45,8 @@ const hello = (conversation = {}) => envelope("hello.ack", {
     { participant_id: "pat", role: "partner", display_name: "Pat", online: true },
   ],
 });
-const HELLO = hello();
+
+const mine = (id, text) => ({ id, participant_id: "me", source: "typed", modality: "text", text, spoken_ts: "2026-12-24T10:01:00Z" });
 
 const setPath = (obj, dotted, value) => {
   const keys = dotted.split(".");
@@ -91,6 +94,49 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     // { image: { bytes, jpeg, width, height } }.
     documentCalls: [],
     documentsDown: false, // true: the page cannot ask who a document is sent to
+    // No connection (WP15). `offline`: no call to the API gets an answer. `socketDown`: the
+    // conversation's connection cannot be opened; drop() cuts the one that is open.
+    offline: false,
+    socketDown: false,
+    drop(code = 1012) {
+      server.socket?.close({ code, reason: "gone" });
+    },
+    // Words and a connection that is gone while the browser calls it open (REVIEW-R68, R68-W1).
+    // `answers`: the server says speak_ack, answers for each message and never says one twice;
+    // without it the server is the one from before, which answers pings in order. Either way
+    // `spoken` is what was really said in the conversation. `remembers`: the list of what was
+    // said is given to a page that asks for it.
+    answers: false,
+    remembers: false,
+    spoken: [], // { id, text, client }
+    // `sounds`: the server says with each answer where the sound of the words went (this page:
+    // one shared device), sends it, and speaks kept words again when asked (REVIEW-R70, A1).
+    // `played`: every sound that really reached a page, as the words.
+    sounds: false,
+    played: [],
+    // The server's own voice for the next words: "whole" = all of its sound arrives; "breaks" = it
+    // breaks off half way and the server sends the words for the device's voice (REVIEW-R71, A1).
+    serverVoice: null,
+    // The conversation ended while the page was away: it is refused with 4409 (REVIEW-R71, W1).
+    endedAway: false,
+    // What the server says about the conversation in its hello, for example a private one:
+    // { settings: { private: true } }.
+    conversation: {},
+    /** Another account is signed in from now on (what /me answers). */
+    setAccount(id, username) {
+      Object.assign(me, { id, username, email: `${username}@example.test` });
+    },
+    /** From now on nothing gets back to the page; "lost": and nothing it sends arrives either;
+     * "before-sound": its next words are still kept and answered, and then nothing gets back. */
+    deafen(how) {
+      server.dead = { ws: server.socket, how };
+    },
+    dead: null,
+    /** The server changes this person's flags (what /me answers from now on). */
+    setFlags(next) {
+      me.flags = next;
+      server.flags = next;
+    },
     get pass() {
       return card;
     },
@@ -115,6 +161,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       const req = route.request();
       const p = new URL(req.url()).pathname.replace(/^\/api\/v1/, "");
       const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (server.offline) return route.abort("internetdisconnected");
       if (p === "/me/preferences") {
         if (req.method() === "PUT") {
           if (req.headers()["if-none-match"] === "*" && doc) return json({}, 412);
@@ -128,7 +175,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
           : { preferences: {}, updated_at: null, saved: false });
       }
       if (p === "/me") return json(me);
-      if (p === "/me/flags") return json(flags);
+      if (p === "/me/flags") return json(me.flags);
       if (p === "/me/pass") {
         if (server.passDown) return route.abort("internetdisconnected");
         const method = req.method();
@@ -262,7 +309,10 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({ id: "c1", mode: "same_device" }, 201);
       }
       if (p === "/conversations") return json([]); // no past conversations
-      if (/^\/conversations\/[^/]+\/utterances/.test(p)) return json({ items: [] });
+      if (/^\/conversations\/[^/]+\/utterances/.test(p)) {
+        const after = Number(new URL(req.url()).searchParams.get("after_id") || 0);
+        return json({ items: server.remembers ? server.spoken.filter((u) => u.id > after).map((u) => mine(u.id, u.text)) : [] });
+      }
       if (p.startsWith("/learn/sets")) return json({ sets: [] });
       if (p.startsWith("/learn/progress")) return json({ words: [] });
       if (p === "/phrases" || p.startsWith("/phrases/")) {
@@ -303,21 +353,85 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
       return json({});
     },
     onSocket(ws) {
+      if (server.socketDown) {
+        // Closed before it is open: the page sees a connection that could not be made.
+        ws.close({ code: 1012, reason: "down" });
+        return;
+      }
+      if (server.endedAway) {
+        ws.close({ code: 4409, reason: "ended" });
+        return;
+      }
       server.socket = ws;
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
+        const dead = server.dead?.ws === ws ? server.dead.how : null;
+        if (dead === "lost") return;
+        const back = (text) => (dead && dead !== "before-sound") || ws.send(text);
+        const sound = (u) => {
+          u.to = ws;
+          if (dead) return; // sent into a connection that is gone: nobody hears it
+          server.played.push(u.text);
+          const voice = server.serverVoice;
+          server.serverVoice = null;
+          if (voice) {
+            const speech = randomUUID();
+            const id = Buffer.from(speech.replace(/-/g, ""), "hex");
+            const wav = silence(400);
+            const part = voice === "whole" ? wav : wav.subarray(0, wav.length / 2);
+            ws.send(envelope("speak.start", { utterance_id: u.id, speech_id: speech, mime_type: "audio/wav", text: u.text }));
+            ws.send(Buffer.concat([id, part]));
+            if (voice === "whole") ws.send(envelope("speak.done", { utterance_id: u.id, speech_id: speech, text: u.text, interrupted: false }));
+            else ws.send(envelope("speak.fallback", { utterance_id: u.id, text: u.text, reason: "tts_interrupted" }));
+            return;
+          }
+          ws.send(envelope("speak.fallback", { utterance_id: u.id, text: u.text, reason: "browser_tts" }));
+        };
+        const where = (u) => (server.sounds ? { sound: u.to === ws ? "here" : "lost" } : {});
         server.sent.push(m);
         // A conversation asked for as "not kept" (WP13) says so to everyone in it, with the minutes.
         if (m.type === "hello") {
-          ws.send(server.created.at(-1)?.temporary ? hello({ temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 }) : HELLO);
+          back(hello({ ...server.conversation, ...(server.created.at(-1)?.temporary ? { temporary: true, delete_after_minutes: facts?.not_kept_minutes ?? 15 } : {}) }, server.answers ? { speak_ack: 1 } : {}));
         }
+        if (m.type === "ping") back(envelope("pong", { ref_id: m.id }));
+        const client = m.payload?.client_msg_id || null;
+        const known = server.answers && client && server.spoken.find((u) => u.client === client);
+        if (m.type === "speak.check") back(envelope(known ? "speak.accepted" : "speak.unknown", { client_msg_id: client, ref_id: m.id, ...(known ? { duplicate: true, utterance_id: known.id, ...where(known) } : { pending: false }) }));
         if (m.type === "speak.confirm") {
-          ws.send(envelope("utterance.final", { id: 900 + server.sent.length, participant_id: "me", source: "typed", modality: "text", text: m.payload.text, spoken_ts: "2026-12-24T10:01:00Z" }));
+          const u = known || { id: 900 + server.sent.length, text: m.payload.text, client, to: server.sounds ? ws : null };
+          if (!known) {
+            server.spoken.push(u);
+            back(envelope("utterance.final", mine(u.id, u.text)));
+          }
+          const again = Boolean(known) && server.sounds && m.payload.replay === true && (known.to !== ws || m.payload.not_played === true);
+          if (again) u.to = ws;
+          if (server.answers) back(envelope("speak.accepted", { client_msg_id: client, utterance_id: u.id, duplicate: Boolean(known), ref_id: m.id, ...where(u) }));
+          if (server.sounds && (!known || again)) sound(u);
+          if (dead === "before-sound") server.dead.how = "lost";
         }
       });
     },
   };
   return server;
+}
+
+/** A WAV file with nothing to hear in it, so that a browser really plays a sound to its end. */
+function silence(ms) {
+  const data = Buffer.alloc(Math.round(8 * ms), 128); // 8000 samples a second, 8 bits, one channel
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0, "latin1");
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write("WAVEfmt ", 8, "latin1");
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(8000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36, "latin1");
+  head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
 }
 
 /** Width and height of a JPEG, from its frame header; null when the bytes are not a JPEG. */
@@ -424,15 +538,49 @@ export function makeScanPdf(picture, { width, height }) {
 export const returningPerson = (accessibility = {}) => ({ version: 1, accessibility, onboarding: { state: "done", goals: [], dismissed: [] } });
 
 /** A signed-in browser window. `lastSetup`: the conversation setup this device last used. */
-export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {} }) {
+/**
+ * `account`: the stored session names this account, as a real one does (the app reads the
+ * account's id from it when the server cannot be asked). `ownFlags: false`: the device has no
+ * flag overrides of its own, so every flag is the server's. `voice`: stands in for the device's
+ * speech ("local": one voice that runs on the device; "none": no voice); what it is asked to say
+ * is kept in window.__tmVoice.said. window.__tmVoice.fail = n: the next n things fail with an error
+ * instead, and are kept in window.__tmVoice.failed. Headless Chrome has no voices, so this is a stand-in, not a
+ * check of a real voice.
+ */
+export async function openPerson(browser, { width, height, phone = width < 768, scale, theme = "light", server, lastSetup = null, forcedColors, storage = {}, account = null, ownFlags = true, voice = null }) {
   const context = await browser.newContext({
     viewport: { width, height }, deviceScaleFactor: scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone, ...(forcedColors ? { forcedColors } : {}),
   });
-  await context.addInitScript(([t, flags, setup, more]) => {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const refresh = account ? `${part({ alg: "none", typ: "JWT" })}.${part({ sub: String(account), exp: 4102444800 })}.e2e` : "refresh-tok-signer";
+  await context.addInitScript(([t, flags, setup, more, token, kind]) => {
     localStorage.setItem("token", "tok-signer");
     localStorage.setItem("tm_access_token", "api-tok-signer");
-    localStorage.setItem("tm_refresh_token", "refresh-tok-signer");
-    localStorage.setItem("tm_flags", flags);
+    localStorage.setItem("tm_refresh_token", token);
+    if (flags) localStorage.setItem("tm_flags", flags);
+    if (kind) {
+      window.__tmVoice = { said: [], failed: [], fail: 0 };
+      const voices = kind === "local" ? [{ name: "Device voice", voiceURI: "device", lang: "en-US", localService: true, default: true }] : [];
+      const synth = {
+        speaking: false, pending: false, paused: false,
+        getVoices: () => voices,
+        speak(u) {
+          // the silent utterance that unlocks audio on a tap is not something said
+          const aloud = u.volume !== 0 && String(u.text || "").trim();
+          if (aloud && window.__tmVoice.fail > 0) {
+            window.__tmVoice.fail -= 1;
+            window.__tmVoice.failed.push(u.text);
+            setTimeout(() => u.onerror?.({ error: "synthesis-failed" }), 50);
+            return;
+          }
+          if (aloud) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
+          setTimeout(() => u.onend?.({}), 250);
+        },
+        cancel() {}, pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+      };
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, get: () => synth });
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.volume = 1; } };
+    }
     if (!sessionStorage.getItem("tm_e2e_seeded")) {
       sessionStorage.setItem("tm_e2e_seeded", "1");
       localStorage.setItem("tm_theme", t);
@@ -451,7 +599,7 @@ export async function openPerson(browser, { width, height, phone = width < 768, 
     }
     window.SpeechRecognition = FakeRecognition;
     window.webkitSpeechRecognition = FakeRecognition;
-  }, [theme, JSON.stringify(server.flags || FLAGS), lastSetup ? JSON.stringify(lastSetup) : null, storage]);
+  }, [theme, ownFlags ? JSON.stringify(server.flags || FLAGS) : null, lastSetup ? JSON.stringify(lastSetup) : null, storage, refresh, voice]);
   await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
   await context.route(/\/api\/v1\//, (r) => server.handle(r));
   const page = await context.newPage();
