@@ -105,7 +105,15 @@ async function openContext(browser, w, h, phone, theme = "light") {
       localStorage.setItem("tm_flags", flags);
       if (!sessionStorage.getItem("tm_e2e_theme_set")) {
         localStorage.setItem("tm_theme", t);
-        localStorage.setItem("tm_theme_resolved", t);
+        // As the app writes it (src/theme/startupTheme.js): the theme, and whose it is. In the older form
+        // it was not read, and every page of a returning person began light and then changed colour.
+        let owner = null;
+        try {
+          owner = JSON.parse(atob(localStorage.getItem("tm_refresh_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub || null;
+        } catch {
+          // no session, or a token that names nobody
+        }
+        localStorage.setItem("tm_theme_resolved", JSON.stringify({ t: t, u: owner }));
         sessionStorage.setItem("tm_e2e_theme_set", "1");
       }
     },

@@ -139,6 +139,27 @@ describe("useLandmarker", () => {
     expect(result.current.handsVisible).toBe(true);
   });
 
+  it("draws the points it follows only when asked, and the picture either way", async () => {
+    const hand = Array.from({ length: 21 }, (_, i) => pt(i / 40));
+    loadEngine.mockResolvedValue({ landmarker: { detectForVideo: () => ({ rightHandLandmarks: [hand] }) }, delegate: "CPU" });
+    const ctx = Object.fromEntries(["save", "restore", "clearRect", "translate", "scale", "drawImage", "beginPath", "moveTo", "lineTo", "stroke", "arc", "fill"].map((f) => [f, vi.fn()]));
+    ctx.canvas = { width: 640, height: 360 };
+    const { result, rerender } = renderHook(({ points }) => useLandmarker({ points }), { initialProps: { points: false } });
+    withVideo(result);
+    result.current.canvasRef.current = { width: 0, height: 0, getContext: () => ctx };
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => rafCallbacks.shift()());
+    expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+    expect(ctx.arc).not.toHaveBeenCalled();
+    expect(ctx.stroke).not.toHaveBeenCalled();
+    rerender({ points: true });
+    act(() => rafCallbacks.shift()());
+    expect(ctx.drawImage).toHaveBeenCalledTimes(2);
+    expect(ctx.arc).toHaveBeenCalledTimes(21);
+  });
+
   it("reports a denied camera with a way to retry, without loading frames", async () => {
     navigator.mediaDevices.getUserMedia.mockRejectedValueOnce(Object.assign(new Error("no"), { name: "NotAllowedError" }));
     loadEngine.mockResolvedValue({ landmarker: { detectForVideo: vi.fn() }, delegate: "GPU" });

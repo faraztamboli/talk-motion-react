@@ -50,6 +50,72 @@
   font-weight: 400;
   cursor: default;
 }
+/* A sign that was not recognised (flag sign_screen): its place in the sentence, and what to do. */
+.tm-tr-chip-unknown {
+  border: 2px dashed var(--tm-status-warning-fg, #8a3b00);
+  background: var(--tm-status-warning-bg, #fff5e5);
+  color: var(--tm-text-primary, #1f1f1f);
+  font-weight: 400;
+  cursor: default;
+}
+.tm-si-unknown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 2px dashed var(--tm-status-warning-fg, #8a3b00);
+  border-radius: 10px;
+  background: var(--tm-status-warning-bg, #fff5e5);
+  color: var(--tm-text-primary, #1f1f1f);
+}
+.tm-si-unknown p {
+  margin: 0;
+}
+.tm-si-unknown__title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.tm-si-unknown__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tm-si-unknown__choices .ant-btn {
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.tm-si-more > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+/* Every sign a shared model knows, in a scrolling list. */
+.tm-tr-allsigns {
+  columns: 3;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: var(--tm-font-14);
+}
+.tm-tr-linkbtn.ant-btn {
+  padding: 0;
+  height: auto;
+}
+.tm-tr-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #374151;
+}
+.tm-si-limits {
+  margin: 0;
+  font-size: var(--tm-font-14, 0.875rem);
+  color: var(--tm-text-secondary, #374151);
+}
 .tm-tr-word-pop {
   display: flex;
   flex-direction: column;
@@ -105,6 +171,7 @@
   display: none;
 }
 .tm-si-draft {
+  scroll-margin: 72px 0 12px; /* clear of the bar at the top of a phone */
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -118,6 +185,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+/* On a narrow phone the words of a label are longer than the box: they wrap. */
+.tm-si-draft-head .ant-tag {
+  max-width: 100%;
+  white-space: normal;
 }
 .tm-si-draft-text {
   margin: 0;
@@ -190,6 +262,7 @@
  * tentative or pending sign is told apart by its dashed border and italics, not colour alone. */
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-sentence .tm-tr-muted,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-word-pop .tm-tr-muted,
+:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-hint,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-si-shared,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-si-autospeak {
   color: var(--tm-text-secondary);

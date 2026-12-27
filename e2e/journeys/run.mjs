@@ -6,6 +6,9 @@
 //   B      type words and show them large (flag show_text on): the page and inside a conversation
 //   C      a guest joins a group by the link in the QR code (flag group_conversation on): people
 //          with numbers, raise hand, a dropped connection, the host removes someone
+//   E      a sign that was not recognised (flag sign_screen on): it keeps its place, is signed
+//          again, guessed or left out; with a build of its own, in which the hand tracker and the
+//          sign model are stand-ins (signs.vite.config.mjs)
 //   F      understand a document (flag document_check on): the notice that names who it is sent
 //          to, a real PDF drawn by pdf.js, pages read one by one, the explanation beside the
 //          original with "Check the original" marks; the flag off
@@ -45,6 +48,7 @@ const FILES = {
   A: "journey-a.mjs",
   B: "journey-b.mjs",
   C: "journey-c.mjs",
+  E: "journey-e.mjs",
   F: "journey-f.mjs",
   N: "journey-n.mjs",
   K: "journey-k.mjs",
@@ -58,8 +62,12 @@ const FILES = {
 };
 
 const args = process.argv.slice(2);
-const at = args.indexOf("--dist");
-const given = at >= 0 ? path.resolve(args.splice(at, 2)[1]) : null;
+const folder = (option) => {
+  const at = args.indexOf(option);
+  return at >= 0 ? path.resolve(args.splice(at, 2)[1]) : null;
+};
+const given = folder("--dist");
+const givenSigns = folder("--dist-signs"); // a finished build of signs.vite.config.mjs, for E
 const wanted = args.length ? args : Object.keys(FILES);
 const unknown = wanted.filter((w) => !FILES[w]);
 if (unknown.length) {
@@ -67,6 +75,8 @@ if (unknown.length) {
   process.exit(2);
 }
 const dist = given || path.join(OUTPUT, "dist");
+const distSigns = givenSigns || path.join(OUTPUT, "dist-signs");
+const OWN_BUILD = new Set(["E"]); // journeys that need the build with stand-ins, not the app's own
 
 fs.rmSync(OUTPUT, { recursive: true, force: true });
 fs.mkdirSync(OUTPUT, { recursive: true });
@@ -79,11 +89,11 @@ const run = (file, params = [], options = {}) => new Promise((resolve) => {
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 
 /** The build, with index.html for every address it has no file for, like the production web server. */
-function serveBuild() {
+function serveBuild(dir) {
   const server = http.createServer((req, res) => {
-    const file = path.normalize(path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname)));
-    const found = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
-    const send = found ? file : path.join(dist, "index.html");
+    const file = path.normalize(path.join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname)));
+    const found = file.startsWith(dir + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
+    const send = found ? file : path.join(dir, "index.html");
     res.writeHead(200, { "Content-Type": TYPES[path.extname(send)] || "application/octet-stream" });
     fs.createReadStream(send).pipe(res);
   });
@@ -92,21 +102,35 @@ function serveBuild() {
 
 let code = 1;
 let mock;
-let web;
+const sites = [];
+const build = async (dir, more = []) => {
+  const built = await run(path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), ["build", ...more, "--outDir", dir, "--emptyOutDir", "--logLevel", "error"], {
+    env: { ...process.env, VITE_WS_SERVER_URL: `ws://localhost:${MOCK_PORT}` },
+  });
+  if (built) throw new Error("the build failed");
+};
+/** Builds (unless a finished build was given), serves, and gives the address. */
+const site = async (dir, finished, more) => {
+  if (!finished) await build(dir, more);
+  if (!fs.existsSync(path.join(dir, "index.html"))) throw new Error(`no build in ${dir}`);
+  const web = await serveBuild(dir);
+  sites.push(web);
+  return `http://127.0.0.1:${web.address().port}`;
+};
 try {
-  if (!given) {
-    console.log("building the app...");
-    const built = await run(path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), ["build", "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], {
-      env: { ...process.env, VITE_WS_SERVER_URL: `ws://localhost:${MOCK_PORT}` },
-    });
-    if (built) throw new Error("the build failed");
+  let url = null;
+  let urlSigns = null;
+  if (wanted.some((w) => !OWN_BUILD.has(w))) {
+    if (!given) console.log("building the app...");
+    url = await site(dist, given);
   }
-  if (!fs.existsSync(path.join(dist, "index.html"))) throw new Error(`no build in ${dist}`);
+  if (wanted.some((w) => OWN_BUILD.has(w))) {
+    if (!givenSigns) console.log("building the app with stand-ins for the hand tracker and the sign model...");
+    urlSigns = await site(distSigns, givenSigns, ["--config", path.join(HERE, "signs.vite.config.mjs")]);
+  }
   mock = spawn(process.execPath, [path.join(ROOT, "e2e", "layout", "mock-server.mjs"), String(MOCK_PORT)], { cwd: ROOT, stdio: "ignore" });
-  web = await serveBuild();
-  const url = `http://127.0.0.1:${web.address().port}`;
   const t0 = Date.now();
-  const codes = await Promise.all(wanted.map((w) => run(path.join(HERE, FILES[w]), [url, OUTPUT, dist])));
+  const codes = await Promise.all(wanted.map((w) => run(path.join(HERE, FILES[w]), OWN_BUILD.has(w) ? [urlSigns, OUTPUT, distSigns] : [url, OUTPUT, dist])));
   code = codes.some(Boolean) ? 1 : 0;
   console.log(`\n${wanted.map((w, i) => `${w}: ${codes[i] ? "FAILED" : "passed"}`).join("   ")}   (${Math.round((Date.now() - t0) / 1000)} s)`);
   console.log(`Results and screenshots: ${OUTPUT}`);
@@ -114,6 +138,6 @@ try {
   console.error(ex.message);
 } finally {
   mock?.kill();
-  web?.close();
+  sites.forEach((web) => web.close());
 }
 process.exit(code);

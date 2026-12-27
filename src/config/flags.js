@@ -79,6 +79,11 @@ export const FLAG_NAMES = [
   // confirmed, the only thing offered as a fact about them in a conversation, word for word and
   // labelled. With the flag, a line of the About me note is no longer offered as a reply.
   "confirmed_facts",
+  // Deaf-first WP16: signing to the camera. A sign that was not recognised keeps its place in the
+  // sentence, with close guesses to choose from, "Sign it again" and "Leave it out", and the
+  // sentence is not sent by itself while one is there. Words instead of percentages; the model
+  // choice and the drawn hand points are out of the way. What is recognised does not change.
+  "sign_screen",
 ];
 
 export const OVERRIDES_STORAGE_KEY = "tm_flags";
@@ -112,6 +117,7 @@ export function envDefaults(env = import.meta.env) {
     document_check: envBool(env.VITE_FLAG_DOCUMENT_CHECK, false),
     offline_mode: envBool(env.VITE_FLAG_OFFLINE_MODE, false),
     confirmed_facts: envBool(env.VITE_FLAG_CONFIRMED_FACTS, false),
+    sign_screen: envBool(env.VITE_FLAG_SIGN_SCREEN, false),
   };
 }
 

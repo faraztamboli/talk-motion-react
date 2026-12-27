@@ -4,7 +4,7 @@
  * outcome is sent with its modality, model version, confidence and latency (M0).
  */
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -119,6 +119,10 @@ function signSentence(text = "Yes, a bag please.", gloss = ["yes", "bag"], meta 
 }
 
 describe("sign input in Conversation Mode", () => {
+  // The tray is loaded on demand. Loaded here once, so that how busy the computer is does not
+  // decide whether it is there in time.
+  beforeAll(() => import("../signInput/SignDraftTray"), 120000);
+
   let restore;
   beforeEach(() => {
     // These tests are about tapping; auto-speak has its own below.

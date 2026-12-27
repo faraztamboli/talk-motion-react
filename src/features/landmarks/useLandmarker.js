@@ -53,7 +53,7 @@ const ENGINE_ERROR = {
   message: "The sign recognition engine couldn't load. Check your connection and try again.",
 };
 
-function drawFrame(canvas, video, results, { mirror = true } = {}) {
+function drawFrame(canvas, video, results, { mirror = true, points = true } = {}) {
   if (!canvas) return;
   const w = video.videoWidth;
   const h = video.videoHeight;
@@ -72,6 +72,7 @@ function drawFrame(canvas, video, results, { mirror = true } = {}) {
   }
   ctx.drawImage(video, 0, 0, w, h);
   ctx.restore();
+  if (!points) return;
   drawConnections(ctx, results.poseLandmarks, POSE_CONNECTIONS, { color: "rgba(255,255,255,0.3)", lineWidth: 1 });
   if (results.rightHandLandmarks) {
     drawConnections(ctx, results.rightHandLandmarks, HAND_CONNECTIONS, { color: "rgba(0,217,231,0.85)", lineWidth: 2 });
@@ -93,7 +94,10 @@ function savedDeviceId() {
   }
 }
 
-export default function useLandmarker({ onFrame, draw = true, width = 960, height = 540, fullFace = false } = {}) {
+export default function useLandmarker({ onFrame, draw = true, points = true, width = 960, height = 540, fullFace = false } = {}) {
+  // points: whether the hand and body points it follows are drawn over the picture.
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
   const fullFaceRef = useRef(fullFace);
   fullFaceRef.current = fullFace;
   const videoRef = useRef(null);
@@ -231,7 +235,7 @@ export default function useLandmarker({ onFrame, draw = true, width = 960, heigh
             const now = performance.now();
             const legacy = toLegacyResults(engine.landmarker.detectForVideo(v, now));
             consecutiveFailures = 0;
-            if (draw) drawFrame(canvasRef.current, v, legacy);
+            if (draw) drawFrame(canvasRef.current, v, legacy, { points: pointsRef.current });
             const frame = slimResults(legacy, { fullFace: fullFaceRef.current });
             const visible = hasHands(frame);
             if (visible !== handsVisibleRef.current) {

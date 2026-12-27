@@ -18,6 +18,9 @@ export default defineJourney({
   async play({ page, step, done, appears, visit }) {
     const box = page.getByRole("textbox", { name: "What do you want to show?" });
     const show = page.getByRole("button", { name: "Show it large", exact: true });
+    // The words are changed in the window that shows them. It covers the page's own box, which a
+    // person does not see, but which a search by name still finds.
+    const inWindow = page.getByRole("dialog").getByRole("textbox", { name: "What do you want to show?" });
     const large = page.getByRole("group", { name: "The words you are showing" });
     const change = page.getByRole("button", { name: "Change the words", exact: true });
     const inUse = () => page.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || ""));
@@ -33,13 +36,13 @@ export default defineJourney({
     await done("whole", Boolean(at) && at.x >= -1 && at.y >= -1 && at.x + at.width <= screen.width + 1 && at.y + at.height <= screen.height + 1, JSON.stringify({ at, screen }));
 
     await step("Press Change the words", () => change.click());
-    await done("back", (await appears(box)) && (await box.inputValue()) === WORDS);
+    await done("back", (await appears(inWindow)) && (await inWindow.inputValue()) === WORDS);
 
     await step("The connection goes", () => page.context().setOffline(true));
     try {
       await step("Type other words and show them", async () => {
-        await box.fill("Thank you.");
-        await show.click();
+        await inWindow.fill("Thank you.");
+        await page.getByRole("dialog").getByRole("button", { name: "Show it large", exact: true }).click();
       });
       await done("offline", await appears(large.getByText("Thank you.", { exact: true })));
     } finally {

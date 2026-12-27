@@ -59,7 +59,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [] } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -378,6 +378,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
         return json({}, 204);
       }
       if (p.startsWith("/voices")) return json([]);
+      // The shared sign models this account may use; none unless the journey gives some.
+      if (p === "/sign/models") return json({ models: signModels });
       return json({});
     },
     onSocket(ws) {
@@ -643,7 +645,15 @@ export function seedDevice([t, flags, setup, more, token, kind]) {
   if (!sessionStorage.getItem("tm_e2e_seeded")) {
     sessionStorage.setItem("tm_e2e_seeded", "1");
     localStorage.setItem("tm_theme", t);
-    localStorage.setItem("tm_theme_resolved", t);
+    // As the app writes it (src/theme/startupTheme.js): the theme, and whose it is. In the older form
+    // it was not read, and every page of a returning person began light and then changed colour.
+    let owner = null;
+    try {
+      owner = JSON.parse(atob(localStorage.getItem("tm_refresh_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub || null;
+    } catch {
+      // no session, or a token that names nobody
+    }
+    localStorage.setItem("tm_theme_resolved", JSON.stringify({ t: t, u: owner }));
     if (setup) localStorage.setItem("tm_conv_last_setup", setup);
     // This device already belongs to this person, so their setup is kept (deviceOwner.js).
     localStorage.setItem("tm_device_owner", JSON.stringify({ api: "1", classic: "signer" }));

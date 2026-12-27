@@ -8,6 +8,9 @@ import LandmarkerView from "../landmarks/LandmarkerView";
 import useLandmarker from "../landmarks/useLandmarker";
 import useSignRecognizer from "../signInput/useSignRecognizer";
 import SentenceChips from "../signInput/SentenceChips";
+import KnownSigns, { SignLimits } from "../signInput/KnownSigns";
+import UnknownSign from "../signInput/UnknownSign";
+import { useFlag } from "../../hooks/useFlag";
 import VoiceControls from "./VoiceControls";
 import SpeakDraft from "../../components/ui/SpeakDraft";
 import { PlainLanguage } from "../../components/ui/PlainLanguage";
@@ -36,38 +39,6 @@ export function signList(signs, t, max = 8) {
   if (shown.length < 2) return shown.join("");
   return t("translator.signListOr", "{{list}} or {{last}}", { list: shown.slice(0, -1).join(", "), last: shown[shown.length - 1] });
 }
-
-const SHOWN_SIGNS = 12;
-
-/** "Signs it knows: …", with every sign one tap away when the list is long. */
-function KnownSigns({ signs }) {
-  const { t } = useTranslation();
-  if (signs.length <= SHOWN_SIGNS) {
-    return <p className="tm-tr-hint">{t("translator.knownSigns", "Signs it knows: {{signs}}", { signs: signs.join(", ") })}</p>;
-  }
-  const all = (
-    <ul className="tm-tr-allsigns" aria-label={t("translator.allSigns", "Every sign it knows")}>
-      {[...signs].sort((a, b) => a.localeCompare(b)).map((s) => (
-        <li key={s}>{s}</li>
-      ))}
-    </ul>
-  );
-  return (
-    <p className="tm-tr-hint">
-      {t("translator.knownSignsMany", "It knows {{count}} signs, such as {{signs}}.", {
-        count: signs.length,
-        signs: signs.slice(0, SHOWN_SIGNS).join(", "),
-      })}{" "}
-      <Popover content={all} title={t("translator.allSigns", "Every sign it knows")} trigger="click">
-        <Button type="link" size="small" className="tm-tr-linkbtn">
-          {t("translator.seeAllSigns", "See all")}
-        </Button>
-      </Popover>
-    </p>
-  );
-}
-
-KnownSigns.propTypes = { signs: PropTypes.arrayOf(PropTypes.string).isRequired };
 
 /**
  * Sign -> speech. `simple` is the page without the model catalogue: the model is chosen out of
@@ -112,6 +83,9 @@ function SignToSpeechWorking({
   onSentence,
 }) {
   const { t } = useTranslation();
+  // Deaf-first WP16: a sign that was not recognised keeps its place and waits for the person.
+  const clear = useFlag("sign_screen");
+  const [points, setPointsState] = useState(() => readPref("points", false));
   // A shared sign model, when published for this person, recognizes the signs instead of the account's model.
   const shared = useSharedSignModel(sharedEntry);
   const untrained = !sharedEntry && modelUntrained;
@@ -123,14 +97,14 @@ function SignToSpeechWorking({
 
   const handleSentence = useCallback(
     (text, gloss, meta) => {
-      setLastSentence({ text, gloss, at: Date.now() });
+      setLastSentence({ text, gloss, at: Date.now(), leftOut: meta?.leftOut || 0 });
       onSentence?.(text, gloss, meta);
     },
     [onSentence]
   );
 
-  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend, idleMs, onSentence: handleSentence });
-  const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace });
+  const rec = useSignRecognizer({ modelId, sharedModel: sharedEntry ? shared : null, autoSend, idleMs, onSentence: handleSentence, keepUnknown: clear });
+  const lm = useLandmarker({ onFrame: rec.onFrame, fullFace: rec.fullFace, points: !clear || points });
 
   // Show "didn't catch that" for a few seconds after a miss.
   useEffect(() => {
@@ -139,7 +113,7 @@ function SignToSpeechWorking({
     const id = setTimeout(() => setNow(Date.now()), MISS_VISIBLE_MS + 50);
     return () => clearTimeout(id);
   }, [rec.lastMiss]);
-  const showMiss = rec.lastMiss && now - rec.lastMiss.at < MISS_VISIBLE_MS;
+  const showMiss = !clear && rec.lastMiss && now - rec.lastMiss.at < MISS_VISIBLE_MS;
 
   // Stopping the camera also drops the half-made sentence.
   const stopCamera = () => {
@@ -179,11 +153,26 @@ function SignToSpeechWorking({
           ariaValueTextFormatterForHandle={(v) => `${(v / 1000).toFixed(1)} s`}
         />
       </label>
+      {clear && (
+        <label className="tm-tr-setting-row">
+          <Switch
+            checked={points}
+            onChange={(on) => {
+              setPointsState(on);
+              writePref("points", on);
+            }}
+            size="small"
+            aria-label={t("translator.showPoints", "Show the points it follows on my hands")}
+          />
+          <span>{t("translator.showPoints", "Show the points it follows on my hands")}</span>
+        </label>
+      )}
     </div>
   );
 
   const cameraOn = lm.isActive;
-  const canSend = rec.words.length > 0 || rec.pendingCount > 0 || rec.signing;
+  const missing = rec.words.filter((w) => w.status === "unknown").length;
+  const canSend = rec.words.length > missing || rec.pendingCount > 0 || rec.signing;
 
   return (
     <section className="tm-tr-panel" aria-labelledby="tm-tr-sign-title">
@@ -195,6 +184,7 @@ function SignToSpeechWorking({
         <RecognitionTag mode={rec.recognitionMode} />
       </header>
 
+      {clear && <SignLimits />}
       <LandmarkerView
         lm={lm}
         idleTitle={t("translator.cameraOffTitle", "Camera is off")}
@@ -214,6 +204,10 @@ function SignToSpeechWorking({
           rec.signing ? (
             <span className="tm-tr-live-badge" role="status">
               {t("translator.signing", "Signing…")}
+            </span>
+          ) : rec.holdStill ? (
+            <span className="tm-tr-live-badge" role="status">
+              {t("signInput.holdStill", "Hold your hands still for a moment")}
             </span>
           ) : null
         }
@@ -242,10 +236,14 @@ function SignToSpeechWorking({
         onChoose={rec.choose}
         onRemove={rec.remove}
         onConfirm={rec.confirm}
+        plain={clear}
         placeholder={
           cameraOn ? t("translator.sentenceEmpty", "Recognized signs appear here.") : t("translator.sentenceOff", "Start the camera to sign.")
         }
       />
+      {clear && (
+        <UnknownSign words={rec.words} againId={rec.againId} waiting={rec.waiting} cameIn={rec.cameIn} cameInSaid={rec.cameInSaid} cameraOn={cameraOn} onChoose={rec.choose} onAgain={rec.signAgain} onRemove={rec.remove} />
+      )}
       {cameraOn && knownSigns.length > 0 && <KnownSigns signs={knownSigns} />}
       {sharedEntry && shared.status === "failed" && (
         <Alert type="warning" showIcon className="tm-tr-alert" message={t("translator.sharedFailed", "Sign recognition couldn't load. Reload the page to try again.")} />
@@ -258,7 +256,7 @@ function SignToSpeechWorking({
 
       <div className="tm-tr-row">
         <Button type="primary" onClick={rec.send} disabled={!canSend || rec.sending} loading={rec.sending} icon={<MdSend aria-hidden />}>
-          {t("translator.send", "Send")}
+          {missing > 0 ? t("translator.sendWithout", "Send without what is missing") : t("translator.send", "Send")}
         </Button>
         <Tooltip title={t("translator.undoTip", "Remove the last word")}>
           <Button onClick={rec.undo} disabled={!rec.words.length} icon={<UndoOutlined aria-hidden />}>
@@ -270,7 +268,7 @@ function SignToSpeechWorking({
         </Button>
       </div>
       <p className="tm-tr-hint">
-        {autoSend
+        {autoSend && !missing
           ? t("translator.autoHint", "Lower your hands for {{seconds}} s to send, or tap Send.", { seconds })
           : t("translator.manualHint", "Tap Send when your sentence is complete.")}
       </p>
@@ -292,6 +290,7 @@ function SignToSpeechWorking({
           <>
             <p className="tm-tr-output-label">{t("translator.youSigned", "You signed")}</p>
             <p className="tm-tr-output-text">{lastSentence.text}</p>
+            {lastSentence.leftOut > 0 && <p className="tm-si-limits">{t("signInput.leftOut", "A sign that was not recognised is left out here")}</p>}
             {lastSentence.gloss.join(" ").toLowerCase() !== lastSentence.text.toLowerCase() && (
               <p className="tm-tr-muted">
                 {t("translator.signs", "Signs")}: {lastSentence.gloss.join(" ")}

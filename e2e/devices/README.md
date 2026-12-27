@@ -49,5 +49,6 @@ Each file in `journeys/` is one; `show-large.mjs` is the shortest. `journey.mjs`
 - Find controls by role and name, and text by its words.
 - Wait for what the person would see, not for a number of milliseconds.
 - Ask the server what it received (`site.received`); do not read the app's own state.
+- A journey that signs to the camera sets `build: "signs"`. It runs on a build of its own, in which the hand tracker and the sign model are stand-ins, and makes its signs with `window.__tmSign` (`e2e/journeys/signs/world.js`): the one place where a journey reaches into the page. Its record names the exchanged files (`app.exchanged_for_stand_ins`). It shows what the page does with an answer, never how often the answers are right.
 - Use made-up words only. Records may not hold tokens, personal data or real documents.
 - Say for each part which checklist items it is about and what it does not cover, and with `needs` where it cannot be checked. Add the journey to `JOURNEYS` in `run.mjs`.

@@ -73,11 +73,6 @@
   font-size: 0.875rem;
   color: #4b5563; /* 7.5:1 on white */
 }
-.tm-tr-hint {
-  margin: 0;
-  font-size: 0.875rem;
-  color: #374151;
-}
 
 .tm-tr-row {
   display: flex;
@@ -433,20 +428,6 @@
   line-height: 1.5;
 }
 
-/* Every sign a shared model knows, in a scrolling list. */
-.tm-tr-allsigns {
-  columns: 3;
-  max-height: 280px;
-  overflow-y: auto;
-  margin: 0;
-  padding: 0 4px;
-  list-style: none;
-  font-size: var(--tm-font-14);
-}
-.tm-tr-linkbtn.ant-btn {
-  padding: 0;
-  height: auto;
-}
 
 /* Credit for the data a shared sign model was trained on (CC BY). */
 .tm-tr-attribution {
@@ -502,7 +483,6 @@
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-attribution {
   color: var(--tm-text-secondary);
 }
-:root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-hint,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-field,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-interim,
 :root:is([data-theme="dark"], [data-theme="high-contrast"]) .tm-tr-volume-value {

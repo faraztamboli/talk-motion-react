@@ -6,6 +6,9 @@
 //   node e2e/devices/run.mjs chrome-desktop android-chrome only these targets (targets.mjs)
 //   node e2e/devices/run.mjs --journeys keyboard,document  only these journeys
 //   node e2e/devices/run.mjs --dist <dir>                  a build made by an earlier run of this
+//   ... --dist-signs <dir>                                 the same, of the build for signing: in it
+//                                                          the hand tracker and the sign model are
+//                                                          stand-ins (signs.vite.config.mjs)
 //   node e2e/devices/run.mjs --list
 //
 // Where (places.mjs). Without a word about it, everything is served from this computer by a
@@ -20,7 +23,7 @@
 // or this place cannot check is in the record as "not-run", with the reason.
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import confirmedFacts from "./journeys/confirmed-facts.mjs";
 import document from "./journeys/document.mjs";
@@ -28,13 +31,14 @@ import keyboard from "./journeys/keyboard.mjs";
 import replySurvives from "./journeys/reply-survives.mjs";
 import showLarge from "./journeys/show-large.mjs";
 import startConversation from "./journeys/start-conversation.mjs";
+import unrecognisedSign from "./journeys/unrecognised-sign.mjs";
 import { checkBaseUrl, staging, standIn } from "./places.mjs";
 import { hashBuild, sourceState, startRecord } from "./record.mjs";
 import { NotHere, TARGETS, hasKeyboard, openTarget } from "./targets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts];
+const JOURNEYS = [startConversation, replySurvives, showLarge, keyboard, document, confirmedFacts, unrecognisedSign];
 
 const stop = (words) => {
   console.error(words);
@@ -58,6 +62,7 @@ const baseUrl = option("base-url");
 const people = option("people");
 const names = option("journeys")?.split(",");
 const given = option("dist");
+const givenSigns = option("dist-signs");
 const OUT = path.resolve(option("out") || path.join(HERE, ".output"));
 const wrong = args.filter((a) => a.startsWith("--"));
 if (wrong.length) stop(`Unknown option: ${wrong.join(", ")}`);
@@ -78,23 +83,37 @@ const journeys = names ? JOURNEYS.filter((j) => names.includes(j.name)) : JOURNE
 
 const unproven = (build_sha256) => ({ ...sourceState(ROOT), commit: null, dirty: true, build_sha256 });
 
+// Home waits for the classic service. The builds made here ask for it at this address, where a
+// stand-in of it answers (the same as for the other journeys, e2e/layout/mock-server.mjs).
+const CLASSIC_PORT = Number(process.env.E2E_MOCK_PORT || 8798);
+
+// The app as it is, and the same with two files exchanged for journeys that sign (their `build`).
+const BUILDS = {
+  app: { given, dir: "dist", more: [], extra: {} },
+  signs: {
+    given: givenSigns, dir: "dist-signs", more: ["--config", path.join(ROOT, "e2e", "journeys", "signs.vite.config.mjs")],
+    extra: { exchanged_for_stand_ins: ["src/features/landmarks/engine.js", "src/features/signInput/fingerspell/onnxModel.js"] },
+  },
+};
+
 /** The build, and what it was made from. A build that cannot prove that counts as changed. */
-function build() {
-  const dist = given ? path.resolve(given) : path.join(OUT, "dist");
+function build(kind = "app") {
+  const { given: ready, dir, more, extra } = BUILDS[kind];
+  const dist = ready ? path.resolve(ready) : path.join(OUT, dir);
   const note = `${dist}.json`;
-  if (given) {
+  if (ready) {
     const build_sha256 = hashBuild(dist);
     const from = fs.existsSync(note) ? JSON.parse(fs.readFileSync(note, "utf8")) : null;
     if (from?.build_sha256 === build_sha256) return { dist, app: from };
     console.log(`${dist} has no matching ${path.basename(note)}: its record is marked "dirty"`);
-    return { dist, app: unproven(build_sha256) };
+    return { dist, app: { ...unproven(build_sha256), ...extra } };
   }
-  console.log("building the app...");
+  console.log(kind === "app" ? "building the app..." : "building the app with stand-ins for the hand tracker and the sign model...");
   const source = sourceState(ROOT);
-  const made = spawnSync(process.execPath, [path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), "build", "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], { cwd: ROOT, stdio: "inherit" });
+  const made = spawnSync(process.execPath, [path.join(ROOT, "node_modules", "vite", "bin", "vite.js"), "build", ...more, "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], { cwd: ROOT, stdio: "inherit", env: { ...process.env, VITE_WS_SERVER_URL: `ws://localhost:${CLASSIC_PORT}` } });
   if (made.status !== 0) throw new Error("the build failed");
   // Changed while it was being built: it is not that commit either.
-  const app = { ...source, dirty: source.dirty || sourceState(ROOT).dirty, build_sha256: hashBuild(dist) };
+  const app = { ...source, dirty: source.dirty || sourceState(ROOT).dirty, build_sha256: hashBuild(dist), ...extra };
   fs.writeFileSync(note, `${JSON.stringify(app, null, 1)}\n`);
   return { dist, app };
 }
@@ -116,17 +135,23 @@ async function atStaging() {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-let site;
+const sites = {};
+let classic = null;
 if (environment === "staging") {
-  site = await atStaging();
+  const site = await atStaging();
+  Object.keys(BUILDS).forEach((kind) => { sites[kind] = site; });
 } else {
-  const { dist, app } = build();
-  site = { place: standIn({ dist }), app };
+  for (const kind of new Set(journeys.map((j) => j.build))) {
+    const { dist, app } = build(kind);
+    sites[kind] = { place: standIn({ dist }), app };
+  }
+  classic = spawn(process.execPath, [path.join(ROOT, "e2e", "layout", "mock-server.mjs"), String(CLASSIC_PORT)], { cwd: ROOT, stdio: "ignore" });
 }
 let fine = true;
 for (const name of wanted) {
   const settings = { theme: TARGETS[name].theme || "light", textSize: TARGETS[name].textSize || null };
   for (const journey of journeys) {
+    const site = sites[journey.build];
     const known = journey.checks({ environment, keyboard: hasKeyboard(name) });
     const record = await startRecord({ out: OUT, name, app: site.app, flags: journey.flags, known, place: site.place, otherHeavyJobs: process.env.OTHER_HEAVY_JOBS || null });
     let target;
@@ -135,6 +160,7 @@ for (const name of wanted) {
       // Nothing to do here: no browser is opened for it.
       if (!reason && known.some((k) => !k.cannot)) {
         target = await openTarget(name);
+        if (classic) await target.reach(CLASSIC_PORT);
         await journey.run({ target, place: site.place, record, out: OUT, settings });
       }
     } catch (ex) {
@@ -145,5 +171,6 @@ for (const name of wanted) {
     fine = record.finish(reason) && fine;
   }
 }
+classic?.kill();
 console.log(`Records and pictures: ${OUT}`);
 process.exit(fine ? 0 : 1);

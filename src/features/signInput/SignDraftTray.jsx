@@ -9,7 +9,7 @@ import { autoSpeakOn } from "../preferences/prefs";
 import FingerspellPanel from "./fingerspell/FingerspellPanel";
 import useSignModels, { fingerspellingModel } from "./fingerspell/useSignModels";
 import SignWordsPanel from "./SignWordsPanel";
-import { CONFIDENCE_FIRM, clearEnough } from "./sentence";
+import { clearEnough, unsureOf } from "./sentence";
 import "./signInput.css";
 
 /**
@@ -29,7 +29,7 @@ import "./signInput.css";
  *   onSpeak({ text, draft })  Speak, or say it as signed / spelled (counted as an edit)
  *   onEdit(draft)             move the draft into the text box to change it first
  *   onReject(draft)           Not this
- * draft: { text, draftId, modality, modelVersion, confidence, recognizeMs, englishMs, shownAt }
+ * draft: { text, draftId, modality, modelVersion, confidence, recognizeMs, englishMs, shownAt, leftOut? }
  *
  * toEnglish(gloss) turns recognized signs into English; completeWord(letters) offers words for
  * what was spelled. Both resolve to null when the conversation's language layer is off.
@@ -80,6 +80,7 @@ export default function SignDraftTray({
   const { t } = useTranslation();
   const spellFlag = useFlag("fingerspelling");
   const signFlag = useFlag("sign_input");
+  const clear = useFlag("sign_screen");
   // The API lists each published model only when its flag is on for this person.
   const signModels = useSignModels(spellFlag || signFlag);
   const spellModel = fingerspellingModel(signModels);
@@ -91,6 +92,12 @@ export default function SignDraftTray({
   const [draft, setDraft] = useState(null); // { text, alt, modality, meta, shownAt }
   const draftRef = useRef(null);
   draftRef.current = draft;
+  // On a phone the sentence appears above the camera, out of sight of the button that finished it:
+  // it is brought into view, so that it is read, and a countdown is seen, before anything is said.
+  const draftBox = useRef(null);
+  useEffect(() => {
+    if (draft && clear) draftBox.current?.scrollIntoView?.({ block: "nearest" });
+  }, [draft, clear]);
   const prefsOn = useFlag("preferences");
   const [userPrefs] = usePreferences();
   const [legacyAutoSpeak, setAutoSpeakState] = useState(readAutoSpeak);
@@ -131,6 +138,8 @@ export default function SignDraftTray({
     recognizeMs: d.meta.recognizeMs ?? null,
     englishMs: d.meta.englishMs ?? null,
     shownAt: d.shownAt,
+    // Wherever these words go, they go with this: they may say the opposite of what was signed.
+    ...(d.meta.leftOut > 0 ? { leftOut: d.meta.leftOut } : {}),
   });
 
   // Deaf-first WP7: a draft still on the screen when signing is closed is handed over as words,
@@ -187,7 +196,7 @@ export default function SignDraftTray({
   };
 
   const altDiffers = draft && draft.alt && draft.alt.toLowerCase() !== draft.text.toLowerCase();
-  const unsure = draft && typeof draft.meta.confidence === "number" && draft.meta.confidence < CONFIDENCE_FIRM;
+  const unsure = draft && unsureOf(draft.meta);
 
   let body;
   if (mode === "spell" && spellModel) {
@@ -245,11 +254,12 @@ export default function SignDraftTray({
         </Typography.Text>
       )}
 
-      <div className="tm-si-draft" aria-live="polite">
+      <div className="tm-si-draft" aria-live="polite" ref={draftBox}>
         {draft && (
           <>
             <div className="tm-si-draft-head">
               <Typography.Text type="secondary">{t("signInput.draftLabel", "Ready to say")}</Typography.Text>
+              {draft.meta.leftOut > 0 && <Tag color="gold">{t("signInput.leftOut", "A sign that was not recognised is left out here")}</Tag>}
               {unsure && <Tag color="gold">{t("signInput.unsure", "Not sure; check before speaking")}</Tag>}
             </div>
             {autoSpeak && writtenByAI(draft) && (
@@ -276,10 +286,10 @@ export default function SignDraftTray({
               </Typography.Text>
             )}
             <Space wrap>
-              <Button type="primary" size="large" icon={<SoundOutlined />} onClick={() => speak(draft.text)} disabled={disabled}>
+              <Button type="primary" size="large" icon={<SoundOutlined aria-hidden />} onClick={() => speak(draft.text)} disabled={disabled}>
                 {countdown !== null ? t("signInput.speakNow", "Speak now") : t("conversation.speak", "Speak")}
               </Button>
-              <Button size="large" icon={<EditOutlined />} onClick={edit}>
+              <Button size="large" icon={<EditOutlined aria-hidden />} onClick={edit}>
                 {t("signInput.edit", "Edit")}
               </Button>
               <Button size="large" onClick={reject}>

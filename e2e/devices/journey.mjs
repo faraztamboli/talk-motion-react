@@ -23,7 +23,7 @@ export const QUIET = 2500;
 export const IN_TIME = 20000; // for things that take a second or two on a phone
 const OPENS = 60000;
 
-export function defineJourney({ name, flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
+export function defineJourney({ name, build = "app", flags = {}, variants = [{ id: null, flags: {} }], parts, open = {}, play }) {
   const idOf = (variant, part) => [name, variant.id, part.id].filter(Boolean).join("/");
   const missing = (part, { environment, keyboard }) => {
     if (part.needs === "stand-in" && environment !== "stand-in") return part.why || "this needs the stand-in server";
@@ -34,6 +34,7 @@ export function defineJourney({ name, flags = {}, variants = [{ id: null, flags:
 
   return {
     name,
+    build, // which build it runs on: "app", or "signs" (run.mjs, BUILDS)
     flags,
     /** Every check a run is expected to give, with whether this place and device can give it. */
     checks: (where) => variants.flatMap((v) => parts.map((p) => ({ id: idOf(v, p), ...about(p), cannot: missing(p, where) }))),
@@ -85,7 +86,10 @@ export function defineJourney({ name, flags = {}, variants = [{ id: null, flags:
         } catch (ex) {
           const [part] = left.splice(0, 1);
           const why = `${ex.message.split("\n")[0]}${site?.failures.length ? `; stand-in: ${site.failures[0]}` : ""}`;
-          if (part) record.check({ id: idOf(variant, part), ...about(part), result: "error", steps: [...steps], message: why });
+          // what was on the screen when it stopped, if there still is one
+          const picture = path.join(out, `${record.run_id}-${[variant.id, "stopped"].filter(Boolean).join("-")}.png`);
+          const taken = part && page && (await Promise.resolve().then(() => page.screenshot({ path: picture })).then(() => true, () => false));
+          if (part) record.check({ id: idOf(variant, part), ...about(part), result: "error", steps: [...steps], message: why, files: taken ? [picture] : [] });
         } finally {
           record.outside(site?.outside || []);
           await page?.close().catch(() => {});
