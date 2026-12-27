@@ -979,10 +979,13 @@ export default function ConversationView({
   // A part that scrolls can be reached with the keyboard too.
   const noticesRef = useRef(null);
   const [noticesScroll, setNoticesScroll] = useState(false);
+  // On a small phone the part has little room; asked for, it takes some from the typing box, until
+  // the person goes back to typing.
+  const [noticesOpen, setNoticesOpen] = useState(false);
   useLayoutEffect(() => {
     const box = noticesRef.current;
     setNoticesScroll(Boolean(box && box.scrollHeight > box.clientHeight + 1 && box.clientHeight > 0));
-  }, [undelivered, saidHere, status, conv.error, layout]);
+  }, [undelivered, saidHere, status, conv.error, layout, noticesOpen]);
 
   if (conv.removed) {
     // WP11: the host removed this person. Said plainly, once, with a way on. The words of the
@@ -1292,6 +1295,7 @@ export default function ConversationView({
     );
     const notice = all?.[all.length - 1];
     if (!notice) return;
+    setNoticesOpen(true);
     notice.tabIndex = -1;
     notice.focus();
   };
@@ -1310,6 +1314,7 @@ export default function ConversationView({
       ref={rootRef}
       className={`conv-root${guest ? " conv-guest" : ""}${isStudent ? " conv-lesson-readonly" : ""}${alerting ? " conv-alert" : ""}`}
       data-text-size={textSize}
+      onFocus={(e) => e.target.closest(".conv-typing") && e.target.tagName === "TEXTAREA" && setNoticesOpen(false)}
     >
       {/* The page's heading, for screen readers: the screen itself starts with who is here. */}
       <h1 className="tm-visually-hidden">{t("conversation.pageTitle", "Conversation")}</h1>
@@ -1399,7 +1404,7 @@ export default function ConversationView({
       {/* Every notice in one part: on a small upright phone it gives way, and scrolls, before the
           typing box is pushed off the screen (conversation.css). Elsewhere it changes nothing. */}
       <div
-        className="conv-notices"
+        className={`conv-notices${noticesOpen ? " conv-notices--open" : ""}`}
         ref={noticesRef}
         {...(noticesScroll ? { tabIndex: 0, role: "group", "aria-label": t("conversation.notices", "Notices") } : {})}
       >
