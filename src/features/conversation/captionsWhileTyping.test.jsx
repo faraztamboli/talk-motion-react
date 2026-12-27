@@ -134,6 +134,64 @@ describe("only the person ends the following of the newest caption (REVIEW-R85, 
     expect(away()).toBeNull();
   });
 
+  it("14 px of the box on the screen (keyboard open, \"Speaking out loud\" shown): its own scroll does not end the following", () => {
+    // Measured on an Android emulator, 628 px high: the box is y 212 to 322, the screen begins at 308.
+    const viewport = new EventTarget();
+    viewport.height = 320;
+    viewport.offsetTop = 253;
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    try {
+      const { box, show, caption, container } = open();
+      place(box, 212, 110);
+      Object.defineProperty(box, "clientHeight", { configurable: true, value: 110 });
+      Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => 183 });
+      // The caption stands where the spacer before it and the scrolling put it.
+      const start = container.querySelector(".conv-captions-start");
+      caption.getBoundingClientRect = () => rect(221 + (parseInt(start.style.height, 10) || 0) - box.scrollTop, 71);
+      Object.defineProperty(caption, "offsetHeight", { configurable: true, value: 71 });
+      box.scrollTop = 0;
+      viewport.offsetTop = 308;
+      act(() => viewport.dispatchEvent(new Event("scroll")));
+      expect(start.style.height).toBe("96px");
+      expect(box.scrollTop).toBe(1); // the caption's top is 8 px below the top of the strip: 316
+      fireEvent.scroll(box);
+      expect(away()).toBeNull();
+      // The keyboard closes, and she speaks: followed.
+      viewport.offsetTop = 0;
+      viewport.height = 628;
+      act(() => viewport.dispatchEvent(new Event("resize")));
+      box.scrollTop = 0;
+      show(next);
+      expect(box.scrollTop).toBe(183);
+      expect(away()).toBeNull();
+    } finally {
+      delete window.visualViewport;
+    }
+  });
+
+  it("somebody who scrolls back to the newest caption in such a strip follows it again", () => {
+    const viewport = new EventTarget();
+    viewport.height = 320;
+    viewport.offsetTop = 308;
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    try {
+      const { box, caption } = open();
+      place(box, 212, 110);
+      Object.defineProperty(box, "clientHeight", { configurable: true, value: 110 });
+      place(caption, 520, 71);
+      fireEvent.touchMove(box);
+      box.scrollTop = 40;
+      fireEvent.scroll(box);
+      expect(away()).toBeInTheDocument();
+      place(caption, 316, 71);
+      box.scrollTop = 300;
+      fireEvent.scroll(box);
+      expect(away()).toBeNull();
+    } finally {
+      delete window.visualViewport;
+    }
+  });
+
   it("a scroll with no finger and no change of the layout is somebody's (a screen reader), and is respected", () => {
     const { box, show, caption } = open();
     place(caption, 520, 60);
