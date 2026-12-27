@@ -64,6 +64,11 @@ const use = ({ keepUnknown = true, toEnglish = vi.fn(async () => null) } = {}) =
     curved: (n = 14) => frames(range(n, (i) => hand(0.5 + 0.12 * Math.cos(i * 0.5), 0.5 + 0.12 * Math.sin(i * 0.5)))), // still moving
     stop: (n = 8) => frames(range(n, () => hand(0.69, 0.5))), // where a reach of 12 ends
     gone: (n = 6) => frames(range(n, () => NO_HANDS)),
+    // the hand comes back to where signs are made, from the side or up from the lap
+    comeIn: (n = 14) => frames(range(n, (i) => hand(0.34 + (n - 1 - i) * 0.04))),
+    rise: (n = 14) => frames(range(n, (i) => hand(0.34, 0.5 + (n - 1 - i) * 0.035))),
+    lap: (n = 8) => frames(range(n, () => hand(0.34, 0.95))),
+    line: () => frames([...range(8, (i) => hand(0.34 + i * 0.03)), ...range(8, () => hand(0.55))]), // a straight sign
   };
 };
 const said = (rec) => rec().words.map((w) => w.word || "?").join(" ");
@@ -137,6 +142,81 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     expect(s.rec().waiting).toBe(false);
     s.sign();
     await settled(s.rec, "I not agree");
+  });
+
+  it.each([["out of the picture", "gone", "comeIn"], ["in the lap", "lap", "rise"]])(
+    "Sign it again with the hand already %s: the way back does not take the place, and the page is told",
+    async (_, away, back) => {
+      const s = await withOneMissing({}, [sure("not")]);
+      s[away](20);
+      act(() => s.rec().signAgain(s.rec().words[1].id));
+      expect(s.rec().waiting).toBe(false);
+      for (let i = 0; i < 2; i += 1) { // also when it goes and comes once more
+        s[back]();
+        s.still();
+        await rest();
+        expect(asked()).toBe(3);
+        expect(said(s.rec)).toBe("I ? agree");
+        expect(s.rec().againId).not.toBeNull();
+        expect(s.rec().cameIn).toBe(true);
+        if (i === 0) s[away](20);
+      }
+      s.line(); // from rest inside the picture a straight sign is a sign
+      expect(s.rec().cameIn).toBe(false);
+      await settled(s.rec, "I not agree");
+    }
+  );
+
+  it("the hand left after the press and comes back: the same", async () => {
+    const s = await withOneMissing({}, [sure("not")]);
+    s.reach();
+    act(() => s.rec().signAgain(s.rec().words[1].id));
+    s.reach(4);
+    s.gone(20);
+    s.comeIn();
+    s.still();
+    await rest();
+    expect(said(s.rec)).toBe("I ? agree");
+    s.sign();
+    await settled(s.rec, "I not agree");
+  });
+
+  it("coming back and signing at once, without resting, is read", async () => {
+    const s = await withOneMissing({}, [sure("not")]);
+    s.gone(20);
+    act(() => s.rec().signAgain(s.rec().words[1].id));
+    s.comeIn(8);
+    s.sign();
+    await settled(s.rec, "I not agree");
+    expect(s.rec().cameIn).toBe(false);
+  });
+
+  it("that the hand came back is not said any more after another press", async () => {
+    const s = await withOneMissing();
+    s.gone(20);
+    act(() => s.rec().signAgain(s.rec().words[1].id));
+    s.comeIn();
+    s.still();
+    expect(s.rec().cameIn).toBe(true);
+    expect(s.rec().cameInSaid).toBe(true);
+    act(() => s.rec().signAgain(s.rec().words[1].id)); // no longer
+    expect(s.rec().cameIn).toBe(false);
+    act(() => s.rec().signAgain(s.rec().words[1].id));
+    expect(s.rec().cameIn).toBe(false);
+    expect(s.rec().cameInSaid).toBe(false);
+  });
+
+  it("with nothing to sign again, a straight movement into the picture is asked about: it may be a sign", async () => {
+    answers([sure("I"), NOT]);
+    const s = use();
+    s.sign();
+    s.gone(); // short: a long pause sends the sentence
+    await settled(s.rec, "I");
+    act(() => s.rec().confirm(s.rec().words[0].id));
+    s.comeIn();
+    s.still();
+    await settled(s.rec, "I ?");
+    expect(s.rec().cameIn).toBe(false);
   });
 
   it("no hand in the picture, or one that is still already: nothing to wait for", async () => {
@@ -448,6 +528,27 @@ describe("W1: the hand that goes to a button is not a sign", () => {
   });
 });
 
+describe("W1: where a movement began", () => {
+  const line = Array.from({ length: 12 }, (_, i) => hand(0.3 + i * 0.03));
+  const rest8 = Array.from({ length: 8 }, () => line.at(-1));
+  const low = Array.from({ length: 8 }, () => hand(0.63, 0.95));
+  const up = Array.from({ length: 14 }, (_, i) => hand(0.63, 0.95 - i * 0.03));
+  const entered = (...parts) => {
+    const seg = createSegmenter();
+    let at = 0;
+    return parts.flat().flatMap((f) => seg.push(f, (at += STEP))).filter((e) => e.type === "segment").map((e) => e.entered);
+  };
+  const back = [...line].reverse();
+  it("outside the picture, or low at its edge, until the hand has been still inside it", () => {
+    expect(entered(line, rest8)).toEqual([true]);
+    expect(entered(line, rest8, back, Array.from({ length: 8 }, () => line[0]))).toEqual([true, false]);
+    expect(entered(line, rest8, Array(8).fill(NO_HANDS), line, rest8)).toEqual([true, true]);
+    expect(entered(rest8, back, Array.from({ length: 8 }, () => line[0]))).toEqual([false]);
+    expect(entered(rest8, low, up, Array.from({ length: 8 }, () => up.at(-1)))).toEqual([true]);
+    expect(entered(rest8, Array(2).fill(NO_HANDS), back, Array.from({ length: 8 }, () => line[0]))).toEqual([false]); // the hand was lost for a moment
+  });
+});
+
 describe("W1: Send", () => {
   const sendAfter = async (move, list, withPointer = false) => {
     answers([sure("I"), sure("agree"), ...list], sure("bye"));
@@ -695,11 +796,14 @@ describe("while the hand comes back from the button", () => {
   it("the page asks for still hands first, then for the sign", () => {
     const fn = () => {};
     const words = [{ id: 2, word: null, confidence: 0, status: "unknown", alternatives: [] }];
-    const ui = (waiting) => <UnknownSign words={words} againId={2} waiting={waiting} cameraOn onChoose={fn} onAgain={fn} onRemove={fn} />;
+    const ui = (waiting, cameIn = false) => <UnknownSign words={words} againId={2} waiting={waiting} cameIn={cameIn} cameraOn onChoose={fn} onAgain={fn} onRemove={fn} />;
     const { rerender } = render(ui(true));
     expect(screen.getByText("Hold your hands still for a moment, then sign it.")).toBeInTheDocument();
     expect(screen.queryByText("Sign it now. It goes in the same place.")).toBeNull();
     rerender(ui(false));
     expect(screen.getByText("Sign it now. It goes in the same place.")).toBeInTheDocument();
+    rerender(ui(false, true));
+    expect(screen.getByText(/^I only saw your hand come into the picture\./)).toBeInTheDocument();
+    expect(screen.queryByText("Sign it now. It goes in the same place.")).toBeNull();
   });
 });
