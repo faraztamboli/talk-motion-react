@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { flagsState, renderWithProviders } from "../../test/renderWithProviders";
 import PassPage from "./PassPage";
 import { LIMITS, METHODS, REQUESTS, cardSections, cardShowText, cardText, cleanCard, emptyCard, isEmptyCard, tidy } from "./passText";
@@ -460,6 +460,49 @@ describe("the page", () => {
     await waitFor(() => expect(within(card()).getByText("My name is Dana R.")).toBeTruthy());
     expect(screen.queryByText(/kept on this device/)).toBeNull();
     expect(screen.getByRole("button", { name: "Change my card" })).toBeTruthy();
+  });
+
+  it("the connection goes while the card is open: it is said, and changing and deleting are not offered (R97, P2)", async () => {
+    let online = true;
+    vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => online);
+    const network = (is) => {
+      online = is;
+      act(() => { window.dispatchEvent(new Event(is ? "online" : "offline")); });
+    };
+    api.stored = CARD;
+    page();
+    await screen.findByRole("button", { name: "Change my card" });
+    expect(screen.queryByText(/kept on this device/)).toBeNull();
+    network(false);
+    expect(screen.getByText(/No internet connection\. This is the card kept on this device/).closest("[aria-live]")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change my card" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete my card" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start a conversation/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show it large" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Copy as text" })).toBeEnabled();
+    network(true);
+    expect(screen.queryByText(/kept on this device/)).toBeNull();
+    // What is being written stays when the connection goes.
+    fireEvent.click(screen.getByRole("button", { name: "Change my card" }));
+    const boxes = screen.getAllByRole("textbox").length;
+    network(false);
+    expect(screen.getAllByRole("textbox")).toHaveLength(boxes);
+    expect(called("get")).toHaveLength(1);
+  });
+
+  it("a page opened without a connection loads the card by itself when it is back", async () => {
+    writePassCache({ user: "u-1", card: CARD, updatedAt: "2026-12-24T10:00:00Z" });
+    let online = false;
+    vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => online);
+    api.fail = { status: 0 };
+    page();
+    await screen.findByText(/No internet connection\. This is the card/);
+    api.fail = null;
+    api.stored = CARD;
+    online = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(await screen.findByRole("button", { name: "Change my card" })).toBeTruthy();
   });
 
   it("a refusal never shows the kept card, and another account's kept card is never shown", async () => {
