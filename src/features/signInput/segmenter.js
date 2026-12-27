@@ -8,8 +8,9 @@
  *
  *   const seg = createSegmenter({ idleMs: 1500 });
  *   for each frame: seg.push(frame, timestampMs) -> array of events:
- *     { type: "segment", frames: [{ t, data }], away, straight }  a sign to predict. away: it ended
- *       with the hand leaving the picture or lowered to its edge; straight: it went one way
+ *     { type: "segment", frames: [{ t, data }], away, straight, entered }  a sign to predict. away: it
+ *       ended with the hand leaving the picture or lowered to its edge; straight: it went one way;
+ *       entered: it began with the hand coming into the picture, or up from its edge
  *     { type: "signing" } | { type: "resting" }    hands started / stopped moving (UI)
  *     { type: "handsGone" }                        hands left the frame
  *     { type: "idle" }                             no hands for idleMs (once per pause)
@@ -56,6 +57,8 @@ export function createSegmenter(options = {}) {
   let signing = false;
   let movedOn = 0; // pictures with movement since hold()
   let waiting = false; // hold() was called and the hand has not been still or away since
+  let outside = true; // the hands have not been still inside the picture since they were out of it
+  let entered = false; // ... at the beginning of the movement that is buffered now
 
   const reset = () => {
     buffer = [];
@@ -69,6 +72,8 @@ export function createSegmenter(options = {}) {
     idleSent = true;
     signing = false;
     waiting = false;
+    outside = true;
+    entered = false;
   };
 
   const straight = () => {
@@ -81,10 +86,11 @@ export function createSegmenter(options = {}) {
   /** Emit the buffered segment if it looks like a sign; always clears the buffer. */
   const cut = (events, away = false) => {
     if (buffer.length >= opts.minSegmentFrames && path >= opts.minPathLength) {
-      events.push({ type: "segment", frames: buffer, away, straight: straight() });
+      events.push({ type: "segment", frames: buffer, away, straight: straight(), entered });
     }
     buffer = [];
     path = 0;
+    entered = false;
   };
 
   const setSigning = (on, events) => {
@@ -106,6 +112,7 @@ export function createSegmenter(options = {}) {
         if (waiting) events.push({ type: "ready" });
         waiting = false;
         cut(events, true);
+        outside = true;
         moving = false;
         preroll = [];
         setSigning(false, events);
@@ -128,7 +135,10 @@ export function createSegmenter(options = {}) {
     lastWrist = wrist;
     // Hands lowered to the lap or the bottom edge are resting: they never start a sign.
     const resting = wrist && wrist.y > opts.restZoneY;
-    if (resting) velocity = 0;
+    if (resting) {
+      velocity = 0;
+      outside = true;
+    }
 
     if (waiting) {
       still = velocity >= opts.velocityThreshold ? 0 : still + 1;
@@ -143,12 +153,14 @@ export function createSegmenter(options = {}) {
       still = 0;
       if (!moving) {
         moving = true;
+        entered = outside;
         buffer = preroll.slice();
         preroll = [];
         setSigning(true, events);
       }
     } else {
       still += 1;
+      if (!resting && still >= opts.stillFrames) outside = false;
     }
 
     if (moving) {
