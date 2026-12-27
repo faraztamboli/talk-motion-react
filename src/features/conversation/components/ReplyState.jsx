@@ -14,13 +14,17 @@ import { toldAbout, whatBecame } from "./UndeliveredSpeech";
  * seen too. A press goes to the full notice, where the choices are. The line is not a live region:
  * the notice is one, and says the same.
  *
+ * Only one thing fits. Words that are not said, or may not have been, come before those this device
+ * has finished saying: they still need a decision. While it says others, they are counted.
+ *
  * @param {object[]} props.entries  the words that wait or were not said (UndeliveredSpeech)
  * @param {object|null} props.saidHere  { text, state } said by this device's own voice
  * @param {string|null} props.connection  "lost", "here" (this device speaks meanwhile), "closed",
  *   "ended", "full", or null
- * @param {(which: "here"|"words"|"connection") => void} props.onShow
+ * @param {string|null} props.error  what the server said went wrong (after "Suggest replies", say)
+ * @param {(which: "here"|"words"|"connection"|"error") => void} props.onShow
  */
-export default function ReplyState({ entries, saidHere, connection, onShow }) {
+export default function ReplyState({ entries, saidHere, connection, error, onShow }) {
   const { t } = useTranslation();
   const told = toldAbout(entries);
   const newest = told[told.length - 1];
@@ -28,13 +32,13 @@ export default function ReplyState({ entries, saidHere, connection, onShow }) {
   let words = null;
   let said;
   let calm = false;
-  if (saidHere) {
+  if (saidHere && !(newest && saidHere.state === "said")) {
     which = "here";
     words = saidHere.text;
     calm = saidHere.state !== "failed";
     said = {
       saying: t("offline.sayingHere", "This device is saying it…"),
-      said: t("offline.lineSaidHere", "This device said it."),
+      said: t("offline.lineSaidHere", "Said by this device, not in the conversation."),
       failed: t("offline.notSaidHereNoBox", "This device could not say it."),
     }[saidHere.state];
   } else if (newest) {
@@ -51,9 +55,12 @@ export default function ReplyState({ entries, saidHere, connection, onShow }) {
       ended: t("conversation.lineEnded", "This conversation has ended."),
       full: t("group.lineFull", "You are not in the conversation: it is full."),
     }[connection];
+  } else if (error) {
+    which = "error";
+    said = error;
   }
   if (!said) return null;
-  const others = which === "words" ? told.length - 1 : 0;
+  const others = told.length - (which === "words" ? 1 : 0);
   return (
     <button type="button" className={`conv-reply-state${calm ? "" : " is-warning"}`} onClick={() => onShow(which)}>
       {calm ? <InfoCircleOutlined aria-hidden /> : <WarningOutlined aria-hidden />}
@@ -71,5 +78,6 @@ ReplyState.propTypes = {
   entries: PropTypes.array.isRequired,
   saidHere: PropTypes.shape({ text: PropTypes.string, state: PropTypes.string }),
   connection: PropTypes.oneOf(["lost", "here", "closed", "ended", "full"]),
+  error: PropTypes.string,
   onShow: PropTypes.func.isRequired,
 };
