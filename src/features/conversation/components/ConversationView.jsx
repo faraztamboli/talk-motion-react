@@ -986,6 +986,26 @@ export default function ConversationView({
     const box = noticesRef.current;
     setNoticesScroll(Boolean(box && box.scrollHeight > box.clientHeight + 1 && box.clientHeight > 0));
   }, [undelivered, saidHere, status, conv.error, layout, noticesOpen]);
+  // On an upright phone the part under the captions is low and scrolls. While the line stands on
+  // the typing box, both are to be seen there: with large text the ways to answer took all of it
+  // (REVIEW-R85). Afterwards it goes back, unless the person has scrolled it since.
+  const dockMovedRef = useRef(null);
+  useLayoutEffect(() => {
+    const dock = rootRef.current?.querySelector(".conv-dock--portrait");
+    if (!dock) return;
+    const typing = dock.querySelector(".conv-typing");
+    if (typing?.querySelector(".conv-reply-state")) {
+      const top = typing.parentElement.getBoundingClientRect().top - dock.getBoundingClientRect().top;
+      if (top > 0 && top + typing.offsetHeight > dock.clientHeight) {
+        dock.scrollTop += top;
+        dockMovedRef.current = dock.scrollTop;
+      }
+      return;
+    }
+    if (dockMovedRef.current !== null && Math.abs(dock.scrollTop - dockMovedRef.current) < 2) dock.scrollTop = 0;
+    dockMovedRef.current = null;
+    setNoticesOpen(false); // the last one is answered
+  }, [undelivered, saidHere, status, conv.error, conv.noPlace, layout, noticesOpen, workspace, mode]);
 
   if (conv.removed) {
     // WP11: the host removed this person. Said plainly, once, with a way on. The words of the

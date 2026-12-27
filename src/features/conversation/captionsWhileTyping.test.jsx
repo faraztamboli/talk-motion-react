@@ -55,6 +55,7 @@ function captionBox(utterances) {
   place(box, 100, 200);
   Object.defineProperty(box, "clientHeight", { configurable: true, value: 200 });
   Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => 900 });
+  view.rerender(<CaptionStream utterances={utterances} {...props} />); // the layout is settled
   return { ...view, box };
 }
 
@@ -102,6 +103,84 @@ describe("a caption box scrolled up to read is left where it is (W-7)", () => {
     fireEvent.scroll(box);
     rerender(<CaptionStream utterances={[...first, said(2, "Thank you.", "me")]} {...props} />);
     expect(box.scrollTop).toBe(900);
+  });
+});
+
+describe("only the person ends the following of the newest caption (REVIEW-R85, E1)", () => {
+  const first = [said(1, "Good morning.")];
+  const next = [...first, said(2, "Please sit down.")];
+  const away = () => screen.queryByRole("button", { name: /Jump to the latest caption|New caption/ });
+  const open = () => {
+    const view = captionBox(first);
+    const show = (utterances) => view.rerender(<CaptionStream utterances={utterances} {...props} workspace />);
+    show(first);
+    return { ...view, show, caption: view.container.querySelector(".conv-caption") };
+  };
+
+  it("a scroll that comes with a change of the layout puts the newest caption back in sight", () => {
+    const { box, show, caption } = open();
+    // A notice shrinks and moves the box; the browser scrolls it, before any observer has run.
+    place(box, 180, 90);
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 90 });
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(900);
+    expect(away()).toBeNull();
+    // The next words are followed.
+    box.scrollTop = 800;
+    show(next);
+    expect(box.scrollTop).toBe(900);
+    expect(away()).toBeNull();
+  });
+
+  it("a scroll with no finger and no change of the layout is somebody's (a screen reader), and is respected", () => {
+    const { box, show, caption } = open();
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(40);
+    expect(away()).toBeInTheDocument();
+    show(next);
+    expect(box.scrollTop).toBe(40);
+  });
+
+  it.each([["a finger", "touchMove"], ["a wheel", "wheel"], ["a key", "keyDown"], ["the scroll bar", "mouseDown"]])(
+    "%s scrolls up while the layout changes: respected",
+    (_, how) => {
+      const { box, caption } = open();
+      place(box, 180, 200);
+      place(caption, 520, 60);
+      fireEvent[how](box);
+      box.scrollTop = 40;
+      fireEvent.scroll(box);
+      expect(box.scrollTop).toBe(40);
+      expect(away()).toBeInTheDocument();
+    }
+  );
+
+  it("a box that is moved and keeps its size: the newest caption is brought back at the next change of the page", () => {
+    const { box, show } = open();
+    place(box, 260, 200);
+    box.scrollTop = 700;
+    show(first);
+    expect(box.scrollTop).toBe(900);
+    // Nothing moved: nothing is scrolled.
+    box.scrollTop = 700;
+    show(first);
+    expect(box.scrollTop).toBe(700);
+  });
+
+  it("somebody who reads further up stays there when the box is moved", () => {
+    const { box, show, caption } = open();
+    place(caption, 520, 60);
+    box.scrollTop = 40;
+    fireEvent.scroll(box);
+    place(box, 260, 200);
+    show(first);
+    fireEvent.scroll(box);
+    expect(box.scrollTop).toBe(40);
+    expect(away()).toBeInTheDocument();
   });
 });
 
