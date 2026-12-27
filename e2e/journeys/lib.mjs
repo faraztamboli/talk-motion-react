@@ -566,8 +566,71 @@ export function makePdfWithoutItsFont() {
 /** Someone who has used TalkMotion before: the first-time questions are answered. */
 export const returningPerson = (accessibility = {}) => ({ version: 1, accessibility, onboarding: { state: "done", goals: [], dismissed: [] } });
 
-/** A signed-in browser window. `lastSetup`: the conversation setup this device last used. */
 /**
+ * What seedDevice() is given: the starting state of a signed-in person's device, as plain values.
+ * The tokens are made up; no server but the stand-in accepts them.
+ */
+export function seedValues({ theme = "light", lastSetup = null, storage = {}, account = null, ownFlags = true, voice = null, flags = FLAGS } = {}) {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const refresh = account ? `${part({ alg: "none", typ: "JWT" })}.${part({ sub: String(account), exp: 4102444800 })}.e2e` : "refresh-tok-signer";
+  return [theme, ownFlags ? JSON.stringify(flags) : null, lastSetup ? JSON.stringify(lastSetup) : null, storage, refresh, voice];
+}
+
+/**
+ * Puts the starting state into the page before any script of the app runs. It is sent to the
+ * browser as text, by Playwright (openPerson) or inside index.html (standin.mjs), so it may use
+ * nothing from this file and nothing a plain browser does not have.
+ */
+export function seedDevice([t, flags, setup, more, token, kind]) {
+  localStorage.setItem("token", "tok-signer");
+  localStorage.setItem("tm_access_token", "api-tok-signer");
+  localStorage.setItem("tm_refresh_token", token);
+  if (flags) localStorage.setItem("tm_flags", flags);
+  if (kind) {
+    window.__tmVoice = { said: [], failed: [], fail: 0 };
+    const voices = kind === "local" ? [{ name: "Device voice", voiceURI: "device", lang: "en-US", localService: true, default: true }] : [];
+    const synth = {
+      speaking: false, pending: false, paused: false,
+      getVoices: () => voices,
+      speak(u) {
+        // the silent utterance that unlocks audio on a tap is not something said
+        const aloud = u.volume !== 0 && String(u.text || "").trim();
+        if (aloud && window.__tmVoice.fail > 0) {
+          window.__tmVoice.fail -= 1;
+          window.__tmVoice.failed.push(u.text);
+          setTimeout(() => u.onerror?.({ error: "synthesis-failed" }), 50);
+          return;
+        }
+        if (aloud) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
+        setTimeout(() => u.onend?.({}), 250);
+      },
+      cancel() {}, pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+    };
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, get: () => synth });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.volume = 1; } };
+  }
+  if (!sessionStorage.getItem("tm_e2e_seeded")) {
+    sessionStorage.setItem("tm_e2e_seeded", "1");
+    localStorage.setItem("tm_theme", t);
+    localStorage.setItem("tm_theme_resolved", t);
+    if (setup) localStorage.setItem("tm_conv_last_setup", setup);
+    // This device already belongs to this person, so their setup is kept (deviceOwner.js).
+    localStorage.setItem("tm_device_owner", JSON.stringify({ api: "1", classic: "signer" }));
+    for (const [k, v] of Object.entries(more)) localStorage.setItem(k, v);
+  }
+  // Speech recognition that never hears anything; `started` counts how often it was turned on.
+  window.__tmRecognition = { started: 0 };
+  class FakeRecognition extends EventTarget {
+    start() { window.__tmRecognition.started += 1; this.onstart?.(); }
+    stop() {}
+    abort() {}
+  }
+  window.SpeechRecognition = FakeRecognition;
+  window.webkitSpeechRecognition = FakeRecognition;
+}
+
+/**
+ * A signed-in browser window. `lastSetup`: the conversation setup this device last used.
  * `account`: the stored session names this account, as a real one does (the app reads the
  * account's id from it when the server cannot be asked). `ownFlags: false`: the device has no
  * flag overrides of its own, so every flag is the server's. `voice`: stands in for the device's
@@ -580,55 +643,7 @@ export async function openPerson(browser, { width, height, phone = width < 768, 
   const context = await browser.newContext({
     viewport: { width, height }, deviceScaleFactor: scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone, ...(forcedColors ? { forcedColors } : {}),
   });
-  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const refresh = account ? `${part({ alg: "none", typ: "JWT" })}.${part({ sub: String(account), exp: 4102444800 })}.e2e` : "refresh-tok-signer";
-  await context.addInitScript(([t, flags, setup, more, token, kind]) => {
-    localStorage.setItem("token", "tok-signer");
-    localStorage.setItem("tm_access_token", "api-tok-signer");
-    localStorage.setItem("tm_refresh_token", token);
-    if (flags) localStorage.setItem("tm_flags", flags);
-    if (kind) {
-      window.__tmVoice = { said: [], failed: [], fail: 0 };
-      const voices = kind === "local" ? [{ name: "Device voice", voiceURI: "device", lang: "en-US", localService: true, default: true }] : [];
-      const synth = {
-        speaking: false, pending: false, paused: false,
-        getVoices: () => voices,
-        speak(u) {
-          // the silent utterance that unlocks audio on a tap is not something said
-          const aloud = u.volume !== 0 && String(u.text || "").trim();
-          if (aloud && window.__tmVoice.fail > 0) {
-            window.__tmVoice.fail -= 1;
-            window.__tmVoice.failed.push(u.text);
-            setTimeout(() => u.onerror?.({ error: "synthesis-failed" }), 50);
-            return;
-          }
-          if (aloud) window.__tmVoice.said.push({ text: u.text, voice: u.voice?.name || null });
-          setTimeout(() => u.onend?.({}), 250);
-        },
-        cancel() {}, pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
-      };
-      Object.defineProperty(window, "speechSynthesis", { configurable: true, get: () => synth });
-      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.volume = 1; } };
-    }
-    if (!sessionStorage.getItem("tm_e2e_seeded")) {
-      sessionStorage.setItem("tm_e2e_seeded", "1");
-      localStorage.setItem("tm_theme", t);
-      localStorage.setItem("tm_theme_resolved", t);
-      if (setup) localStorage.setItem("tm_conv_last_setup", setup);
-      // This device already belongs to this person, so their setup is kept (deviceOwner.js).
-      localStorage.setItem("tm_device_owner", JSON.stringify({ api: "1", classic: "signer" }));
-      for (const [k, v] of Object.entries(more)) localStorage.setItem(k, v);
-    }
-    // Speech recognition that never hears anything; `started` counts how often it was turned on.
-    window.__tmRecognition = { started: 0 };
-    class FakeRecognition extends EventTarget {
-      start() { window.__tmRecognition.started += 1; this.onstart?.(); }
-      stop() {}
-      abort() {}
-    }
-    window.SpeechRecognition = FakeRecognition;
-    window.webkitSpeechRecognition = FakeRecognition;
-  }, [theme, ownFlags ? JSON.stringify(server.flags || FLAGS) : null, lastSetup ? JSON.stringify(lastSetup) : null, storage, refresh, voice]);
+  await context.addInitScript(seedDevice, seedValues({ theme, lastSetup, storage, account, ownFlags, voice, flags: server.flags || FLAGS }));
   await context.route(/https:\/\/(i\.ytimg\.com|www\.googleapis\.com|www\.youtube\.com|js\.stripe\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\/.*/, (r) => r.fulfill({ status: 204, body: "" }));
   await context.route(/\/api\/v1\//, (r) => server.handle(r));
   const page = await context.newPage();
