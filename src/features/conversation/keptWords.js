@@ -34,10 +34,12 @@ export const accountOwner = (id) => (id === undefined || id === null || id === "
  * @param {{guestId?: string|null, guest?: boolean, userId?: string|null, token?: string|null}} who
  *   guest: joined by code, `guestId` is their participant id; otherwise the signed-in account, as
  *   the page knows it (`userId`) and as the token names it that the connection is made with. The
- *   two differ when somebody else signed in in another tab: then it is not certain.
+ *   two differ when somebody else signed in in another tab: then it is not certain. With no token
+ *   nobody is signed in on this device any more, whatever the page still shows (REVIEW-R77, W1).
  */
 export function ownerOf({ guest = false, guestId = null, userId = null, token = null }) {
   if (guest) return guestId ? `guest:${guestId}` : null;
+  if (!token) return null;
   const named = accountOwner(decodeJwtPayload(token)?.sub);
   const known = accountOwner(userId);
   if (named && known && named !== known) return null;
@@ -50,6 +52,6 @@ export const isFresh = (at, now) => Number.isFinite(at) && now - at >= 0 && now 
 export const belongs = (record, { conversationId, owner }) =>
   Boolean(record && owner && conversationId && record.o === owner && record.c === String(conversationId));
 
-/** Is this record an account's, and not this account's? `account`: an owner, or "nobody". */
+/** Is this record an account's, and not this account's? `account`: an owner, or "nobody"; null: not known. */
 export const isStrangers = (record, account) =>
   Boolean(account) && String(record?.o || "").startsWith("account:") && record.o !== account;

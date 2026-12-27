@@ -101,6 +101,7 @@ const GUEST = hello({ participant_id: "g", role: "partner", is_owner: false, wor
 let restore;
 beforeEach(() => {
   localStorage.clear();
+  localStorage.setItem("tm_access_token", tokenOf("1")); // somebody is signed in on this device
   sessionStorage.clear();
   resetPreferencesForTests();
   restore = installFakeWebSocket();
@@ -173,7 +174,7 @@ describe("whose words they are", () => {
 
   it("a guest's words are not an account's with the same number", () => {
     createUndeliveredKeeper({ conversationId: "c1", owner: ownerOf({ guest: true, guestId: "1" }) }).write([{ id: "m", text: WORDS }]);
-    expect(createUndeliveredKeeper({ conversationId: "c1", owner: ownerOf({ userId: "1" }) }).read()).toEqual([]);
+    expect(createUndeliveredKeeper({ conversationId: "c1", owner: ownerOf({ userId: "1", token: tokenOf("1") }) }).read()).toEqual([]);
     expect(undelivered()).toBeNull();
   });
 
@@ -182,6 +183,7 @@ describe("whose words they are", () => {
     expect(ownerOf({ token: tokenOf("1") })).toBe("account:1");
     expect(ownerOf({ userId: "1", token: tokenOf("2") })).toBeNull();
     expect(ownerOf({ token: "not a token" })).toBeNull();
+    expect(ownerOf({ userId: "1", token: null })).toBeNull(); // the page still shows them, and they have signed out
     expect(ownerOf({ guest: true, userId: "1", token: tokenOf("1") })).toBeNull();
     page({ user: null });
     await connect();
@@ -208,6 +210,59 @@ describe("whose words they are", () => {
     expect(tab()).not.toMatch(/penicillin|dose/);
     expect(written.all()).not.toMatch(/penicillin|dose/); // not for a moment either
     written.stop();
+  });
+});
+
+// REVIEW-R77, W1. Signing out clears the tokens in every tab; this page is still open.
+describe("the person signs out in another tab while the conversation stays open here", () => {
+  const signOutElsewhere = () => {
+    localStorage.removeItem("tm_access_token");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: OWNER_KEY, newValue: null })); });
+  };
+
+  it("what was kept is removed, and what is typed and said from then on is not kept, not for a moment", async () => {
+    renderHook(() => useKeptWordsCleanup());
+    page({ getToken: () => localStorage.getItem("tm_access_token") });
+    await connect();
+    say("Before.");
+    type(DRAFT);
+    await flush();
+    expect(draft()).toMatchObject({ o: "account:1", text: DRAFT });
+    expect(undelivered().items).toHaveLength(1);
+    signOutElsewhere();
+    expect(draft()).toBeNull();
+    expect(undelivered()).toBeNull();
+    const written = watchWrites();
+    type(`${DRAFT} Thanks.`);
+    await flush();
+    say();
+    await flush();
+    await pass(SWEEP_EVERY_MS);
+    expect(tab()).not.toMatch(/penicillin|dose|Before/);
+    expect(written.all()).not.toMatch(/penicillin|dose|Before/);
+    written.stop();
+    expect(screen.getByText(WORDS)).toBeTruthy(); // on the screen they stay
+  });
+
+  it("a tab that slept through it: an account's words go when it is looked at again, a guest's stay", () => {
+    const one = [{ id: "m", text: WORDS }];
+    renderHook(() => useKeptWordsCleanup());
+    const look = () => act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    createUndeliveredKeeper({ conversationId: "c1", owner: "account:1" }).write(one);
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: "account:1", at: Date.now(), text: DRAFT, held: "" }));
+    look();
+    expect(undelivered().items).toHaveLength(1); // signed in: they are theirs
+    localStorage.removeItem("tm_access_token");
+    localStorage.setItem("tm_refresh_token", "r"); // a sign-in that is being renewed is no sign-out
+    look();
+    expect(undelivered().items).toHaveLength(1);
+    localStorage.removeItem("tm_refresh_token");
+    look();
+    expect(undelivered()).toBeNull();
+    expect(draft()).toBeNull();
+    createUndeliveredKeeper({ conversationId: "c1", owner: "guest:g1" }).write(one);
+    look();
+    expect(undelivered().items).toHaveLength(1);
   });
 });
 
