@@ -43,19 +43,24 @@ export default defineJourney({
     await step("Press Large picture", () => press("Large picture"));
     const large = page.getByRole("dialog", { name: "milk" });
     await appears(large);
-    // Once the window has finished opening: all of it is on the screen without scrolling.
     const inView = async (locator) => {
       const [box, size] = [await locator.boundingBox(), page.viewportSize() || (await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })))];
       return Boolean(box) && box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1;
     };
+    // Which of these are on the screen, once the page has stopped moving (at most two seconds).
+    const settled = async (locators) => {
+      let seen = [];
+      for (let tries = 0; tries < 20 && !(seen.length && seen.every(Boolean)); tries += 1) {
+        if (tries) await new Promise((r) => { setTimeout(r, 100); });
+        seen = await Promise.all(locators.map(inView));
+      }
+      return seen;
+    };
     const names = ["Close", "Mirror the video"];
     const controls = [large.getByRole("button", { name: names[0] }), large.getByText(names[1], { exact: true }), large.getByText("Very slow", { exact: true }), large.getByRole("button", { name: /^(Play|Pause|Play again)$/ })];
     await controls[3].waitFor({ state: "visible" });
-    let all = [];
-    for (let tries = 0; tries < 20 && !(all.length && all.every(Boolean)); tries += 1) {
-      all = await Promise.all(controls.map(inView));
-      if (!all.every(Boolean)) await new Promise((r) => { setTimeout(r, 100); });
-    }
+    // Once the window has finished opening: all of it is on the screen without scrolling.
+    const all = await settled(controls);
     await done("large", all.every(Boolean) && (await speed("milk")) === 0.25, `on the screen: ${all.join(" ")}; speed ${await speed("milk")}`);
     await step("Close it", () => large.getByRole("button", { name: "Close" }).click());
     await goes(large);
@@ -74,7 +79,7 @@ export default defineJourney({
     await done("said", (await appears(sign("hot"))) && JSON.stringify(learn.practised) === '[["more","again"]]', JSON.stringify(learn.practised));
     await step("Press Finish the lesson", () => press("Finish the lesson"));
     const end = await appears(page.getByText("Signs you want to practice again: more"));
-    const wayBack = await inView(page.getByRole("link", { name: "Back to my signs" }));
+    const [wayBack] = await settled([page.getByRole("link", { name: "Back to my signs" })]);
     await done("end", end && wayBack && learn.places[0]?.finished === true && (await page.getByText(/\d+ ?%|\d+ \/ \d+|score/i).count()) === 0, `kept: ${at()}; the way back is on the screen: ${wayBack}`);
   },
 });

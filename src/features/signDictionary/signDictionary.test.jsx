@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -126,8 +126,8 @@ describe("finding a sign", () => {
     find(" river ");
     await waitFor(() => expect(api.searchWords).toHaveBeenLastCalledWith("river", 0));
     await screen.findByText("1 word");
-    slow(page([BANK, RIVER]));
-    await Promise.resolve();
+    await act(async () => slow(page([BANK, RIVER])));
+    expect(screen.getByRole("link", { name: "river" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "bank" })).toBeNull();
   });
 
@@ -139,6 +139,16 @@ describe("finding a sign", () => {
     const part = (await screen.findByRole("heading", { name: /^Not checked/ })).closest("section");
     expect(part).toHaveTextContent("No sign reviewer has checked them");
     expect(within(part).getByLabelText("Not checked: video 1 for tree").tagName).toBe("VIDEO");
+  });
+
+  it("a word that is there: no unchecked videos beside it", async () => {
+    api.searchWords.mockResolvedValue(page([BANK]));
+    library.lookupSign.mockResolvedValue({ videos: [{ url: `${SITE}x.mp4`, concept: "bank" }], fingerspell: false });
+    at("/learn/dictionary?q=bank");
+    await screen.findByRole("link", { name: "bank" });
+    await act(async () => {});
+    expect(library.lookupSign).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: /^Not checked/ })).toBeNull();
   });
 
   it("shows more words, after the ones that are there", async () => {
@@ -198,6 +208,13 @@ describe("a word", () => {
     expect(library.lookupSign).not.toHaveBeenCalled();
   });
 
+  it("a video that cannot be played is said, not left as an empty picture", async () => {
+    at("/learn/dictionary/w1");
+    fireEvent.error(await screen.findByLabelText(/^Sign for bank/));
+    expect(screen.getByText("This video cannot be played right now.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Sign for bank/)).toBeNull();
+  });
+
   it("a name is shown when it was allowed", async () => {
     const named = structuredClone(WORD);
     named.meanings[0].variants[0].recordings[0].credit = "Dana";
@@ -217,6 +234,21 @@ describe("a word", () => {
     fireEvent.click(button("Send the report"));
     await screen.findByText(/Thank you/);
     expect(api.reportRecording).toHaveBeenCalledWith("r1", "wrong_meaning", "");
+    // the next report is about something else: nothing of this one is filled in
+    fireEvent.click(button("Report a wrong sign: bank"));
+    expect(screen.getAllByRole("radio").filter((r) => r.checked)).toEqual([]);
+    expect(screen.queryByText(/Thank you/)).toBeNull();
+  });
+
+  it("a report that did not arrive is not thanked for, and what was chosen stays", async () => {
+    api.reportRecording.mockRejectedValue(new ApiError(0));
+    at("/learn/dictionary/w1");
+    fireEvent.click(await screen.findByRole("button", { name: "Report a wrong sign: bank" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "It is the sign for another meaning" }));
+    fireEvent.click(button("Send the report"));
+    await screen.findByText(/did not answer/);
+    expect(screen.queryByText(/Thank you/)).toBeNull();
+    expect(screen.getByRole("radio", { name: "It is the sign for another meaning" })).toBeChecked();
   });
 });
 
@@ -321,6 +353,19 @@ describe("my recordings", () => {
     await mine();
     expect(button(/^Send it to be checked/)).toBeDisabled();
     expect(screen.getByText(/It can be checked once you allow it/)).toBeInTheDocument();
+  });
+
+  it("another video needs the statement about who is in it again", async () => {
+    await mine();
+    api.replaceVideo.mockResolvedValue({ ...MINE, version: 2, video_url: `${SITE}8.mp4` });
+    fireEvent.click(button(/^Use another video/));
+    const choice = screen.getByRole("combobox", { name: "Which of your videos?" });
+    const save = choice.closest("form").querySelector('button[type="submit"]');
+    fireEvent.change(choice, { target: { value: "8" } });
+    expect(save).toBeDisabled();
+    fireEvent.click(box(ASKED.statement));
+    fireEvent.click(save);
+    await waitFor(() => expect(api.replaceVideo).toHaveBeenCalledWith("r1", 8));
   });
 
   it("taking it back is asked once more, and then it is over", async () => {
