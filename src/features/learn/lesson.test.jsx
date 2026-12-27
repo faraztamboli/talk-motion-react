@@ -63,6 +63,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   document.documentElement.removeAttribute("data-motion");
+  delete window.HTMLElement.prototype.scrollIntoView; // jsdom has none
 });
 
 describe("where a person is", () => {
@@ -119,6 +120,8 @@ describe("a lesson", () => {
   });
 
   it("leaves out a sign without a video, and says the end is the end", async () => {
+    const shown = [];
+    window.HTMLElement.prototype.scrollIntoView = function scrolled() { shown.push(this.className); };
     await at("/learn/lesson/mealtime");
     await signShown("milk");
     expect(button("Previous sign")).toBeDisabled();
@@ -129,6 +132,7 @@ describe("a lesson", () => {
     fireEvent.click(button("Finish the lesson"));
     const end = await screen.findByRole("heading", { name: "You are at the end of this lesson" });
     await waitFor(() => expect(end).toHaveFocus());
+    expect(shown).toEqual(["learn-page lesson-page"]); // from its top: the name and the way back
     await waitFor(() => expect(api.keepPlace).toHaveBeenLastCalledWith("mealtime", "hot", true));
     expect(screen.queryByText(/Signs you/)).toBeNull(); // nothing was said about any sign
     fireEvent.click(button("Start this lesson again"));

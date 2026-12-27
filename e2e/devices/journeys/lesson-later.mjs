@@ -74,6 +74,7 @@ export default defineJourney({
     await done("said", (await appears(sign("hot"))) && JSON.stringify(learn.practised) === '[["more","again"]]', JSON.stringify(learn.practised));
     await step("Press Finish the lesson", () => press("Finish the lesson"));
     const end = await appears(page.getByText("Signs you want to practice again: more"));
-    await done("end", end && learn.places[0]?.finished === true && (await page.getByText(/\d+ ?%|\d+ \/ \d+|score/i).count()) === 0, `kept: ${at()}`);
+    const wayBack = await inView(page.getByRole("link", { name: "Back to my signs" }));
+    await done("end", end && wayBack && learn.places[0]?.finished === true && (await page.getByText(/\d+ ?%|\d+ \/ \d+|score/i).count()) === 0, `kept: ${at()}; the way back is on the screen: ${wayBack}`);
   },
 });

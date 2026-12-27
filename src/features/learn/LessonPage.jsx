@@ -13,7 +13,11 @@ import "./learn.css";
 function End({ words, said, onAgain, onStart }) {
   const { t } = useTranslation();
   const top = useRef(null);
-  useEffect(() => top.current?.focus(), []);
+  useEffect(() => {
+    // The end is short: all of it is shown, with the lesson's name and the way back above it.
+    top.current?.focus({ preventScroll: true });
+    top.current?.closest(".lesson-page")?.scrollIntoView?.();
+  }, []);
   const got = words.filter((w) => said[w.word] === "got_it").map((w) => w.word);
   const again = words.filter((w) => said[w.word] === "again");
   return (
