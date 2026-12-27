@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { getAccessToken } from "../../api/http";
+import { getAccessToken, hasStoredSession } from "../../api/http";
 import { decodeJwtPayload } from "../../api/remotepyLogin";
 import { OWNER_KEY } from "../account/deviceOwner";
 import { sweepKeptDraft } from "../conversation/draftStore";
@@ -8,15 +8,18 @@ import { sweepUndelivered } from "../conversation/undeliveredStore";
 
 export const SWEEP_EVERY_MS = 60 * 1000;
 
+/** An owner; "nobody" when no sign-in is stored on this device; null when that cannot be told. */
 const signedInNow = () => {
+  const token = getAccessToken();
+  if (!token) return hasStoredSession() ? null : "nobody";
   try {
-    return accountOwner(decodeJwtPayload(getAccessToken())?.sub);
+    return accountOwner(decodeJwtPayload(token)?.sub);
   } catch {
     return null;
   }
 };
 
-/** Remove words this tab keeps that are too old or another account's (conversation/keptWords.js). */
+/** Remove words this tab keeps that are too old, or an account's that is not signed in (conversation/keptWords.js). */
 export function sweepKeptWords(account = signedInNow()) {
   sweepKeptDraft({ account });
   sweepUndelivered({ account });

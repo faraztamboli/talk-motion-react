@@ -106,7 +106,8 @@ describe("a lesson", () => {
   it("opens at the sign the person was at, and keeps every step", async () => {
     api.getPlaces.mockResolvedValue({ items: [place("mealtime", "more")] });
     await at("/learn/lesson/mealtime");
-    await signShown("more");
+    expect(await signShown("more")).not.toHaveFocus(); // the page has just opened: it is read from its top
+    expect(screen.queryByText(/could not find out where you were/)).toBeNull();
     expect(screen.getByText("Sign 2 of 3")).toBeInTheDocument();
     expect(screen.getByText("When to sign more.")).toBeInTheDocument();
     fireEvent.click(button("Next sign"));
@@ -182,10 +183,17 @@ describe("a lesson", () => {
     await waitFor(() => expect(screen.queryByText(/could not keep your place/)).toBeNull());
   });
 
-  it("without the places it starts at the first sign", async () => {
+  it("when it is not known where the person was, it says so and does not put them back to the first sign", async () => {
     api.getPlaces.mockRejectedValue(new Error("no answer"));
     await at("/learn/lesson/mealtime");
     await signShown("milk");
+    await act(async () => {});
+    expect(screen.getByText(/could not find out where you were/)).toBeInTheDocument();
+    expect(api.keepPlace).not.toHaveBeenCalled(); // they may have been further on
+    fireEvent.click(button("Next sign"));
+    await signShown("more");
+    await waitFor(() => expect(api.keepPlace.mock.calls).toEqual([["mealtime", "more", false]]));
+    expect(screen.queryByText(/could not find out where you were/)).toBeNull();
   });
 
   it("no such lesson, no videos and no answer are three different sentences", async () => {
@@ -219,6 +227,7 @@ describe("the video", () => {
     await open();
     expect(video()).toHaveAttribute("autoplay");
     expect(video()).not.toHaveAttribute("loop");
+    expect(video().muted).toBe(true);
     fireEvent.play(video());
     expect(button("Pause")).toBeInTheDocument();
     fireEvent.click(button("Pause"));
@@ -239,6 +248,27 @@ describe("the video", () => {
     expect(button("Play")).toBeInTheDocument();
   });
 
+  it("nor when the device asks for less movement", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: query === "(prefers-reduced-motion: reduce)", addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+    try {
+      await open();
+      expect(video()).not.toHaveAttribute("autoplay");
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
+  it("a browser that refuses to play leaves the button as it was", async () => {
+    // A refusal nobody takes care of is an unhandled error, and fails the whole run.
+    play.mockImplementation(() => Promise.reject(new DOMException("no", "NotAllowedError")));
+    await open();
+    fireEvent.click(button("Play"));
+    await act(async () => {});
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(button("Play")).toBeInTheDocument();
+  });
+
   it("slow and mirrored stay so for the next sign", async () => {
     await open();
     fireEvent.click(screen.getByRole("radio", { name: "Very slow" }));
@@ -247,6 +277,7 @@ describe("the video", () => {
     fireEvent.click(button("Next sign"));
     await signShown("more");
     const next = screen.getByLabelText("Sign video: more");
+    next.playbackRate = 1; // as a browser does when it loads a video
     fireEvent.loadedMetadata(next);
     expect(next.playbackRate).toBe(0.25);
     expect(next).toHaveClass("learn-mirror");
@@ -259,6 +290,7 @@ describe("the video", () => {
     const large = await screen.findByRole("dialog", { name: "milk" });
     expect(within(large).getByRole("radio", { name: "Slow" })).toBeChecked();
     expect(document.querySelectorAll("video")).toHaveLength(1);
+    expect(within(large).queryByRole("button", { name: "Large picture" })).toBeNull();
     fireEvent.click(within(large).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(button("Large picture")).toHaveFocus());
   });
