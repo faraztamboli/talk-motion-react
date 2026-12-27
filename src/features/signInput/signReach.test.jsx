@@ -281,6 +281,93 @@ describe("W1: the hand that goes to a button is not a sign", () => {
     button.remove();
   });
 
+  it("the same when its answer never comes", async () => {
+    const s = await withOneMissing();
+    let fail;
+    server.rpc.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+    s.reach();
+    s.gone();
+    act(() => s.rec().choose(s.rec().words[1].id, "not"));
+    await act(async () => fail(new Error("timeout")));
+    await settled(s.rec, "I not agree");
+    expect(s.rec().error).toBe("timeout");
+  });
+
+  it("Clear: what the hand was doing is gone too", async () => {
+    const s = await withOneMissing();
+    s.reach();
+    act(() => s.rec().clear());
+    expect(s.rec().waiting).toBe(true);
+    s.reach(6);
+    s.gone();
+    await rest();
+    expect(said(s.rec)).toBe("");
+    expect(asked()).toBe(3);
+  });
+
+  it("Undo while the last movement is still being looked at", async () => {
+    const s = await withOneMissing();
+    let answer;
+    server.rpc.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    s.reach();
+    s.gone();
+    act(() => s.rec().undo());
+    await act(async () => answer({ predictions: NOT }));
+    await settled(s.rec, "I ?");
+  });
+
+  it("a sign made again that ends out of the picture is not taken for the way to the next button", () => {
+    let s = initialSentence;
+    const go = (action) => { s = sentenceReducer(s, { generation: 0, ...action }); };
+    go({ type: "requested", requestId: 1 });
+    go({ type: "predicted", requestId: 1, predictions: NOT, keepUnknown: true });
+    go({ type: "again", id: s.words[0].id });
+    go({ type: "requested", requestId: 2 });
+    go({ type: "reach", requestId: 2, except: null });
+    go({ type: "predicted", requestId: 2, predictions: NOT, keepUnknown: true });
+    expect(s.words.map((w) => w.status)).toEqual(["unknown"]);
+    expect(s.dropped).toBe(0);
+  });
+
+  it("the keys that press a button count, other keys do not", async () => {
+    for (const [key, words] of [["a", "agree"], ["Enter", ""], [" ", ""]]) {
+      answers([sure("agree")]);
+      const s = use();
+      s.reach();
+      fireEvent.keyDown(document.body, { key });
+      s.still();
+      await rest();
+      await settled(s.rec, words);
+      s.unmount();
+    }
+  });
+
+  it("a finger that scrolled earlier is not the press on a button now", async () => {
+    const clock = vi.spyOn(performance, "now");
+    try {
+      clock.mockReturnValue(1000);
+      const s = await withOneMissing();
+      fireEvent.pointerDown(document.body);
+      clock.mockReturnValue(9000);
+      s.reach();
+      act(() => s.rec().signAgain(s.rec().words[1].id));
+      expect(s.rec().waiting).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("the camera that starts again waits for nothing", async () => {
+    const s = await withOneMissing();
+    s.reach();
+    act(() => s.rec().signAgain(s.rec().words[1].id));
+    act(() => s.rec().reset());
+    expect(s.rec().waiting).toBe(false);
+    answers([sure("agree")]);
+    s.sign();
+    await settled(s.rec, "agree");
+  });
+
   it("without the flag nothing of this happens", async () => {
     answers([sure("I"), sure("agree")]);
     const s = use({ keepUnknown: false });
@@ -503,8 +590,23 @@ describe("W5: a draft that goes elsewhere takes with it that a sign is left out"
     expect(screen.queryByText(LEFT_OUT)).toBeNull();
     act(() => store.current.putBack());
     expect(screen.getAllByText(LEFT_OUT)).toHaveLength(1);
+    act(() => store.current.type(""));
+    expect(screen.queryByText(LEFT_OUT)).toBeNull(); // nothing is in the box
+    act(() => store.current.type("I agree"));
+    expect(screen.getAllByText(LEFT_OUT)).toHaveLength(1);
     act(() => store.current.spoken());
+    act(() => store.current.type("Thank you"));
     expect(screen.queryByText(LEFT_OUT)).toBeNull();
+  });
+
+  it("words typed before the kept ones were read: those are offered with it", () => {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ c: "c1", o: "u1", text: "I agree", held: "", at: Date.now(), gap: true }));
+    const { rerender } = renderHook(({ keepFor }) => { store.current = useDraftStore({ keepFor, owner: "u1" }); }, { initialProps: { keepFor: null } });
+    act(() => store.current.type("Hello"));
+    rerender({ keepFor: "c1" });
+    expect(store.current).toMatchObject({ text: "Hello", gap: false, previous: { text: "I agree", gap: true } });
+    act(() => store.current.putBack());
+    expect(store.current).toMatchObject({ text: "I agree", gap: true });
   });
 
   it("nothing is said when nothing is missing", () => {
