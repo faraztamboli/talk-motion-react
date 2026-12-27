@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 vi.mock("./MirrorCamera", () => ({ default: () => <div>camera on</div> }));
+// Without the lessons (flag lesson_player, WP19; lesson.test.jsx has them).
+vi.mock("../../hooks/useFlag", () => ({ default: () => false }));
 // Related links read flags from the store; they have their own test (destinations/related.test.jsx).
 vi.mock("../destinations/RelatedActions", () => ({ default: () => null }));
 vi.mock("../destinations/Suggestion", () => ({ default: ({ id }) => <p>suggestion {id}</p> }));
