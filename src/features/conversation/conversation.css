@@ -1712,7 +1712,7 @@
   }
   .conv-root:not(:has(.conv-body-split)):not(:has(.conv-avatar)):has(.conv-reply-state):has(.conv-notices--open) .conv-dock {
     flex-shrink: 1000;
-    min-height: 6rem;
+    min-height: 7rem; /* the line and the box */
   }
   /* In a group the list of people takes a row; the line that says who is talking is scrolled to. */
   .conv-root:has(.conv-group):has(.conv-reply-state):not(:has(.conv-body-split)):not(:has(.conv-avatar)) .conv-body {
