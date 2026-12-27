@@ -125,6 +125,22 @@ export async function openTarget(name) {
 
 const ANDROID_START_MS = 90000;
 
+/** Before a press or a tick on this page, `first` runs. Other pages of the same run are not touched. */
+const before = new WeakMap();
+export function pressesAfter(page, first) {
+  before.set(page, first);
+  const controls = Object.getPrototypeOf(page.locator("html"));
+  if (controls.tmPressesAfter) return;
+  controls.tmPressesAfter = true;
+  for (const name of ["click", "check"]) {
+    const usual = controls[name];
+    controls[name] = async function press(...args) {
+      await before.get(this.page())?.();
+      return usual.apply(this, args);
+    };
+  }
+}
+
 async function openAndroid() {
   const devices = await playwright._android.devices().catch(() => []);
   const wanted = process.env.ANDROID_SERIAL;
@@ -132,11 +148,31 @@ async function openAndroid() {
   if (!device) throw new NotHere("android-chrome: adb lists no Android device or emulator");
   const say = async (command) => (await device.shell(command)).toString("utf8").trim();
   await device.shell("am force-stop com.android.chrome");
+  // Opened after typing, the keyboard moves the visible part of the page, and Playwright's own
+  // press then does not reach the button (seen on Android 15 with Chrome 124). A finger does. So
+  // before a press the keyboard is put away, as a person can with Back. What a press with the
+  // keyboard open does is therefore NOT part of what this driver shows.
+  const keyboardShown = async () => /mInputShown=true/.test(await say("dumpsys input_method"));
+  const hideKeyboard = async () => {
+    if (!(await keyboardShown())) return; // Back would leave the page
+    await say("input keyevent 4");
+    for (let i = 0; i < 20; i += 1) {
+      if (!(await keyboardShown())) return;
+      await new Promise((r) => { setTimeout(r, 150); });
+    }
+    throw new Error("android-chrome: the keyboard did not close");
+  };
   // On a new device Chrome stops at its welcome screens, and launchBrowser() waits for ever.
-  let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(resolve, ANDROID_START_MS); });
-  const context = await Promise.race([device.launchBrowser(), late]);
-  clearTimeout(timer);
+  const launch = async () => {
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, ANDROID_START_MS); });
+    const opened = await Promise.race([device.launchBrowser(), late]);
+    clearTimeout(timer);
+    if (opened) opened.on("page", (page) => pressesAfter(page, hideKeyboard));
+    return opened;
+  };
+  let context = await launch();
+  let used = false;
   if (!context) {
     await device.close().catch(() => {});
     throw new NotHere(`android-chrome: Chrome did not open within ${ANDROID_START_MS / 1000} s. On a new device, open it once by hand (README.md, "A new Android device")`);
@@ -145,7 +181,13 @@ async function openAndroid() {
   return {
     keyboard: false,
     // One browser, one context: the device's own Chrome. A second person needs a second device.
-    newContext: async () => context,
+    // A journey closes its context when it is done, and with it the browser: the next one opens it again.
+    newContext: async () => {
+      if (used) context = await launch();
+      if (!context) throw new Error(`android-chrome: Chrome did not open again within ${ANDROID_START_MS / 1000} s`);
+      used = true;
+      return context;
+    },
     // On the device, localhost:<port> becomes this computer's <port>. localhost is what lets
     // the page use the microphone, the clipboard and the offline worker without a certificate.
     reach: async (port) => {
@@ -164,7 +206,7 @@ async function openAndroid() {
           os: "android",
           os_version: await say("getprop ro.build.version.release"),
           browser: "Chrome for Android",
-          browser_version: version.split("=")[1]?.trim() || null,
+          browser_version: /versionName=(\S+)/.exec(version)?.[1] || null,
           // What the device itself answered over adb, for a real one. Not its serial number:
           // that names one person's phone.
           ...(emulator ? {} : { driver_session: { driver: "playwright android (adb)", manufacturer: await say("getprop ro.product.manufacturer"), model: await say("getprop ro.product.model"), build: await say("getprop ro.build.fingerprint") } }),
@@ -173,7 +215,7 @@ async function openAndroid() {
       };
     },
     close: async () => {
-      await context.close().catch(() => {});
+      await context?.close().catch(() => {});
       for (const port of ports) await adb(device.serial(), ["reverse", "--remove", `tcp:${port}`]).catch(() => {});
       await device.close();
     },
