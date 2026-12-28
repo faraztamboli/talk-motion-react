@@ -16,9 +16,11 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import { flagsState, makeStore, renderWithProviders } from "../../test/renderWithProviders";
 import ConversationView from "./components/ConversationView";
 import ShareCodeModal from "./components/ShareCodeModal";
+import GuestConversationPage from "./pages/GuestConversationPage";
 import JoinPage from "./pages/JoinPage";
 import { colourOf, isUnidentifiedSpeech, peopleHere, seatNumbers } from "./group";
 import { GROUP_EVENT_MS } from "./components/GroupBar";
@@ -391,6 +393,53 @@ describe("a group conversation", () => {
     expect(screen.queryByText(/Reload the page to try again/)).toBeNull();
     expect(FakeWebSocket.instances.length).toBe(sockets); // no new connection
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  // REVIEW-R97, P1: the page above the conversation read the pass again at its next render and went to
+  // the join page, 1.2 seconds after the message (7 ms after coming back from offline).
+  it.each([["online", false], ["after coming back from offline", true]])("removed %s: the message stays until the person leaves the page", (_when, away) => {
+    vi.useFakeTimers();
+    saveGuestSession("c1", { participant_token: "tok", participant_id: "riley", role: "partner" });
+    const store = makeStore({ flags: flagsState({ conversation_v2: true }) });
+    let again;
+    function Pages() {
+      const [, setN] = React.useState(0);
+      again = () => setN((n) => n + 1);
+      return (
+        <Routes>
+          <Route path="/join/live/:conversationId" element={<GuestConversationPage />} />
+          <Route path="/join" element={<p>Join a conversation</p>} />
+        </Routes>
+      );
+    }
+    const { unmount } = renderWithProviders(<Pages />, { route: "/join/live/c1", store });
+    const last = () => FakeWebSocket.instances.at(-1);
+    let ws = last();
+    act(() => ws.serverOpen());
+    act(() => ws.serverSend(hello("riley")));
+    says(ws, 1, "dana", "This is private.", "typed");
+    if (away) {
+      act(() => ws.serverClose(1006));
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(last()).not.toBe(ws);
+      ws = last();
+      act(() => ws.serverOpen());
+    }
+    from(ws, "error", { code: "removed", message: "You were removed from this conversation", ref_id: null });
+    act(() => ws.serverClose(4403));
+    const title = () => screen.queryByRole("heading", { level: 1, name: "You were removed from this conversation" });
+    expect(title()).toBeTruthy();
+    for (let i = 0; i < 12; i += 1) {
+      act(() => again());
+      act(() => vi.advanceTimersByTime(1000));
+    }
+    expect(title()).toBeTruthy();
+    expect(screen.queryByText("Join a conversation")).toBeNull();
+    expect(screen.queryByText("This is private.")).toBeNull();
+    // A reload: there is no pass any more.
+    unmount();
+    renderWithProviders(<Pages />, { route: "/join/live/c1" });
+    expect(screen.getByText("Join a conversation")).toBeTruthy();
   });
 
   it("no place on coming back to a full group: the page says so, keeps the words and the pass, and tries again only when asked (R56-A1)", () => {

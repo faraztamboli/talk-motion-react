@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Input, Skeleton } from "antd";
 import {
   CopyOutlined,
@@ -13,6 +13,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import NotFound from "../../pages/Errors/404Error";
 import { useFlag, useFlagsReady } from "../../hooks/useFlag";
+import useOnline from "../../hooks/useOnline";
+import useStillHere from "../../hooks/useStillHere";
 import { getAccessToken } from "../../api/http";
 import { readLastSetup, startConversation, venueLocations } from "../conversation/setup";
 // Not loaded on demand: the card must open large after the connection is gone.
@@ -58,6 +60,16 @@ export default function PassPage() {
   // Without a connection the account cannot be checked; the device still holds the session.
   const signedIn = authenticated || holdsSession();
   const pass = usePass({ enabled: ready && enabled && signedIn, user: userId });
+  const online = useOnline();
+  const stillHere = useStillHere();
+  // The connection may go while the card is on the screen (REVIEW-R97, P2): from then on it is the kept one.
+  const kept = pass.fromDevice || !online;
+  const { fromDevice, reload } = pass;
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current && fromDevice) reload();
+    wasOnline.current = online;
+  }, [online, fromDevice, reload]);
 
   const [editing, setEditing] = useState(false);
   const [shown, setShown] = useState(null);
@@ -103,9 +115,9 @@ export default function PassPage() {
       const last = readLastSetup();
       const next = await startConversation(
         { role: "primary", mode: "two_device", plainLanguage: last?.plainLanguage === true, location: last?.location || null },
-        { locations }
+        { locations, stillHere }
       );
-      navigate(next.path, { state: next.state });
+      if (next) navigate(next.path, { state: next.state });
     } catch {
       setBusy(null);
       say("problem", t("pass.notStarted", "The conversation could not be started. Check your connection and try again."));
@@ -113,10 +125,10 @@ export default function PassPage() {
   };
 
   const save = async (card) => {
-    const kept = await pass.save(card);
+    const stored = await pass.save(card);
     setEditing(false);
     setConfirmDelete(false);
-    say("ok", kept ? t("pass.saved", "Your card is saved.") : t("pass.emptied", "Your card is empty, so nothing is stored."));
+    say("ok", stored ? t("pass.saved", "Your card is saved.") : t("pass.emptied", "Your card is empty, so nothing is stored."));
     setTimeout(() => headingRef.current?.focus(), 0);
   };
 
@@ -219,15 +231,26 @@ export default function PassPage() {
     <div className="tm-pass-page">
       {heading}
       {lead}
-      {pass.fromDevice && (
-        <Alert
-          className="tm-pass-page__notice"
-          type="info"
-          showIcon
-          message={t("pass.fromDevice", "This is the card kept on this device. It could not be loaded just now.")}
-          action={<Button onClick={() => pass.reload()}>{t("pass.retry", "Try again")}</Button>}
-        />
-      )}
+      {/* always there, so that a screen reader says it when the connection goes */}
+      <div aria-live="polite">
+        {kept && (
+          <Alert
+            className="tm-pass-page__notice"
+            type="info"
+            showIcon
+            role="presentation"
+            message={
+              online
+                ? t("pass.fromDevice", "This is the card kept on this device. It could not be loaded just now.")
+                : t(
+                    "pass.offline",
+                    "No internet connection. This is the card kept on this device. You can show it, copy it or save it as a picture. You can change or delete it when you are connected again."
+                  )
+            }
+            action={online && <Button onClick={() => pass.reload()}>{t("pass.retry", "Try again")}</Button>}
+          />
+        )}
+      </div>
       <PassCard sections={sections} />
       <div className="tm-pass-page__actions">
         <Button
@@ -244,7 +267,7 @@ export default function PassPage() {
         <Button size="large" icon={<DownloadOutlined aria-hidden />} loading={busy === "picture"} onClick={download}>
           {t("pass.download", "Save as a picture")}
         </Button>
-        {!pass.fromDevice && (
+        {!kept && (
           <Button size="large" icon={<EditOutlined aria-hidden />} onClick={() => setEditing(true)}>
             {t("pass.edit", "Change my card")}
           </Button>
@@ -262,7 +285,7 @@ export default function PassPage() {
         />
       )}
 
-      {conversations && !pass.fromDevice && (
+      {conversations && !kept && (
         <section className="tm-pass-page__talk" aria-labelledby="tm-pass-talk">
           <h2 id="tm-pass-talk">{t("pass.talk.title", "Talk on their phone")}</h2>
           <p>
@@ -277,7 +300,7 @@ export default function PassPage() {
         </section>
       )}
 
-      {!pass.fromDevice && (
+      {!kept && (
         <section className="tm-pass-page__delete" aria-labelledby="tm-pass-delete">
           <h2 id="tm-pass-delete">{t("pass.delete.title", "Delete my card")}</h2>
           {!confirmDelete ? (

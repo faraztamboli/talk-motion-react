@@ -10,7 +10,7 @@ export const lessMotion = () =>
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
 /** The video and the buttons under it. `view` is shared, so that a large picture is as slow as the small one was. */
-function Stage({ url, label, view, onView, large, onLarge, largeButton, children }) {
+function Stage({ url, label, view, onView, large, onLarge, largeButton, broken: brokenWords, children }) {
   const { t } = useTranslation();
   const ref = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -36,7 +36,7 @@ function Stage({ url, label, view, onView, large, onLarge, largeButton, children
   else if (ended) playText = t("learn.playAgain", "Play again");
 
   if (broken) {
-    return <p role="status">{t("learn.videoBroken", "This video cannot be played right now. You can go on to the next sign.")}</p>;
+    return <p role="status">{brokenWords || t("learn.videoBroken", "This video cannot be played right now. You can go on to the next sign.")}</p>;
   }
   return (
     <div className={`lesson-player${large ? " lesson-player-large" : ""}`}>
@@ -102,6 +102,7 @@ Stage.propTypes = {
   large: PropTypes.bool,
   onLarge: PropTypes.func,
   largeButton: PropTypes.object,
+  broken: PropTypes.string,
   children: PropTypes.node,
 };
 
@@ -111,9 +112,10 @@ Stage.propTypes = {
  * picture is a window of the page and not the browser's full screen, which an iPhone gives only to
  * its own player, without these buttons.
  * `children`: what stands beside the video, the person's own camera. `word`: null while it is a
- * question which sign this is (the games, WP20): then nothing here says it.
+ * question which sign this is (the games, WP20): then nothing here says it. `broken`: what to say
+ * when the video cannot be played, where the way on is another one than in a lesson.
  */
-export default function SignPlayer({ url, word = null, view, onView, children }) {
+export default function SignPlayer({ url, word = null, view, onView, broken, children }) {
   const { t } = useTranslation();
   const [large, setLarge] = useState(false);
   const largeButton = useRef(null);
@@ -122,7 +124,7 @@ export default function SignPlayer({ url, word = null, view, onView, children })
     <>
       {/* one video at a time: the small one is not kept running behind the large one */}
       {!large && (
-        <Stage key={url} url={url} label={label} view={view} onView={onView} onLarge={() => setLarge(true)} largeButton={largeButton}>
+        <Stage key={url} url={url} label={label} view={view} onView={onView} onLarge={() => setLarge(true)} largeButton={largeButton} broken={broken}>
           {children}
         </Stage>
       )}
@@ -138,7 +140,7 @@ export default function SignPlayer({ url, word = null, view, onView, children })
         width="100vw"
         className="lesson-large"
       >
-        <Stage url={url} label={label} view={view} onView={onView} large />
+        <Stage url={url} label={label} view={view} onView={onView} large broken={broken} />
       </AccessibleModal>
     </>
   );
@@ -149,5 +151,6 @@ SignPlayer.propTypes = {
   word: PropTypes.string,
   view: Stage.propTypes.view,
   onView: PropTypes.func.isRequired,
+  broken: PropTypes.string,
   children: PropTypes.node,
 };

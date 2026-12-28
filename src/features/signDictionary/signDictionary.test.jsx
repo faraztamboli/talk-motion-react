@@ -22,7 +22,7 @@ import WordPage from "./WordPage";
 const api = vi.hoisted(() =>
   Object.fromEntries(
     [
-      "searchWords", "getWord", "addEntry", "getPermissions", "listOwnVideos", "listMine", "contribute", "answerPermission",
+      "searchWords", "getWord", "addEntry", "removeVariant", "reportLibraryVideo", "getPermissions", "listOwnVideos", "listMine", "contribute", "answerPermission",
       "replaceVideo", "submitRecording", "withdrawRecording", "getDesk", "reviewRecording", "closeReport", "reportRecording",
       "reportGenerated", "listReviewers", "nameReviewer", "removeReviewer",
     ].map((n) => [n, vi.fn()])
@@ -71,16 +71,23 @@ const VIDEOS = [{ id: 7, url: `${SITE}7.mp4`, concept: "bank" }, { id: 8, url: `
 
 const button = (name) => screen.getByRole("button", { name });
 const box = (name) => screen.getByRole("checkbox", { name });
-const at = (path) =>
+const storeWith = (on) =>
+  configureStore({
+    reducer: { flags: flagsReducer, apiAuth: (state = { status: "authenticated" }) => state },
+    preloadedState: { flags: { ...flagsReducer(undefined, { type: "x" }), values: { ...envDefaults({}), sign_dictionary: on }, status: "ready" } },
+  });
+const at = (path, { on = true } = {}) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/learn/dictionary" element={<DictionaryPage />} />
-        <Route path="/learn/dictionary/mine" element={<MyRecordingsPage />} />
-        <Route path="/learn/dictionary/check" element={<CheckPage />} />
-        <Route path="/learn/dictionary/:wordId" element={<WordPage />} />
-      </Routes>
-    </MemoryRouter>
+    <Provider store={storeWith(on)}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/learn/dictionary" element={<DictionaryPage />} />
+          <Route path="/learn/dictionary/mine" element={<MyRecordingsPage />} />
+          <Route path="/learn/dictionary/check" element={<CheckPage />} />
+          <Route path="/learn/dictionary/:wordId" element={<WordPage />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>
   );
 
 beforeEach(() => {
@@ -252,6 +259,46 @@ describe("a word", () => {
   });
 });
 
+describe("a mistake and a library video", () => {
+  const typo = (n) => ({ ...WORD, meanings: [{ ...WORD.meanings[0], variants: WORD.meanings[0].variants.slice(-n).map((v) => ({ ...v, recordings: [], removable: true })) }] });
+
+  it("what was typed wrong can be removed by who may, after a question", async () => {
+    api.getWord.mockResolvedValueOnce(typo(2)).mockResolvedValueOnce(typo(1));
+    api.removeVariant.mockResolvedValue(null);
+    at("/learn/dictionary/w1");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove this way to sign it: bank: where money is kept (Usual)" }));
+    const sure = await screen.findByRole("alertdialog");
+    expect(api.removeVariant).not.toHaveBeenCalled();
+    fireEvent.click(within(sure).getByRole("button", { name: "Remove it" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Usual" })).toBeNull());
+    expect(api.removeVariant).toHaveBeenCalledWith("v1");
+    // the last one: the word is gone with it
+    fireEvent.click(screen.getByRole("button", { name: /^Remove this way to sign it/ }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove it" }));
+    await screen.findByRole("heading", { level: 1, name: "Sign dictionary" });
+  });
+
+  it("nobody else sees that", async () => {
+    at("/learn/dictionary/w1");
+    await screen.findByRole("heading", { name: "Usual" });
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  });
+
+  it("a library video can be reported, and which word it is for is not asked", async () => {
+    api.searchWords.mockResolvedValue(page([]));
+    api.reportLibraryVideo.mockResolvedValue(null);
+    library.lookupSign.mockResolvedValue({ videos: [{ url: `${SITE}x.mp4`, concept: "tree" }], fingerspell: false });
+    at("/learn/dictionary?q=tree");
+    fireEvent.click(await screen.findByRole("button", { name: "Report a wrong sign: tree" }));
+    expect(screen.queryByRole("textbox", { name: /Which word/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("radio", { name: "This is not the sign for this word" }));
+    fireEvent.click(button("Send the report"));
+    await screen.findByText(/Thank you/);
+    expect(api.reportLibraryVideo).toHaveBeenCalledWith("tree", `${SITE}x.mp4`, "wrong_sign", "");
+    expect(api.reportGenerated).not.toHaveBeenCalled();
+  });
+});
+
 describe("offering a recording", () => {
   const open = async () => {
     api.listMine.mockResolvedValue([]);
@@ -375,8 +422,55 @@ describe("my recordings", () => {
     await screen.findByText("Take this recording back?");
     expect(api.withdrawRecording).not.toHaveBeenCalled();
     fireEvent.click(button("Take it back"));
-    await screen.findByText(/It is not used for anything/);
+    await screen.findByText(/The dictionary does not use it any more/);
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("without the flag: no and take back are there, a yes and sending are not (R94-D2)", async () => {
+    api.listMine.mockResolvedValue([
+      { ...MINE, permissions: { ...NO, dictionary: true }, status: "approved", shown: true },
+      { ...MINE, id: "r2", word: "river", meaning: "water that flows" },
+    ]);
+    at("/learn/dictionary/mine", { on: false });
+    const bank = (await screen.findByRole("heading", { name: "bank: where money is kept (Usual)" })).closest("li");
+    const river = screen.getByRole("heading", { name: "river: water that flows (Usual)" }).closest("li");
+    expect(screen.getByText(/not switched on for your account now/)).toBeInTheDocument();
+    expect(within(bank).getAllByRole("checkbox", { name: /dictionary|name/ })).toHaveLength(1);
+    expect(within(river).queryByRole("checkbox", { name: /dictionary|name/ })).toBeNull();
+    expect(river).toHaveTextContent("You allow nothing with this recording.");
+    expect(within(river).queryByRole("button", { name: /^Send it/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Use another video/ })).toBeNull();
+    expect(screen.queryByText(/Your videos cannot be read/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Back to the dictionary" })).toBeNull();
+    expect(api.listOwnVideos).not.toHaveBeenCalled();
+    api.answerPermission.mockResolvedValue({ ...MINE, status: "approved" });
+    fireEvent.click(within(bank).getByRole("checkbox", { name: "Show this video in the dictionary." }));
+    await waitFor(() => expect(api.answerPermission).toHaveBeenCalledWith("r1", "dictionary", false, "w-1"));
+    expect(within(river).getByRole("button", { name: /^Take it back/ })).toBeEnabled();
+  });
+
+  it("without the flag and without a recording there is no such page", async () => {
+    api.listMine.mockRejectedValue(new ApiError(404, { detail: "Not Found" }));
+    api.getPermissions.mockRejectedValue(new ApiError(404, { detail: "Not Found" }));
+    at("/learn/dictionary/mine", { on: false });
+    await waitFor(() => expect(screen.queryByText("My sign recordings")).toBeNull());
+  });
+
+  it("a video that is gone, and one that is held back, are said", async () => {
+    const gone = await mine({ status: "approved", permissions: { ...NO, dictionary: true }, video_gone: true });
+    expect(gone).toHaveTextContent(/no longer among your sign videos/);
+    expect(within(gone).queryByLabelText(/^Your recording for/)).toBeNull();
+    expect(within(gone).getByRole("button", { name: /^Use another video/ })).toBeEnabled();
+  });
+  it("one whose video is gone cannot be sent, whatever was allowed", async () => {
+    const gone = await mine({ status: "draft", permissions: { ...NO, dictionary: true }, video_gone: true });
+    expect(within(gone).queryByRole("button", { name: /^Send it/ })).toBeNull();
+    expect(within(gone).getByRole("button", { name: /^Take it back/ })).toBeEnabled();
+  });
+  it("one that is held back", async () => {
+    const held = await mine({ status: "approved", permissions: { ...NO, dictionary: true }, held: true });
+    expect(held).toHaveTextContent(/somebody reported that it should not be here/);
+    expect(held).not.toHaveTextContent(/you do not allow it/);
   });
 
   it("without the older part of TalkMotion a recording can still be taken back", async () => {
@@ -456,6 +550,20 @@ describe("checking", () => {
     await waitFor(() => expect(api.reviewRecording).toHaveBeenCalledWith("r9", 2, "returned", "It is another word"));
     fireEvent.click(await screen.findByRole("button", { name: "Close the report. tree" }));
     await waitFor(() => expect(api.closeReport).toHaveBeenCalledWith("p2"));
+  });
+
+  it("what a report is about: a library video is not called the avatar, and what holds a recording back is said", async () => {
+    const lib = { ...REPORT, id: "p3", recording_id: null, word: "tree", video_url: `${SITE}t.mp4`, version: null, status: null, library: true };
+    api.getDesk.mockResolvedValue({ waiting: [], reports: [lib, { ...REPORT, reason: "not_allowed" }] });
+    at("/learn/dictionary/check");
+    const tree = (await screen.findByRole("heading", { name: "tree" })).closest("li");
+    expect(tree).toHaveTextContent("A video from TalkMotion's library, which nobody has checked");
+    expect(tree).not.toHaveTextContent(/avatar|A recording in the dictionary|out of the dictionary/);
+    expect(within(tree).getByLabelText("The reported recording for tree")).toBeInTheDocument();
+    expect(within(tree).queryByRole("button", { name: /^Take it out/ })).toBeNull();
+    const river = screen.getByRole("heading", { name: "river" }).closest("li");
+    expect(river).toHaveTextContent(/out of the dictionary until every report of this kind about it is closed/);
+    expect(screen.getByText(/about your own recordings are not listed here/)).toBeInTheDocument();
   });
 
   it("an admin sees that nobody has been named, and names somebody with a reason", async () => {

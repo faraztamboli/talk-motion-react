@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   downloadMyData: vi.fn(),
 }));
 vi.mock("./api", () => api);
+const signs = vi.hoisted(() => ({ listMine: vi.fn() }));
+vi.mock("../signDictionary/api", () => signs);
 
 const facts = (over = {}) => ({
   keep_conversations_days: null,
@@ -47,6 +49,7 @@ const answer = async (name) => {
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
+  signs.listMine.mockReset().mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
 });
 
 describe("the privacy page", () => {
@@ -88,6 +91,24 @@ describe("the privacy page", () => {
     // No number of the usual set-up is written into the page.
     expect(document.querySelector(".priv-root").textContent).not.toMatch(/\b(35|15|60) (days|minutes)\b/);
     expect(screen.getByRole("link", { name: "My conversations" }).getAttribute("href")).toBe("/conversation/history");
+  });
+
+  it("names the way to the person's sign recordings, only when there are some", async () => {
+    api.getPrivacy.mockResolvedValue(facts());
+    const { unmount } = renderPage();
+    await waitFor(() => section("Backups"));
+    expect(screen.queryByRole("region", { name: "My sign recordings" })).toBeNull();
+    unmount();
+    signs.listMine.mockResolvedValue([]); // may offer one, and has not
+    const empty = renderPage();
+    await waitFor(() => section("Backups"));
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "My sign recordings" })).toBeNull();
+    empty.unmount();
+    signs.listMine.mockResolvedValue([{ id: "r1" }]);
+    renderPage();
+    const mine = await screen.findByRole("region", { name: "My sign recordings" });
+    expect(within(mine).getByRole("link", { name: "See them and take them back" }).getAttribute("href")).toBe("/learn/dictionary/mine");
   });
 
   it("changes nothing until Save, and asks first when a shorter time would delete conversations now", async () => {

@@ -273,6 +273,7 @@ describe("in a conversation", () => {
   it.each([
     ["fact_conflict", /say different things about this/],
     ["fact_more", /more facts about this than are shown/],
+    ["fact_too_many", /more facts about this than can be shown here, so none of them is offered/],
     ["fact_withheld", /may ask you to agree to something or decide now/],
     ["fact_missing", /you have no confirmed fact about it/],
   ])("%s has its own words", (code, words) => {

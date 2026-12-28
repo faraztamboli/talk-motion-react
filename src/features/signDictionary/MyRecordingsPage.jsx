@@ -4,6 +4,8 @@ import { Alert, Button, Skeleton } from "antd";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import AccessibleConfirm from "../../components/accessibility/AccessibleConfirm";
+import { useFlag, useFlagsReady } from "../../hooks/useFlag";
+import NotFound from "../../pages/Errors/404Error";
 import {
   answerPermission,
   contribute,
@@ -64,10 +66,11 @@ ChooseVideo.propTypes = {
 };
 
 /** Each use by itself, in the words the server sent. Nothing is ticked beforehand. */
-function Uses({ asked, answers, onAnswer, busy }) {
+function Uses({ asked, answers, onAnswer, busy, onlyNo = false }) {
   const { t } = useTranslation();
   // A use that is not asked for is left out, unless this person once said yes: that can always be taken back.
-  const items = asked.items.filter((p) => p.open || answers[p.key]);
+  const items = asked.items.filter((p) => (p.open && !onlyNo) || answers[p.key]);
+  if (!items.length) return <p>{t("signs.mine.nothingAllowed", "You allow nothing with this recording.")}</p>;
   const training = asked.items.some((p) => p.key === "training" && p.open);
   return (
     <fieldset className="signs-choices">
@@ -100,6 +103,7 @@ Uses.propTypes = {
   answers: PropTypes.object.isRequired,
   onAnswer: PropTypes.func.isRequired,
   busy: PropTypes.string,
+  onlyNo: PropTypes.bool,
 };
 
 /** A new recording for one way to sign one meaning. Saving shows it to nobody. */
@@ -158,9 +162,15 @@ Offer.propTypes = {
 function useStateWords() {
   const { t } = useTranslation();
   return (item) => {
+    if (item.video_gone && item.status !== "withdrawn") {
+      return t("signs.state.gone", "Not shown: this video is no longer among your sign videos in TalkMotion.");
+    }
+    if (item.held) {
+      return t("signs.state.held", "Out of the dictionary for now: somebody reported that it should not be here. Another sign reviewer looks at it first.");
+    }
     if (item.status === "draft") return t("signs.state.draft", "Not sent to be checked. Nobody else sees it.");
     if (item.status === "returned") return t("signs.state.returned", "Sent back by a sign reviewer. It is not in the dictionary.");
-    if (item.status === "withdrawn") return t("signs.state.withdrawn", "Taken back. It is not used for anything.");
+    if (item.status === "withdrawn") return t("signs.state.withdrawn", "Taken back. The dictionary does not use it any more.");
     if (item.status === "in_review") {
       return item.permissions.dictionary
         ? t("signs.state.inReview", "Waiting for a sign reviewer. It is not in the dictionary yet.")
@@ -173,7 +183,7 @@ function useStateWords() {
 }
 
 /** One recording: where it stands, what is allowed, and the ways to change or end that. */
-function Recording({ item, asked, videos, onChange, afterWithdraw }) {
+function Recording({ item, asked, videos, onChange, afterWithdraw, onlyNo }) {
   const { t } = useTranslation();
   const reason = useReason();
   const stateWords = useStateWords();
@@ -185,7 +195,7 @@ function Recording({ item, asked, videos, onChange, afterWithdraw }) {
   const [sure, setSure] = useState(false);
   const name = `${item.word}: ${item.meaning} (${item.variant})`;
   const named = (what) => `${what}. ${name}`;
-  const canSend = item.status === "draft" || item.status === "returned";
+  const canSend = !onlyNo && !item.video_gone && (item.status === "draft" || item.status === "returned");
 
   const run = async (what, work, done) => {
     setBusy(what);
@@ -224,10 +234,10 @@ function Recording({ item, asked, videos, onChange, afterWithdraw }) {
         <strong>{stateWords(item)}</strong>
       </p>
       {item.note && <p>{t("signs.mine.note", { defaultValue: "The reviewer wrote: {{note}}", note: item.note })}</p>}
-      {item.video_url && <SignVideo url={item.video_url} label={t("signs.mine.video", { defaultValue: "Your recording for {{name}}", name })} />}
+      {item.video_url && !item.video_gone && <SignVideo url={item.video_url} label={t("signs.mine.video", { defaultValue: "Your recording for {{name}}", name })} />}
       {item.status !== "withdrawn" && (
         <>
-          <Uses asked={asked} answers={item.permissions} busy={busy} onAnswer={answer} />
+          <Uses asked={asked} answers={item.permissions} busy={busy} onAnswer={answer} onlyNo={onlyNo} />
           {canSend && !item.permissions.dictionary && (
             <p>{t("signs.mine.needYes", "It can be checked once you allow it to be shown in the dictionary.")}</p>
           )}
@@ -252,7 +262,7 @@ function Recording({ item, asked, videos, onChange, afterWithdraw }) {
               title={t("signs.mine.withdrawAsk", "Take this recording back?")}
               description={t(
                 "signs.mine.withdrawWhat",
-                "It leaves the dictionary now, and nothing here uses it any more. Your video itself stays where it is."
+                "It leaves the dictionary now, and it is not shown there or in the lessons any more. Your video itself stays where it is, and sign models that use it keep it."
               )}
               okText={t("signs.mine.withdraw", "Take it back")}
               onConfirm={() => run("withdraw", () => withdrawRecording(item.id), t("signs.mine.withdrawn", "Taken back."))}
@@ -289,16 +299,24 @@ Recording.propTypes = {
   videos: PropTypes.array.isRequired,
   onChange: PropTypes.func.isRequired,
   afterWithdraw: PropTypes.func.isRequired,
+  onlyNo: PropTypes.bool.isRequired,
 };
 
-/** /learn/dictionary/mine: what a person has offered to the dictionary, and what they allow (WP18). */
+/**
+ * /learn/dictionary/mine: what a person has offered to the dictionary, and what they allow (WP18).
+ * Without the flag the page is there for who has offered something, to say no and to take back;
+ * for anybody else there is no such page.
+ */
 export default function MyRecordingsPage() {
   const { t } = useTranslation();
   const reason = useReason();
   const [params, setParams] = useSearchParams();
-  const variant = params.get("variant");
+  const flag = useFlag("sign_dictionary");
+  const ready = useFlagsReady();
+  const variant = flag ? params.get("variant") : null;
   const [data, setData] = useState(null); // { asked, mine, videos }; videos null: they cannot be read
   const [error, setError] = useState(null);
+  const [none, setNone] = useState(false);
   const [saved, setSaved] = useState(false);
   const titleRef = useRef(null);
 
@@ -306,15 +324,16 @@ export default function MyRecordingsPage() {
     setError(null);
     try {
       // The videos come from an older part of TalkMotion. Without it a person can still take everything back.
-      const [asked, mine, videos] = await Promise.all([getPermissions(), listMine(), listOwnVideos().catch(() => null)]);
+      const [asked, mine, videos] = await Promise.all([getPermissions(), listMine(), flag ? listOwnVideos().catch(() => null) : []]);
       setData({ asked, mine, videos });
     } catch (err) {
-      setError(reason(err));
+      if (!flag && err.status === 404) setNone(true);
+      else setError(reason(err));
     }
-  }, [reason]);
+  }, [reason, flag]);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (ready) load();
+  }, [load, ready]);
 
   const done = async () => {
     setSaved(true);
@@ -324,11 +343,12 @@ export default function MyRecordingsPage() {
   };
   const changed = (now) => setData((d) => ({ ...d, mine: d.mine.map((m) => (m.id === now.id ? now : m)) }));
 
+  if (none) return <NotFound />;
   return (
     <div className="signs-page">
-      <p>
+      {flag && <p>
         <Link to={HERE}>{t("signs.back", "Back to the dictionary")}</Link>
-      </p>
+      </p>}
       <h1 ref={titleRef} tabIndex={-1}>
         {t("signs.mine.title", "My sign recordings")}
       </h1>
@@ -338,6 +358,14 @@ export default function MyRecordingsPage() {
           "Videos of you that you offer to the sign dictionary. You decide about each use, for each recording, and you can change your mind at any time."
         )}
       </p>
+      {ready && !flag && (
+        <p>
+          {t(
+            "signs.mine.switchedOff",
+            "The sign dictionary is not switched on for your account now. You can still say no here, and take your recordings back. Nothing new can be allowed or sent."
+          )}
+        </p>
+      )}
       {error && <Alert type="warning" showIcon message={error} action={<Button onClick={load}>{t("signs.again", "Try again")}</Button>} />}
       {data && !data.videos && (
         <Alert
@@ -371,6 +399,7 @@ export default function MyRecordingsPage() {
                 videos={data.videos || []}
                 onChange={changed}
                 afterWithdraw={() => titleRef.current}
+                onlyNo={!flag}
               />
             ))}
           </ul>

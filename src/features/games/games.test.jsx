@@ -23,6 +23,7 @@ vi.mock("../translator/AvatarStage", () => ({ default: () => <div>avatar</div> }
 vi.mock("../translator/avatar/CharacterStage", () => ({ default: () => <div>avatar</div> }));
 vi.mock("../videoSubtitles/viewer/avatarPoseBook", async (real) => ({ ...(await real()), loadPoseBook: book.load }));
 vi.mock("../signDictionary/AvatarReport", () => ({ default: () => null }));
+vi.mock("../signDictionary/LibraryReport", () => ({ default: ({ word, video: url }) => <button data-video={url}>{`Report a wrong sign: ${word}`}</button> }));
 
 const video = (w) => ({ url: `https://video.talk-motion.com/video/${w}.mp4`, concept: w });
 const sign = (word, file = word) => ({ word, tip: "", videos: file ? [video(file)] : [] });
@@ -130,6 +131,27 @@ describe("guess the sign", () => {
     expect(screen.getByRole("heading", { name: "Which sign is this?" })).toHaveFocus();
   });
 
+  it("says beside the video that nobody checked it, and offers a report once the word is known (R96-G1)", async () => {
+    await start();
+    expect(screen.getByText(/No sign reviewer has checked it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Report/ })).toBeNull(); // it would say the word
+    const word = shownNow();
+    const { src } = document.querySelector("video");
+    fireEvent.click(button(word));
+    expect(screen.getByText(/No sign reviewer has checked it/)).toBeInTheDocument();
+    expect(button(`Report a wrong sign: ${word}`).dataset.video).toBe(src);
+  });
+
+  it("a video that cannot be played: says the way on that there is (R96-G3)", async () => {
+    await start();
+    fireEvent.error(document.querySelector("video"));
+    expect(screen.getByText(/cannot be played right now\. Press “I'm not sure: show me”/)).toBeInTheDocument();
+    expect(screen.queryByText(/go on to the next sign/)).toBeNull();
+    fireEvent.click(button("I'm not sure: show me"));
+    expect(screen.queryByText(/Press “I'm not sure/)).toBeNull();
+    expect(button("Next")).toBeInTheDocument();
+  });
+
   it("another word is told without blame, and show me is not one", async () => {
     await start();
     const word = shownNow();
@@ -200,6 +222,10 @@ describe("read the spelling", () => {
     expect(choices()).toContain(spelled());
     expect(screen.getByText(/computer-made, may contain mistakes/)).toBeInTheDocument();
     expect(document.querySelector(".game-letters")).toBeNull();
+    // nowhere on the page but among the choices, however it is written
+    const page = document.body.cloneNode(true);
+    page.querySelector(".game-choices").remove();
+    expect(`${page.textContent} ${page.innerHTML}`.toLowerCase()).not.toMatch(new RegExp(`\\b${[...spelled()].join("[^a-z]*")}\\b`));
     fireEvent.click(screen.getByRole("radio", { name: "Very slow" }));
     expect(avatar.options).toEqual({ speed: 0.25 });
     fireEvent.click(button("Spell the word"));

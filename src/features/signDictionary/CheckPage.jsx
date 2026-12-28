@@ -253,6 +253,7 @@ export default function CheckPage() {
           </section>
           <section>
             <h2>{t("signs.check.reports", "Reports of wrong signs")}</h2>
+            <p>{t("signs.check.notYours", "Reports about your own recordings are not listed here. The other reviewers see them.")}</p>
             {desk.reports.length === 0 && <p>{t("signs.check.noneReported", "There are no open reports.")}</p>}
             <More shown={desk.reports.length} all={desk.report_count} />
             <ul className="signs-plainlist">
@@ -260,13 +261,21 @@ export default function CheckPage() {
                 <li key={r.id} className="signs-box">
                   <h3>{r.word}</h3>
                   <p>
-                    {r.generated
-                      ? t("signs.check.generated", "Signed by the computer (avatar)")
-                      : t("signs.check.recording", "A recording in the dictionary")}
+                    {r.library && t("signs.check.library", "A video from TalkMotion's library, which nobody has checked")}
+                    {r.generated && t("signs.check.generated", "Signed by the computer (avatar)")}
+                    {!r.library && !r.generated && t("signs.check.recording", "A recording in the dictionary")}
                   </p>
                   <p>
                     <strong>{t(`signs.report.reason.${r.reason}`, WHY[r.reason] || r.reason)}</strong> {r.note}
                   </p>
+                  {r.reason === "not_allowed" && r.status === "approved" && (
+                    <p>
+                      {t(
+                        "signs.check.held",
+                        "It is out of the dictionary until every report of this kind about it is closed. Closing them puts it back. If it should not be there, take it out first."
+                      )}
+                    </p>
+                  )}
                   {r.video_url && (
                     <SignVideo url={r.video_url} label={t("signs.check.reported", { defaultValue: "The reported recording for {{word}}", word: r.word })} />
                   )}

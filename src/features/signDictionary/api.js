@@ -10,6 +10,8 @@ export const searchWords = (q = "", offset = 0) =>
   apiFetch(`/signs/words?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ""}`);
 export const getWord = (id) => apiFetch(`/signs/words/${id}`);
 export const addEntry = (entry) => send("POST", "/words", entry);
+/** A way to sign it that was typed wrong. Refused once somebody has offered a recording for it. */
+export const removeVariant = (id) => send("DELETE", `/variants/${id}`);
 
 export const getPermissions = () => apiFetch("/signs/permissions");
 export const listOwnVideos = () => apiFetch("/signs/videos");
@@ -30,6 +32,10 @@ export const closeReport = (id) => send("POST", `/reports/${id}/close`);
 
 export const reportRecording = (id, reason, note) => send("POST", `/recordings/${id}/report`, { reason, note });
 export const reportGenerated = (word, reason, note) => send("POST", "/reports", { generated_word: word, reason, note });
+
+/** About a video of TalkMotion's older library, which no reviewer has checked. */
+export const reportLibraryVideo = (word, video, reason, note) =>
+  send("POST", "/reports", { generated_word: word, library_video: video, reason, note });
 
 export const listReviewers = () => apiFetch("/signs/reviewers");
 export const nameReviewer = (username, basis) => send("POST", "/reviewers", { username, basis });

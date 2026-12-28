@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { lookupSign } from "../conversation/dictionaryApi";
+import ReportSign from "./ReportSign";
 import SignVideo from "./SignVideo";
 
 const MOST = 3;
@@ -40,6 +41,7 @@ export default function LibraryVideos({ word }) {
               url={v.url}
               label={t("signs.library.video", { defaultValue: "Not checked: video {{n}} for {{word}}", n: i + 1, word })}
             />
+            <ReportSign word={word} video={v.url} />
           </li>
         ))}
       </ul>

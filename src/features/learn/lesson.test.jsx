@@ -70,9 +70,10 @@ describe("where a person is", () => {
   it("is the sign, also when the lesson has changed", () => {
     expect(placeIn(MEAL, [])).toMatchObject({ index: 0, state: "new" });
     expect(placeIn(MEAL, [place("mealtime", "more")])).toMatchObject({ index: 1, state: "open" });
-    // its video is gone: the next sign that has one, or the first when there is none after it
+    // its video is gone: the next sign that has one, or the nearest before it when there is none after it (R95-L1)
     expect(placeIn(MEAL, [place("mealtime", "cookie")])).toMatchObject({ index: 1, state: "open" });
     expect(placeIn({ ...MEAL, words: [sign("milk"), sign("hot", false)] }, [place("mealtime", "hot")])).toMatchObject({ index: 0 });
+    expect(placeIn({ ...MEAL, words: [sign("milk"), sign("more"), sign("hot", false)] }, [place("mealtime", "hot")])).toMatchObject({ index: 1, state: "open" });
     expect(placeIn(MEAL, [place("mealtime", "hot", true)])).toMatchObject({ index: 0, state: "finished" });
   });
 
@@ -193,10 +194,11 @@ describe("a lesson", () => {
     api.keepPlace.mockRejectedValue(new ApiError(500, {}));
     await at("/learn/lesson/mealtime");
     await signShown("milk");
+    fireEvent.click(button("Next sign"));
     await screen.findByText(/could not keep your place/);
     api.keepPlace.mockResolvedValue({});
     fireEvent.click(button("Next sign"));
-    await signShown("more");
+    await signShown("hot");
     await waitFor(() => expect(screen.queryByText(/could not keep your place/)).toBeNull());
   });
 
@@ -211,6 +213,16 @@ describe("a lesson", () => {
     await signShown("more");
     await waitFor(() => expect(api.keepPlace.mock.calls).toEqual([["mealtime", "more", false]]));
     expect(screen.queryByText(/could not find out where you were/)).toBeNull();
+  });
+
+  it("opening a finished lesson leaves it finished until the person goes on (R95-L2)", async () => {
+    api.getPlaces.mockResolvedValue({ items: [place("mealtime", "hot", true)] });
+    await at("/learn/lesson/mealtime");
+    await signShown("milk");
+    await act(async () => {});
+    expect(api.keepPlace).not.toHaveBeenCalled();
+    fireEvent.click(button("Next sign"));
+    await waitFor(() => expect(api.keepPlace.mock.calls).toEqual([["mealtime", "more", false]]));
   });
 
   it("no such lesson, no videos and no answer are three different sentences", async () => {
@@ -352,6 +364,24 @@ describe("Learn signs at home", () => {
     await at("/learn");
     expect(await screen.findByRole("link", { name: "Start the lesson: Mealtime" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Family/ })).toBeNull();
+  });
+
+  it("who has only places can forget them, and is told what goes (R95-L3)", async () => {
+    await at("/learn");
+    await screen.findByRole("link", { name: "Start the lesson: Mealtime" });
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+  it("with a place", async () => {
+    api.getPlaces.mockResolvedValue({ items: [place("mealtime", "more")] });
+    api.resetProgress.mockResolvedValue(null);
+    await at("/learn");
+    fireEvent.click(await screen.findByRole("button", { name: "Start over" }));
+    const sure = await screen.findByRole("alertdialog");
+    expect(sure).toHaveTextContent("your place in every lesson");
+    api.getPlaces.mockResolvedValue({ items: [] });
+    fireEvent.click(within(sure).getAllByRole("button").at(-1));
+    await waitFor(() => expect(api.resetProgress).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start over" })).toBeNull());
   });
 
   it("without the flag the page is as it was", async () => {
