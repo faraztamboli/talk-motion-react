@@ -1,0 +1,152 @@
+/* The community (Deaf-first WP22, flag community). */
+.community-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  color: var(--tm-text-primary);
+  font-size: var(--tm-font-16);
+}
+.community-page h1,
+.community-page h2,
+.community-page h3,
+.community-text {
+  overflow-wrap: anywhere;
+}
+.community-page h1 {
+  margin: 0 0 8px;
+  font-size: 1.75em;
+}
+.community-page h2 {
+  margin: 16px 0 8px;
+  font-size: 1.25em;
+}
+.community-page h3 {
+  margin: 12px 0 8px;
+  font-size: 1.1em;
+}
+/* Takes the focus after an action so that the next Tab continues from there. */
+.community-page h1:focus {
+  outline: none;
+}
+.community-page p {
+  margin: 0 0 8px;
+}
+.community-page .ant-btn {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.community-page .community-text {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.community-page .community-who {
+  margin: 0;
+}
+.community-small {
+  color: var(--tm-text-secondary);
+  font-size: var(--tm-font-14);
+}
+.community-plainlist {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.community-post,
+.community-box {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--tm-border-strong);
+  border-radius: 8px;
+}
+.community-box > h2:first-child,
+.community-box > h3:first-child {
+  margin-top: 0;
+}
+.community-box summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.community-note {
+  margin: 8px 0 12px;
+  padding: 8px 0 8px 12px;
+  border-left: 4px solid var(--tm-border-strong);
+}
+.community-error {
+  margin: 8px 0;
+  padding: 4px 0 4px 10px;
+  border-left: 4px solid var(--tm-status-error-fg);
+}
+.community-actions,
+.community-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.community-row {
+  justify-content: space-between;
+  padding: 8px 0;
+}
+.community-link {
+  display: inline-block;
+  padding: 10px 0;
+}
+.community-field {
+  display: block;
+  margin: 0 0 12px;
+}
+.community-field > * {
+  display: block;
+  margin-top: 4px;
+}
+.community-select {
+  width: 100%;
+  max-width: 480px;
+  min-height: 44px;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--tm-text-primary);
+  background: var(--tm-surface-primary);
+  border: 1px solid var(--tm-border-strong);
+  border-radius: 6px;
+}
+.community-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.community-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+}
+.community-choices {
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.community-choices legend {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: 600;
+  color: inherit;
+}
+/* Read by a screen reader, for links that look alike. */
+.community-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

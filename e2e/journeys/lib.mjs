@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { lessons } from "./learnServer.mjs";
 import { CLIP, signDictionary } from "./signsServer.mjs";
+import { community as communityServer } from "./communityServer.mjs";
 
 const require = createRequire(import.meta.url);
 export const { chromium } = require("playwright-core");
@@ -61,7 +62,7 @@ const setPath = (obj, dotted, value) => {
 };
 
 /** One signed-in person's server: preferences that are kept, conversations that can be started. */
-export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [], signs = null, learn = false } = {}) {
+export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pass = null, history = [], privacy = null, documents = null, confirmedFacts = null, signModels = [], signs = null, learn = false, community = null } = {}) {
   let doc = preferences;
   let tick = 0;
   // History and privacy (WP13). `history`: the person's conversations, newest first, each
@@ -75,6 +76,8 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
   let own = confirmedFacts;
   // The sign dictionary (WP17, WP18): what signsServer.mjs takes, or null for an account without the flag (404).
   const dictionary = signs && signDictionary(signs);
+  // The community (WP22): what communityServer.mjs takes, or null for an account without the flag (404).
+  const people = community && communityServer(community);
   // Learn signs at home with its lessons (WP19): only when asked for; else there are no sets.
   const school = learn && lessons();
   // The phrase board (WP9), kept in the order it is shown. A small stand-in for the API's rules:
@@ -88,6 +91,7 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
     flags, // also seeds this device's kept copy (openPerson)
     signs: dictionary, // { calls, mine, approve(id), ... }
     learn: school, // { places, practised }
+    community: people, // { calls, posts, ... }
     created: [], // bodies of POST /conversations
     sent: [], // messages the page sent on the conversation socket
     socket: null,
@@ -358,6 +362,11 @@ export function makeServer({ flags = FLAGS, preferences = null, phrases = [], pa
           empty: () => route.fulfill({ status: 204, body: "" }),
           file: (body, contentType) => route.fulfill({ status: 200, contentType, body }),
         });
+      }
+      if (p.startsWith("/community/")) {
+        if (!people) return json({ detail: "Not Found" }, 404);
+        const method = req.method();
+        return people.handle({ method, path: p, json, body: method === "PUT" || method === "POST" ? req.postDataJSON() : null, empty: () => route.fulfill({ status: 204, body: "" }) });
       }
       if (school && p === "/stand-in/drawn-sign.mp4") return route.fulfill({ status: 200, contentType: "video/mp4", body: fs.readFileSync(CLIP) });
       if (school && p.startsWith("/learn/")) {
