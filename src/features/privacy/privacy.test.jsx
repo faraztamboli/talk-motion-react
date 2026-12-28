@@ -99,6 +99,12 @@ describe("the privacy page", () => {
     await waitFor(() => section("Backups"));
     expect(screen.queryByRole("region", { name: "My sign recordings" })).toBeNull();
     unmount();
+    signs.listMine.mockResolvedValue([]); // may offer one, and has not
+    const empty = renderPage();
+    await waitFor(() => section("Backups"));
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "My sign recordings" })).toBeNull();
+    empty.unmount();
     signs.listMine.mockResolvedValue([{ id: "r1" }]);
     renderPage();
     const mine = await screen.findByRole("region", { name: "My sign recordings" });

@@ -462,6 +462,11 @@ describe("my recordings", () => {
     expect(within(gone).queryByLabelText(/^Your recording for/)).toBeNull();
     expect(within(gone).getByRole("button", { name: /^Use another video/ })).toBeEnabled();
   });
+  it("one whose video is gone cannot be sent, whatever was allowed", async () => {
+    const gone = await mine({ status: "draft", permissions: { ...NO, dictionary: true }, video_gone: true });
+    expect(within(gone).queryByRole("button", { name: /^Send it/ })).toBeNull();
+    expect(within(gone).getByRole("button", { name: /^Take it back/ })).toBeEnabled();
+  });
   it("one that is held back", async () => {
     const held = await mine({ status: "approved", permissions: { ...NO, dictionary: true }, held: true });
     expect(held).toHaveTextContent(/somebody reported that it should not be here/);
