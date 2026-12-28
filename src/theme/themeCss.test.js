@@ -88,6 +88,12 @@ describe("theme CSS", () => {
     expect(rule?.body).toMatch(/color:\s*var\(--tm-text-primary\)/);
   });
 
+  it("takes the loading picture out of a button that no longer loads", () => {
+    const index = files.find((f) => f.name === "index.css");
+    const rule = rules(index.css).find(({ selector }) => selector.trim().endsWith(".ant-btn:not(.ant-btn-loading) .ant-btn-loading-icon"));
+    expect(rule?.body).toMatch(/display:\s*none/);
+  });
+
   it("has dark and high-contrast rules for every page area (DESIGN_AUDIT.md section 4)", () => {
     const themedFiles = files.filter(({ css }) => /data-theme="dark"/.test(css)).map((f) => f.name);
     expect(themedFiles).toEqual(

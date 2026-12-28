@@ -315,6 +315,13 @@ describe("offering a recording", () => {
     expect(screen.getByText(/not used to train computer programs/)).toBeInTheDocument();
   });
 
+  it("says what saving without a yes does to a video that is in the library already", async () => {
+    await open();
+    expect(screen.getByText(/stops showing this video in its video library and in the lessons/)).toBeInTheDocument();
+    fireEvent.click(box("Show this video in the dictionary."));
+    expect(screen.queryByText(/stops showing this video/)).toBeNull();
+  });
+
   it("is saved with exactly the answers given and the wording that was shown", async () => {
     api.contribute.mockResolvedValue(MINE);
     await open();
