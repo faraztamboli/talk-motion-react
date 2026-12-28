@@ -86,6 +86,14 @@ function Uses({ asked, answers, onAnswer, busy, onlyNo = false }) {
           <span>{p.text}</span>
         </label>
       ))}
+      {!answers.dictionary && (
+        <p>
+          {t(
+            "signs.mine.alsoLibrary",
+            "Without a yes to the dictionary, TalkMotion also stops showing this video in its video library and in the lessons, if it is there now."
+          )}
+        </p>
+      )}
       {!training && (
         <p>
           {t(

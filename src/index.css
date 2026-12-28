@@ -1794,6 +1794,11 @@ html[dir="rtl"] .ant-btn {
   direction: rtl;
 }
 
+/* A button that no longer loads: its picture sometimes stays behind, invisible, and is read out ("loading Join"). */
+.ant-btn:not(.ant-btn-loading) .ant-btn-loading-icon {
+  display: none;
+}
+
 html[dir="rtl"] .ant-input {
   text-align: right;
   direction: rtl;
